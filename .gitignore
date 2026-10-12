@@ -50,3 +50,8 @@ app.*.map.json
 # Local build-time config (copy env/dev.example.json)
 /env/*.json
 !/env/*.example.json
+
+
+#docs
+.md
+/docs

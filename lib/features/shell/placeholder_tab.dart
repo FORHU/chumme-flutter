@@ -8,12 +8,12 @@ import '../../core/auth/auth_session.dart';
 
 /// Stand-in for a tab until its feature lands. Delete once every tab is real.
 class PlaceholderTab extends ConsumerWidget {
-  const PlaceholderTab({super.key, required this.title, required this.day});
+  const PlaceholderTab({super.key, required this.title, required this.when});
 
   final String title;
 
-  /// Sprint 1 day that builds this tab (see FLUTTER-MIGRATION-PLAN.md).
-  final int day;
+  /// When this screen gets built, e.g. "Day 9" or "Sprint 2" (see the plan).
+  final String when;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,7 +25,7 @@ class PlaceholderTab extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 12,
           children: [
-            Text('Coming on Day $day', style: Theme.of(context).textTheme.titleMedium),
+            Text('Coming: $when', style: Theme.of(context).textTheme.titleMedium),
             if (user != null) Text('Signed in as @${user.username}'),
             if (kDebugMode)
               OutlinedButton(

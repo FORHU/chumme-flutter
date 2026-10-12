@@ -8,13 +8,7 @@ socket.io events and SSE streams.
 Clone the RN repo next to this one. You'll be porting screens from it all the
 time, and paths in these docs like `chumme-app-v3/app/...` refer to it.
 
-- **Plan:** `FLUTTER-MIGRATION-PLAN.md` (sprint plan, one section per day; kept
-  outside the repo, so ask the lead for a copy)
-- **Progress:** [`PARITY-CHECKLIST.md`](PARITY-CHECKLIST.md), one row per RN screen
-- **Rule:** parity, not redesign. Each screen does what the RN screen does: same
-  API calls, same validation, same loading / empty / error states.
 
----
 
 ## Setup
 
@@ -164,7 +158,7 @@ so the tab bar stays visible. Navigate with `context.push(...)` /
 - Current user: `ref.watch(currentUserProvider)`
 - Log out: `ref.read(authSessionProvider.notifier).signOut()`
 - After login / SSO / signup: `ref.read(authSessionProvider.notifier).signIn(tokens)`.
-  The router moves to `/home` by itself.
+  The router moves to the Circles tab (`homeRoute`) by itself.
 - New public (logged-out) routes must be added to `_publicRoutes` in
   `router.dart`, or the guard sends them back to login.
 

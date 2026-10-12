@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Widget;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -14,19 +15,26 @@ abstract final class Routes {
   static const splash = '/splash';
   static const login = '/login';
 
-  // Tabs (bottom navigation)
-  static const home = '/home';
-  static const discover = '/discover';
-  static const community = '/community';
-  static const aiChat = '/ai-chat';
+  // Bottom tabs: same order and labels as RN app/(tabs)/_layout.tsx.
+  static const community = '/community'; // "Circles", the landing tab
+  static const sports = '/sports';
+  static const collab = '/collab';
   static const profile = '/profile';
+
+  // Hidden in RN's tab bar (`href: null`) but still reachable by link.
+  static const discover = '/discover';
+  static const aiChat = '/ai-chat';
 
   // Dev tools (debug builds only)
   static const apiCheck = '/dev/api-check';
 }
 
-/// Routes reachable without a session. Add signup, verify-email, verify-otp,
-/// forgot-password, reset-password here on Day 4.
+/// Where a signed-in user lands, like RN `AUTH_HOME_ROUTE`.
+const homeRoute = Routes.community;
+
+/// Routes reachable without a session. Add onboarding (intro), signup,
+/// verify-email, verify-otp, forgot-password, reset-password, and the read-only
+/// terms / privacy-policy pages here on Day 4.
 const _publicRoutes = {Routes.login};
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -50,7 +58,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth is Unauthenticated) return isPublic ? null : Routes.login;
 
       // Authenticated: leave splash / login for the app.
-      if (location == Routes.splash || isPublic) return Routes.home;
+      // TODO(Day 5): if !user.onboardingCompleted, send to /permissions first (RN app/index.tsx).
+      if (location == Routes.splash || isPublic) return homeRoute;
       return null;
     },
     routes: [
@@ -58,55 +67,33 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.login, builder: (_, _) => const LoginScreen()),
       if (kDebugMode) GoRoute(path: Routes.apiCheck, builder: (_, _) => const ApiCheckScreen()),
 
+      // Hidden screens: full-screen, outside the tab bar.
+      GoRoute(
+        path: Routes.discover,
+        builder: (_, _) => const PlaceholderTab(title: 'Discover', when: 'Day 8'),
+      ),
+      GoRoute(
+        path: Routes.aiChat,
+        builder: (_, _) => const PlaceholderTab(title: 'Chumme AI', when: 'Day 10'),
+      ),
+
       // Bottom tabs. Each branch keeps its own navigation stack, so pushing a
-      // detail page inside Discover and switching tabs keeps Discover's stack.
+      // detail page inside Circles and switching tabs keeps Circles' stack.
       // Feature screens replace the PlaceholderTab builders; nested detail
       // pages go in each GoRoute's `routes:`.
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => HomeShell(shell: shell),
         branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.home,
-                builder: (_, _) => const PlaceholderTab(title: 'Home', day: 6),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.discover,
-                builder: (_, _) => const PlaceholderTab(title: 'Discover', day: 8),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.community,
-                builder: (_, _) => const PlaceholderTab(title: 'Community', day: 9),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.aiChat,
-                builder: (_, _) => const PlaceholderTab(title: 'AI Chat', day: 10),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.profile,
-                builder: (_, _) => const PlaceholderTab(title: 'Profile', day: 7),
-              ),
-            ],
-          ),
+          _tab(Routes.community, const PlaceholderTab(title: 'Circles', when: 'Day 9')),
+          _tab(Routes.sports, const PlaceholderTab(title: 'Sports', when: 'Sprint 4')),
+          _tab(Routes.collab, const PlaceholderTab(title: 'Collab', when: 'Sprint 2')),
+          _tab(Routes.profile, const PlaceholderTab(title: 'Profile', when: 'Day 7')),
         ],
       ),
     ],
   );
 });
+
+StatefulShellBranch _tab(String path, Widget screen) => StatefulShellBranch(
+  routes: [GoRoute(path: path, builder: (_, _) => screen)],
+);
