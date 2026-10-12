@@ -1,1 +1,198 @@
-# chumme-flutter
+# Chumme — Flutter app
+
+The Flutter rewrite of the Expo / React Native app
+([FORHU/chumme-app-v3](https://github.com/FORHU/chumme-app-v3)). The backend
+(`chumme-api`) doesn't change; this app calls the same REST endpoints,
+socket.io events and SSE streams.
+
+Clone the RN repo next to this one. You'll be porting screens from it all the
+time, and paths in these docs like `chumme-app-v3/app/...` refer to it.
+
+- **Plan:** `FLUTTER-MIGRATION-PLAN.md` (sprint plan, one section per day; kept
+  outside the repo, so ask the lead for a copy)
+- **Progress:** [`PARITY-CHECKLIST.md`](PARITY-CHECKLIST.md), one row per RN screen
+- **Rule:** parity, not redesign. Each screen does what the RN screen does: same
+  API calls, same validation, same loading / empty / error states.
+
+---
+
+## Setup
+
+1. **Flutter SDK** (stable, 3.47+). Add `<flutter>\bin` to your PATH, then run
+   `flutter doctor`. Android toolchain must be ✓. Run
+   `flutter doctor --android-licenses` if it asks.
+2. **Env file**
+
+   ```sh
+   cp env/dev.example.json env/dev.json   # then fill SENTRY_DSN (same as RN .env)
+   ```
+
+   `env/*.json` is git-ignored. Values are baked in at build time. After
+   editing, stop and run again; hot reload won't pick them up.
+3. **Run**
+
+   ```sh
+   flutter pub get
+   flutter run --dart-define-from-file=env/dev.json
+   ```
+
+   In VS Code, open this repo's root folder and use the **chumme (dev)**
+   launch config, which already passes the env file.
+
+The app installs as **Chumme Dev** (`com.chumme.app.dev`), next to the real
+RN app, not over it.
+
+### Check that the core works
+
+Log in with a dev account, open any tab, and tap **API check** (debug builds
+only). It calls `GET /api/v1/users/me` with your token and opens a socket.io
+connection. Both should say OK.
+
+---
+
+## Folder structure
+
+```
+lib/
+  main.dart            entry: env check, Sentry, ProviderScope
+  app/
+    env.dart           build-time config (API_BASE_URL, CDN_URL, SENTRY_DSN, APP_ENV)
+    router.dart        all routes + the auth guard + bottom tabs
+    app.dart           MaterialApp.router
+  core/                shared plumbing; features use it, never the other way round
+    api/               Dio client, ApiException, JSON helpers
+    auth/              AppUser, AuthApi (login / me / logout), AuthSession (state)
+    storage/           secure token storage, storage keys
+    socket/            socket.io client
+    sse/               Server-Sent Events client (AI chat)
+    logging/           Log.debug / info / warn / error
+  ds/                  design system (Day 3: full port of modules/chumme-ds)
+  features/
+    <feature>/
+      data/            repository + models (API calls live here, nowhere else)
+      providers/       Riverpod providers for the feature
+      screens/         one file per route
+      widgets/         widgets used only by this feature
+test/                  mirrors lib/
+```
+
+---
+
+## How to build a screen
+
+Work from the RN screen and port it, don't redesign it. Example: the Trending
+screen (`/trending`, Day 8).
+
+**1. Find the RN code.** Route file: `chumme-app-v3/app/trending.tsx`. If it's a
+2-line re-export, open the module it points to. Note the API calls (follow the
+hooks into `services/api/*.service.ts`) and every state: loading, empty, error,
+pull to refresh, pagination.
+
+**2. Repository** (`features/discover/data/discover_repository.dart`)
+
+```dart
+final discoverRepositoryProvider = Provider((ref) => DiscoverRepository(ref.watch(dioProvider)));
+
+class DiscoverRepository {
+  DiscoverRepository(this._dio);
+  final Dio _dio;
+
+  Future<List<TrendingItem>> trending({int page = 1}) async {
+    final res = await guardApi(() => _dio.get<Object?>(
+          '/api/v1/discovery/trending',
+          queryParameters: {'page': page},
+        ));
+    return unwrapList(res.data).map(TrendingItem.fromJson).toList();
+  }
+}
+```
+
+- Always use `dioProvider`; it adds the token and handles 401 → refresh.
+- Wrap calls in `guardApi(...)` so errors come out as `ApiException` with a
+  readable `message`.
+- Bodies come back bare or as `{ data: ... }`: use `unwrapObject` /
+  `unwrapList`.
+- Models: a plain class with `fromJson`. Read fields defensively
+  (`as String? ?? ''`); the API isn't always consistent, and the RN types show
+  which fields can be missing.
+
+**3. Provider** (`features/discover/providers/trending_provider.dart`)
+
+```dart
+final trendingProvider = FutureProvider.autoDispose(
+  (ref) => ref.watch(discoverRepositoryProvider).trending(),
+);
+```
+
+For paginated lists or user actions, use a `Notifier` / `AsyncNotifier`.
+
+**4. Screen**
+
+```dart
+final trending = ref.watch(trendingProvider);
+return trending.when(
+  loading: () => const Center(child: CircularProgressIndicator()),
+  error: (e, _) => ErrorState(message: e is ApiException ? e.message : '$e',
+                              onRetry: () => ref.invalidate(trendingProvider)),
+  data: (items) => items.isEmpty ? const EmptyState(...) : ListView(...),
+);
+```
+
+Until the Day-3 DS widgets exist, plain Material widgets are fine. Swap them
+afterwards.
+
+**5. Route.** Add the path to `Routes` in `app/router.dart`, then add the
+`GoRoute`. A detail page that opens inside a tab goes in that tab's `routes:`,
+so the tab bar stays visible. Navigate with `context.push(...)` /
+`context.go(...)`.
+
+**6. Checklist.** Update the row in `PARITY-CHECKLIST.md`.
+
+### Realtime
+
+- **Socket:** `await ref.read(socketServiceProvider).ensureSocket()`, then
+  register listeners right away and (re)join rooms in `socket.onConnect`, so
+  rejoining after a network drop just works. Remove your listeners with
+  `socket.off(event, handler)` in `dispose`. Event names are in the RN
+  `services/socket/client.ts` and the module hooks
+  (e.g. `modules/community/hooks/useCommunitySocket.ts`).
+- **SSE:** `ref.read(sseClientProvider).post(path, body: ..., cancelToken: ...)`
+  returns a `Stream<SseEvent>`; read `event.json`.
+
+### Session
+
+- Current user: `ref.watch(currentUserProvider)`
+- Log out: `ref.read(authSessionProvider.notifier).signOut()`
+- After login / SSO / signup: `ref.read(authSessionProvider.notifier).signIn(tokens)`.
+  The router moves to `/home` by itself.
+- New public (logged-out) routes must be added to `_publicRoutes` in
+  `router.dart`, or the guard sends them back to login.
+
+---
+
+## Every day before you stop
+
+```sh
+dart format lib test
+flutter analyze        # must say "No issues found!"
+flutter test
+flutter build apk --debug --dart-define-from-file=env/dev.json
+```
+
+Then update `PARITY-CHECKLIST.md` and test on a **real Android phone**, not only
+the emulator.
+
+---
+
+## Decisions and known issues
+
+| Topic | Decision / status |
+|---|---|
+| API host | `https://dev.mychumme.com` (same as RN `.env`). The old APK still dials `13.229.18.12:3002`; don't use that. |
+| `minSdk` | **26** (Android 8.0). `sentry_flutter` 10 requires it. RN (Expo) supports 24. |
+| Icons | `phosphor_flutter` (in the plan) is unmaintained and **doesn't compile** on Flutter 3.47. Material icons for now; decide on Day 3. |
+| Token storage | Secure storage (keystore). RN uses plain AsyncStorage. |
+| Refresh token | RN only stores the new access token after a refresh; Flutter also stores a new refresh token if the API sends one. |
+| Login screen | `features/auth/screens/login_screen.dart` is a minimal working version for testing the core. Rebuild it on Day 4; keep the logic. |
+| Google Sign-In | Needs a new Android OAuth client + SHA-1 for `com.chumme.app.dev` in GCP project 977080669111 (Day 5). Every machine's debug keystore SHA-1 must be registered. |
+| Socket.io | Server is socket.io 4.x (EIO 4); `socket_io_client` 3.x matches. |

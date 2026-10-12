@@ -1,0 +1,32 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+
+import 'app/app.dart';
+import 'app/env.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  Env.assertConfigured();
+
+  const app = ProviderScope(child: ChummeApp());
+
+  if (Env.sentryDsn.isEmpty) {
+    runApp(app);
+    return;
+  }
+
+  // Same Sentry project as the RN app; `platform: flutter` tells them apart.
+  await SentryFlutter.init(
+    (options) {
+      options
+        ..dsn = Env.sentryDsn
+        ..environment = Env.appEnv
+        ..tracesSampleRate = Env.appEnv == 'production' ? 0.2 : 1.0;
+    },
+    appRunner: () {
+      Sentry.configureScope((scope) => scope.setTag('platform', 'flutter'));
+      runApp(SentryWidget(child: app));
+    },
+  );
+}

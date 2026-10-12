@@ -1,0 +1,40 @@
+import 'dart:io' show Platform;
+
+/// Build-time configuration, passed with `--dart-define-from-file=env/dev.json`.
+///
+/// Same values the RN app reads from `EXPO_PUBLIC_*` in `.env`. Like those,
+/// they are baked in when the app is built, not read at runtime: changing
+/// `env/dev.json` needs a full restart (`flutter run` again), not a hot reload.
+abstract final class Env {
+  static const String _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const String cdnUrl = String.fromEnvironment('CDN_URL');
+  static const String sentryDsn = String.fromEnvironment('SENTRY_DSN');
+
+  /// `development` or `production`; used to tag Sentry events.
+  static const String appEnv = String.fromEnvironment('APP_ENV', defaultValue: 'development');
+
+  /// API origin without a trailing slash, mirroring RN `getApiBase()`.
+  ///
+  /// On Android, `localhost` / `127.0.0.1` point at the device itself, so they
+  /// are rewritten to `10.0.2.2` (the host machine, seen from the emulator).
+  static String get apiBaseUrl {
+    final trimmed = _apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (Platform.isAndroid) {
+      return trimmed.replaceAll('localhost', '10.0.2.2').replaceAll('127.0.0.1', '10.0.2.2');
+    }
+    return trimmed;
+  }
+
+  /// Fails fast at startup instead of letting every request hang against an
+  /// empty base URL — the Flutter version of the RN "EXPO_PUBLIC_API_BASE_URL
+  /// is not set" guard.
+  static void assertConfigured() {
+    if (_apiBaseUrl.trim().isEmpty) {
+      throw StateError(
+        'API_BASE_URL is not set. Run with '
+        '`flutter run --dart-define-from-file=env/dev.json` '
+        '(copy env/dev.example.json to env/dev.json first).',
+      );
+    }
+  }
+}

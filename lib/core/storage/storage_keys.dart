@@ -1,0 +1,13 @@
+/// Same key names as RN `constants/StorageKeys.ts`, so behaviour can be
+/// compared side by side. (The two apps never share storage on a device.)
+abstract final class StorageKeys {
+  // Secure storage
+  static const accessToken = 'ACCESS_TOKEN';
+  static const refreshToken = 'REFRESH_TOKEN';
+  static const user = 'USER';
+
+  // Shared preferences (non-secret)
+  static const notificationSettings = 'NOTIFICATION_SETTINGS';
+  static const privacySettings = 'PRIVACY_SETTINGS';
+  static const chatLanguage = 'CHAT_LANGUAGE';
+}
