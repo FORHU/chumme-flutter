@@ -104,7 +104,7 @@ class AuthSession extends Notifier<AuthState> {
     }
   }
 
-  /// Called by the API interceptor (and later by the socket / SSE clients)
+  /// Called by the API interceptor (and later by the socket client)
   /// when both tokens are dead. Storage is already cleared by the caller.
   void onForcedLogout() {
     if (state is Unauthenticated) return;

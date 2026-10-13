@@ -21,10 +21,6 @@ abstract final class Routes {
   static const collab = '/collab';
   static const profile = '/profile';
 
-  // Hidden in RN's tab bar (`href: null`) but still reachable by link.
-  static const discover = '/discover';
-  static const aiChat = '/ai-chat';
-
   // Dev tools (debug builds only)
   static const apiCheck = '/dev/api-check';
 }
@@ -67,15 +63,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.login, builder: (_, _) => const LoginScreen()),
       if (kDebugMode) GoRoute(path: Routes.apiCheck, builder: (_, _) => const ApiCheckScreen()),
 
-      // Hidden screens: full-screen, outside the tab bar.
-      GoRoute(
-        path: Routes.discover,
-        builder: (_, _) => const PlaceholderTab(title: 'Discover', when: 'Day 8'),
-      ),
-      GoRoute(
-        path: Routes.aiChat,
-        builder: (_, _) => const PlaceholderTab(title: 'Chumme AI', when: 'Day 10'),
-      ),
+      // Not migrated: screens hidden in the RN app (Discover feed, create post,
+      // trending, rising stars, AI chat). See the migration plan's scope note.
 
       // Bottom tabs. Each branch keeps its own navigation stack, so pushing a
       // detail page inside Circles and switching tabs keeps Circles' stack.

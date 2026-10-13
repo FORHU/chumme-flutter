@@ -2,8 +2,11 @@
 
 The Flutter rewrite of the Expo / React Native app
 ([FORHU/chumme-app-v3](https://github.com/FORHU/chumme-app-v3)). The backend
-(`chumme-api`) doesn't change; this app calls the same REST endpoints,
-socket.io events and SSE streams.
+(`chumme-api`) doesn't change; this app calls the same REST endpoints and
+socket.io events.
+
+Screens hidden in the RN app (the Discover feed, create post, trending, rising
+stars, AI chat) are **not** migrated.
 
 Clone the RN repo next to this one. You'll be porting screens from it all the
 time, and paths in these docs like `chumme-app-v3/app/...` refer to it.
@@ -58,9 +61,8 @@ lib/
     auth/              AppUser, AuthApi (login / me / logout), AuthSession (state)
     storage/           secure token storage, storage keys
     socket/            socket.io client
-    sse/               Server-Sent Events client (AI chat)
     logging/           Log.debug / info / warn / error
-  ds/                  design system (Day 3: full port of modules/chumme-ds)
+  ds/                  design system: tokens, effects, theme (port of RN modules/chumme-ds)
   features/
     <feature>/
       data/            repository + models (API calls live here, nowhere else)
@@ -74,29 +76,31 @@ test/                  mirrors lib/
 
 ## How to build a screen
 
-Work from the RN screen and port it, don't redesign it. Example: the Trending
-screen (`/trending`, Day 8).
+Work from the RN screen and port it, don't redesign it. Example: the Circles
+tab's category list (`/community`).
 
-**1. Find the RN code.** Route file: `chumme-app-v3/app/trending.tsx`. If it's a
-2-line re-export, open the module it points to. Note the API calls (follow the
-hooks into `services/api/*.service.ts`) and every state: loading, empty, error,
-pull to refresh, pagination.
+**1. Find the RN code.** Route file: `chumme-app-v3/app/(tabs)/community/index.tsx`.
+If it's a 2-line re-export, open the module it points to. Note the API calls
+(follow the hooks into `services/api/*.service.ts`; here
+`community.service.ts`) and every state: loading, empty, error, pull to
+refresh, pagination.
 
-**2. Repository** (`features/discover/data/discover_repository.dart`)
+**2. Repository** (`features/community/data/community_repository.dart`)
 
 ```dart
-final discoverRepositoryProvider = Provider((ref) => DiscoverRepository(ref.watch(dioProvider)));
+final communityRepositoryProvider =
+    Provider((ref) => CommunityRepository(ref.watch(dioProvider)));
 
-class DiscoverRepository {
-  DiscoverRepository(this._dio);
+class CommunityRepository {
+  CommunityRepository(this._dio);
   final Dio _dio;
 
-  Future<List<TrendingItem>> trending({int page = 1}) async {
-    final res = await guardApi(() => _dio.get<Object?>(
-          '/api/v1/discovery/trending',
-          queryParameters: {'page': page},
-        ));
-    return unwrapList(res.data).map(TrendingItem.fromJson).toList();
+  Future<List<RoomCategory>> categories() async {
+    final res = await guardApi(() => _dio.get<Object?>('/api/v1/chumme-categories'));
+    // RN reads `{ categories: [...] }`; unwrapList handles `{ data: [...] }` and bare lists.
+    final body = unwrapData(res.data);
+    final list = body is Map ? body['categories'] : body;
+    return unwrapList(list).map(RoomCategory.fromJson).toList();
   }
 }
 ```
@@ -110,11 +114,11 @@ class DiscoverRepository {
   (`as String? ?? ''`); the API isn't always consistent, and the RN types show
   which fields can be missing.
 
-**3. Provider** (`features/discover/providers/trending_provider.dart`)
+**3. Provider** (`features/community/providers/categories_provider.dart`)
 
 ```dart
-final trendingProvider = FutureProvider.autoDispose(
-  (ref) => ref.watch(discoverRepositoryProvider).trending(),
+final categoriesProvider = FutureProvider.autoDispose(
+  (ref) => ref.watch(communityRepositoryProvider).categories(),
 );
 ```
 
@@ -123,24 +127,25 @@ For paginated lists or user actions, use a `Notifier` / `AsyncNotifier`.
 **4. Screen**
 
 ```dart
-final trending = ref.watch(trendingProvider);
-return trending.when(
+final categories = ref.watch(categoriesProvider);
+return categories.when(
   loading: () => const Center(child: CircularProgressIndicator()),
   error: (e, _) => ErrorState(message: e is ApiException ? e.message : '$e',
-                              onRetry: () => ref.invalidate(trendingProvider)),
+                              onRetry: () => ref.invalidate(categoriesProvider)),
   data: (items) => items.isEmpty ? const EmptyState(...) : ListView(...),
 );
 ```
 
-Until the Day-3 DS widgets exist, plain Material widgets are fine. Swap them
-afterwards.
+Use the design-system widgets from `lib/ds/` where one exists; plain Material
+widgets are fine until it does.
 
 **5. Route.** Add the path to `Routes` in `app/router.dart`, then add the
 `GoRoute`. A detail page that opens inside a tab goes in that tab's `routes:`,
 so the tab bar stays visible. Navigate with `context.push(...)` /
 `context.go(...)`.
 
-**6. Checklist.** Update the row in `PARITY-CHECKLIST.md`.
+**6. Tracker.** Set the task to Done in the team's task tracker (ask the lead
+for the link).
 
 ### Realtime
 
@@ -150,8 +155,6 @@ so the tab bar stays visible. Navigate with `context.push(...)` /
   `socket.off(event, handler)` in `dispose`. Event names are in the RN
   `services/socket/client.ts` and the module hooks
   (e.g. `modules/community/hooks/useCommunitySocket.ts`).
-- **SSE:** `ref.read(sseClientProvider).post(path, body: ..., cancelToken: ...)`
-  returns a `Stream<SseEvent>`; read `event.json`.
 
 ### Session
 
@@ -173,8 +176,8 @@ flutter test
 flutter build apk --debug --dart-define-from-file=env/dev.json
 ```
 
-Then update `PARITY-CHECKLIST.md` and test on a **real Android phone**, not only
-the emulator.
+Then update your tasks in the tracker and test on a **real Android phone**, not
+only the emulator.
 
 ---
 
