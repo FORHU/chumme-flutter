@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>To sing, collaborate, and record with others, Chumme needs access to your microphone.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Chumme</string>
 	<key>CFBundleExecutable</key>

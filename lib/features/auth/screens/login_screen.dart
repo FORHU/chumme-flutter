@@ -1,20 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_api.dart';
 import '../../../core/auth/auth_session.dart';
-import '../../../ds/widgets/chumme_button.dart';
+import '../../../ds/chumme_theme.dart';
+import '../../../ds/tokens.dart';
+import '../../../ds/widgets/widgets.dart';
+import '../data/auth_validation.dart';
+import '../widgets/auth_widgets.dart';
 
-/// Minimal working login so the core can be tested end to end.
+/// Email + password login. Port of RN `modules/auth/components/LoginScreen.tsx`.
 ///
-/// Day 4 rebuilds this to match RN `app/(auth)/login.tsx`: design-system
-/// widgets, field-level errors, links to signup / forgot password, and routing
-/// to verify-email on [LoginNeedsVerification]. The login logic itself
-/// (AuthApi.login → AuthSession.signIn) stays as is.
+/// After a successful login the router decides where to go: Circles, or the
+/// mic-permission step for a user who hasn't finished onboarding. An account
+/// that isn't verified yet goes to Verify email instead.
+///
+/// Not ported yet: the looping background video and Google sign-in (W1-13).
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -25,34 +33,58 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode();
+  String _emailError = '';
+  String _passwordError = '';
   bool _busy = false;
-  String? _error;
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
+  bool get _canSubmit =>
+      _email.text.trim().isNotEmpty && _password.text.isNotEmpty && _emailError.isEmpty;
+
   Future<void> _submit() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+    final email = _email.text.trim();
+    final password = _password.text.trim();
+    final emailErr = validateEmail(email);
+    if (emailErr.isNotEmpty) return setState(() => _emailError = emailErr);
+    if (password.isEmpty) return setState(() => _passwordError = 'Password is required');
+
+    setState(() => _busy = true);
     try {
-      final result = await ref.read(authApiProvider).login(_email.text.trim(), _password.text);
+      final result = await ref.read(authApiProvider).login(email, password);
+      if (!mounted) return;
       switch (result) {
         case LoginSuccess(:final tokens):
-          // The router redirects to /home once the session is Authenticated.
           await ref.read(authSessionProvider.notifier).signIn(tokens);
-        case LoginNeedsVerification(:final email):
-          _error = 'Email ${email ?? ''} is not verified yet (verify screen comes on Day 4).';
+        case LoginNeedsVerification(email: final verifyEmail):
+          unawaited(
+            context.push(
+              Routes.withQuery(Routes.verifyEmail, {
+                'email': verifyEmail ?? email,
+                'codeSent': '1',
+              }),
+            ),
+          );
         case LoginRejected(:final message):
-          _error = message ?? 'Invalid email or password';
+          final msg = message ?? '';
+          switch (classifyLoginError(msg)) {
+            case LoginErrorField.email:
+              setState(() => _emailError = msg);
+            case LoginErrorField.password:
+              setState(() => _passwordError = msg);
+            case LoginErrorField.alert:
+              await showAuthError(context, msg.isEmpty ? 'Invalid email or password' : msg);
+          }
       }
     } on ApiException catch (e) {
-      _error = '${e.message}\n${e.url ?? ''}';
+      if (mounted) await showAuthError(context, e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -60,44 +92,78 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            const SizedBox(height: 48),
-            Text('Chumme', style: Theme.of(context).textTheme.displaySmall),
-            const SizedBox(height: 32),
-            TextField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              decoration: const InputDecoration(labelText: 'Email'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _password,
-              obscureText: true,
-              autofillHints: const [AutofillHints.password],
-              decoration: const InputDecoration(labelText: 'Password'),
-              onSubmitted: (_) => _submit(),
-            ),
-            const SizedBox(height: 16),
-            if (_error != null)
-              Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            const SizedBox(height: 16),
-            ChummeButton(label: 'Log in', loading: _busy, onPressed: _submit),
-            if (kDebugMode) ...[
-              const SizedBox(height: 8),
-              ChummeButton(
-                label: 'Design system',
-                variant: ChummeButtonVariant.ghost,
-                onPressed: () => context.push(Routes.designSystem),
+    final colors = context.chumme.colors;
+    return AuthScaffold(
+      title: 'Log In',
+      subtitle: 'Welcome back! We missed you.',
+      children: [
+        AutofillGroup(
+          child: Column(
+            children: [
+              AuthTextField(
+                controller: _email,
+                hint: 'Email address',
+                icon: PhosphorIconsRegular.envelopeSimple,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                error: _emailError,
+                onChanged: (v) => setState(() {
+                  if (_emailError.isNotEmpty) _emailError = validateEmail(v.trim());
+                }),
+                onSubmitted: (_) => _passwordFocus.requestFocus(),
+              ),
+              AuthTextField(
+                controller: _password,
+                focusNode: _passwordFocus,
+                hint: 'Password',
+                icon: PhosphorIconsRegular.lockSimple,
+                password: true,
+                textInputAction: TextInputAction.go,
+                autofillHints: const [AutofillHints.password],
+                error: _passwordError,
+                onChanged: (_) => setState(() => _passwordError = ''),
+                onSubmitted: (_) => _canSubmit ? _submit() : null,
               ),
             ],
-          ],
+          ),
         ),
-      ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: () => context.push(Routes.forgotPassword),
+            child: Text(
+              'Forgot password?',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+            ),
+          ),
+        ),
+        const SizedBox(height: ChummeSpace.s4),
+        SizedBox(
+          width: double.infinity,
+          child: ChummeButton(
+            label: _busy ? 'Logging in...' : 'Login',
+            size: ChummeButtonSize.lg,
+            loading: _busy,
+            semanticLabel: _busy ? 'Logging in, please wait' : 'Log in',
+            onPressed: _canSubmit ? _submit : null,
+          ),
+        ),
+        const SizedBox(height: ChummeSpace.s6),
+        AuthLinkRow(
+          prompt: 'New to Chumme? ',
+          action: 'Create Account',
+          onTap: () => context.push(Routes.signup),
+        ),
+        if (kDebugMode)
+          Center(
+            child: ChummeButton(
+              label: 'Design system',
+              variant: ChummeButtonVariant.ghost,
+              size: ChummeButtonSize.sm,
+              onPressed: () => context.push(Routes.designSystem),
+            ),
+          ),
+      ],
     );
   }
 }

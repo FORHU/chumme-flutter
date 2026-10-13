@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.chumme.chumme"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // permission_handler_android 13 requires compiling against API 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

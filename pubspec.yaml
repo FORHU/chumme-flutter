@@ -43,6 +43,7 @@ dependencies:
   sentry_flutter: 10.0.0
   connectivity_plus: ^7.3.2
   phosphoricons_flutter: ^1.1.1
+  permission_handler: ^13.0.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -1,0 +1,354 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+import '../../../ds/chumme_theme.dart';
+import '../../../ds/tokens.dart';
+import '../../../ds/widgets/widgets.dart';
+import '../data/auth_validation.dart';
+
+/// The frame every auth screen shares: the ambient brand background, an
+/// optional back button, a big title and a subtitle, then the form. Scrolls
+/// when the keyboard is up. RN: `LOGIN_STYLES` / `AUTH_STYLES` + `AnimatedBackground`.
+class AuthScaffold extends StatelessWidget {
+  const AuthScaffold({
+    super.key,
+    required this.title,
+    required this.children,
+    this.subtitle,
+    this.onBack,
+  });
+
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onBack;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final colors = context.chumme.colors;
+    return Scaffold(
+      body: ChummeAmbientBackground(
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              ChummeSpace.s6,
+              ChummeSpace.s4,
+              ChummeSpace.s6,
+              ChummeSpace.s8,
+            ),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: onBack == null
+                    ? const SizedBox(height: 44)
+                    : ChummeIconButton(
+                        icon: const Icon(PhosphorIconsBold.caretLeft),
+                        semanticLabel: 'Back',
+                        onPressed: onBack,
+                      ),
+              ),
+              const SizedBox(height: ChummeSpace.s7),
+              Text(title, style: text.displayMedium),
+              if (subtitle != null) ...[
+                const SizedBox(height: ChummeSpace.s2),
+                Text(subtitle!, style: text.bodyLarge?.copyWith(color: colors.textSecondary)),
+              ],
+              const SizedBox(height: ChummeSpace.s7),
+              ...children,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// RN `components/ui/Input`: leading icon, placeholder, inline error, and an
+/// eye toggle for passwords.
+class AuthTextField extends StatefulWidget {
+  const AuthTextField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.icon,
+    this.error,
+    this.onChanged,
+    this.onSubmitted,
+    this.focusNode,
+    this.password = false,
+    this.keyboardType,
+    this.textInputAction = TextInputAction.next,
+    this.autofillHints,
+    this.maxLength,
+    this.textCapitalization = TextCapitalization.none,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final IconData icon;
+  final String? error;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final FocusNode? focusNode;
+  final bool password;
+  final TextInputType? keyboardType;
+  final TextInputAction textInputAction;
+  final Iterable<String>? autofillHints;
+  final int? maxLength;
+  final TextCapitalization textCapitalization;
+
+  @override
+  State<AuthTextField> createState() => _AuthTextFieldState();
+}
+
+class _AuthTextFieldState extends State<AuthTextField> {
+  bool _hidden = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final error = widget.error;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: ChummeSpace.s3),
+      child: TextField(
+        controller: widget.controller,
+        focusNode: widget.focusNode,
+        onChanged: widget.onChanged,
+        onSubmitted: widget.onSubmitted,
+        obscureText: widget.password && _hidden,
+        enableSuggestions: !widget.password,
+        autocorrect: false,
+        keyboardType: widget.keyboardType,
+        textInputAction: widget.textInputAction,
+        textCapitalization: widget.textCapitalization,
+        autofillHints: widget.autofillHints,
+        maxLength: widget.maxLength,
+        decoration: InputDecoration(
+          hintText: widget.hint,
+          counterText: '',
+          errorText: (error == null || error.isEmpty) ? null : error,
+          errorMaxLines: 3,
+          prefixIcon: Icon(widget.icon, size: 20),
+          suffixIcon: widget.password
+              ? IconButton(
+                  tooltip: _hidden ? 'Show password' : 'Hide password',
+                  icon: Icon(
+                    _hidden ? PhosphorIconsRegular.eye : PhosphorIconsRegular.eyeSlash,
+                    size: 20,
+                  ),
+                  onPressed: () => setState(() => _hidden = !_hidden),
+                )
+              : null,
+        ),
+      ),
+    );
+  }
+}
+
+/// RN `components/shared/PasswordChecklist`: three rules that tick green.
+class PasswordChecklist extends StatelessWidget {
+  const PasswordChecklist({super.key, required this.password});
+
+  final String password;
+
+  @override
+  Widget build(BuildContext context) {
+    final rules = passwordRules(password);
+    return Padding(
+      padding: const EdgeInsets.only(left: ChummeSpace.s1, bottom: ChummeSpace.s4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: ChummeSpace.s1,
+        children: [
+          _CheckItem(label: 'At least 8 characters', ok: rules.minLength),
+          _CheckItem(label: 'Contains a number', ok: rules.number),
+          _CheckItem(label: 'Upper & lowercase', ok: rules.upperAndLower),
+        ],
+      ),
+    );
+  }
+}
+
+class _CheckItem extends StatelessWidget {
+  const _CheckItem({required this.label, required this.ok});
+
+  final String label;
+  final bool ok;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = ok ? ChummePalette.mint400 : context.chumme.colors.textMuted;
+    return Semantics(
+      label: '$label: ${ok ? 'met' : 'not met'}',
+      excludeSemantics: true,
+      child: Row(
+        spacing: ChummeSpace.s2,
+        children: [
+          Icon(
+            ok ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.circle,
+            size: 14,
+            color: color,
+          ),
+          Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color)),
+        ],
+      ),
+    );
+  }
+}
+
+/// RN `OTPInput`: six digit boxes. One hidden field takes the input, so paste,
+/// backspace and SMS autofill behave like a normal text field.
+class OtpInput extends StatefulWidget {
+  const OtpInput({super.key, required this.controller, this.onChanged, this.onCompleted});
+
+  final TextEditingController controller;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onCompleted;
+
+  @override
+  State<OtpInput> createState() => _OtpInputState();
+}
+
+class _OtpInputState extends State<OtpInput> {
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_rebuild);
+    _focus.addListener(_rebuild);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_rebuild);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _rebuild() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.chumme.colors;
+    final text = Theme.of(context).textTheme;
+    final value = widget.controller.text;
+    const length = AuthLimits.otpLength;
+    return Semantics(
+      label: 'Verification code, $length digits',
+      child: GestureDetector(
+        onTap: _focus.requestFocus,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(length, (i) {
+                final active = _focus.hasFocus && i == value.length.clamp(0, length - 1);
+                return Container(
+                  width: 46,
+                  height: 56,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: colors.glassSurface,
+                    borderRadius: BorderRadius.circular(ChummeRadius.sm),
+                    border: Border.all(
+                      color: active ? colors.brandPrimary : colors.borderStrong,
+                      width: active ? 2 : 1,
+                    ),
+                  ),
+                  child: Text(i < value.length ? value[i] : '', style: text.titleLarge),
+                );
+              }),
+            ),
+            // The real input: invisible, on top, so taps and paste land on it.
+            Positioned.fill(
+              child: Opacity(
+                opacity: 0,
+                child: TextField(
+                  controller: widget.controller,
+                  focusNode: _focus,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  maxLength: length,
+                  showCursor: false,
+                  enableInteractiveSelection: false,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(counterText: '', border: InputBorder.none),
+                  onChanged: (v) {
+                    widget.onChanged?.call(v);
+                    if (v.length == length) widget.onCompleted?.call(v);
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "New to Chumme? **Create Account**": a sentence with one tappable link.
+class AuthLinkRow extends StatelessWidget {
+  const AuthLinkRow({super.key, required this.prompt, required this.action, required this.onTap});
+
+  final String prompt;
+  final String action;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final colors = context.chumme.colors;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(prompt, style: text.bodyMedium?.copyWith(color: colors.textSecondary)),
+        TextButton(
+          onPressed: onTap,
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s1),
+            minimumSize: const Size(0, 44),
+          ),
+          child: Text(action, style: text.titleSmall?.copyWith(color: colors.brandPrimary)),
+        ),
+      ],
+    );
+  }
+}
+
+/// A form-level error line (RN `AUTH_STYLES.errorText`).
+class AuthErrorText extends StatelessWidget {
+  const AuthErrorText(this.message, {super.key});
+
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = message;
+    if (m == null || m.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: ChummeSpace.s4),
+      child: Text(
+        m,
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: Theme.of(context).colorScheme.error),
+      ),
+    );
+  }
+}
+
+/// RN `useGlobalModal().showError`: a blocking message for errors that don't
+/// belong to one field (no connection, server down).
+Future<void> showAuthError(BuildContext context, String message) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: const Text('Something went wrong'),
+    content: Text(message),
+    actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
+  ),
+);

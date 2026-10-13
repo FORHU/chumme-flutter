@@ -90,6 +90,34 @@ class AuthSession extends Notifier<AuthState> {
     }
   }
 
+  /// Ends onboarding after the mic-permission step (RN `finalizeOnboarding`).
+  ///
+  /// Marks the user onboarded locally first, so the router lets them into the
+  /// app even if the OS permission dialog or the network gets in the way; then
+  /// tells the server (best effort) and refreshes the user, keeping the flag.
+  Future<void> finalizeOnboarding() async {
+    final current = state;
+    if (current is! Authenticated) return;
+    final onboarded = current.user.markOnboarded();
+    await _storage.writeUser(onboarded.toJson());
+    _setUser(onboarded);
+
+    try {
+      await _api.completeOnboarding();
+    } on ApiException catch (e) {
+      Log.warn('[auth] completeOnboarding failed, keeping local completion: ${e.message}');
+    }
+
+    try {
+      final fresh = (await _api.me()).markOnboarded();
+      if (state is! Authenticated) return;
+      await _storage.writeUser(fresh.toJson());
+      _setUser(fresh);
+    } on ApiException catch (e) {
+      Log.warn('[auth] refresh after onboarding failed: ${e.message}');
+    }
+  }
+
   /// User-initiated logout: revoke the refresh token (best effort), then clear.
   Future<void> signOut() async {
     try {

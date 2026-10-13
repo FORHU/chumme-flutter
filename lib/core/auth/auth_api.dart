@@ -76,6 +76,11 @@ class AuthApi {
     return AppUser.fromJson(unwrapObject(res.data));
   }
 
+  /// `POST /api/v1/onboarding/complete`, after the mic-permission step.
+  Future<void> completeOnboarding() async {
+    await guardApi(() => _dio.post<Object?>('/api/v1/onboarding/complete'));
+  }
+
   /// `POST /api/v1/auth/logout`, revokes the refresh token server-side.
   Future<void> logout(String refreshToken) async {
     await guardApi(

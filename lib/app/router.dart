@@ -4,7 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/auth/auth_session.dart';
+import '../features/auth/screens/forgot_password_screen.dart';
 import '../features/auth/screens/login_screen.dart';
+import '../features/auth/screens/onboarding_intro_screen.dart';
+import '../features/auth/screens/permissions_screen.dart';
+import '../features/auth/screens/reset_password_screen.dart';
+import '../features/auth/screens/signup_screen.dart';
+import '../features/auth/screens/verify_email_screen.dart';
+import '../features/auth/screens/verify_otp_screen.dart';
 import '../features/dev/api_check_screen.dart';
 import '../features/dev/design_system_screen.dart';
 import '../features/shell/home_shell.dart';
@@ -14,7 +21,22 @@ import '../features/shell/splash_screen.dart';
 /// Route paths. Add new ones here so links stay in one place.
 abstract final class Routes {
   static const splash = '/splash';
+
+  // Logged out (RN app/(auth)/)
+  static const onboarding = '/onboarding'; // intro slides, the logged-out start
   static const login = '/login';
+  static const signup = '/signup';
+  static const verifyEmail = '/verify-email'; // ?email=&codeSent=1
+  static const verifyOtp = '/verify-otp'; // ?email=&type=<OtpFlow>
+  static const forgotPassword = '/forgot-password';
+  static const resetPassword = '/reset-password'; // ?email=&otpCode=
+
+  // Signed in, onboarding not finished
+  static const permissions = '/permissions';
+
+  // Read-only legal pages, reachable signed in or out (?readOnly=1 from signup)
+  static const terms = '/terms';
+  static const privacyPolicy = '/privacy-policy';
 
   // Bottom tabs: same order and labels as RN app/(tabs)/_layout.tsx.
   static const community = '/community'; // "Circles", the landing tab
@@ -25,19 +47,35 @@ abstract final class Routes {
   // Dev tools (debug builds only)
   static const apiCheck = '/dev/api-check';
   static const designSystem = '/dev/design-system';
+
+  /// `withQuery(Routes.verifyEmail, {'email': e})` → `/verify-email?email=...`
+  static String withQuery(String path, Map<String, String> params) =>
+      Uri(path: path, queryParameters: params).toString();
+}
+
+/// The two flows that share the Verify OTP screen (RN `OtpFlowType`).
+abstract final class OtpFlow {
+  static const emailVerification = 'email-verification';
+  static const forgotPassword = 'forgot-password';
 }
 
 /// Where a signed-in user lands, like RN `AUTH_HOME_ROUTE`.
 const homeRoute = Routes.community;
 
-/// Routes reachable without a session. Add onboarding (intro), signup,
-/// verify-email, verify-otp, forgot-password, reset-password, and the read-only
-/// terms / privacy-policy pages here on Day 4.
-const _publicRoutes = {Routes.login};
+/// Routes reachable without a session (RN `app/(auth)/`).
+const _publicRoutes = {
+  Routes.onboarding,
+  Routes.login,
+  Routes.signup,
+  Routes.verifyEmail,
+  Routes.verifyOtp,
+  Routes.forgotPassword,
+  Routes.resetPassword,
+};
 
-/// Open whether or not anyone is signed in, so the design-system preview works
-/// from the login screen too. Debug builds only.
-const _openRoutes = {if (kDebugMode) Routes.designSystem};
+/// Open whether or not anyone is signed in. The design-system preview is
+/// debug-only, so it works from the login screen too.
+final _openRoutes = {Routes.terms, Routes.privacyPolicy, if (kDebugMode) Routes.designSystem};
 
 final routerProvider = Provider<GoRouter>((ref) {
   // go_router re-runs `redirect` whenever this notifier fires.
@@ -57,17 +95,62 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth is AuthUnknown) return location == Routes.splash ? null : Routes.splash;
       if (_openRoutes.contains(location)) return null;
 
-      final isPublic = _publicRoutes.contains(location);
-      if (auth is Unauthenticated) return isPublic ? null : Routes.login;
+      // Logged out: the auth screens only; everything else starts at the
+      // intro slides, as RN app/index.tsx does.
+      if (auth is Unauthenticated) {
+        return _publicRoutes.contains(location) ? null : Routes.onboarding;
+      }
 
-      // Authenticated: leave splash / login for the app.
-      // TODO(Day 5): if !user.onboardingCompleted, send to /permissions first (RN app/index.tsx).
-      if (location == Routes.splash || isPublic) return homeRoute;
+      // Signed in but onboarding unfinished: hold on the mic step (RN
+      // app/index.tsx + the onboarding-route guard in app/_layout.tsx).
+      final onboarded = (auth as Authenticated).user.onboardingCompleted;
+      if (!onboarded) return location == Routes.permissions ? null : Routes.permissions;
+
+      // Signed in and onboarded: leave splash / auth / permissions for the app.
+      if (location == Routes.splash ||
+          location == Routes.permissions ||
+          _publicRoutes.contains(location)) {
+        return homeRoute;
+      }
       return null;
     },
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashScreen()),
+      GoRoute(path: Routes.onboarding, builder: (_, _) => const OnboardingIntroScreen()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginScreen()),
+      GoRoute(path: Routes.signup, builder: (_, _) => const SignupScreen()),
+      GoRoute(
+        path: Routes.verifyEmail,
+        builder: (_, state) => VerifyEmailScreen(
+          email: state.uri.queryParameters['email'] ?? '',
+          codeAlreadySent: state.uri.queryParameters['codeSent'] == '1',
+        ),
+      ),
+      GoRoute(
+        path: Routes.verifyOtp,
+        builder: (_, state) => VerifyOtpScreen(
+          email: state.uri.queryParameters['email'] ?? '',
+          flow: state.uri.queryParameters['type'] ?? OtpFlow.emailVerification,
+        ),
+      ),
+      GoRoute(path: Routes.forgotPassword, builder: (_, _) => const ForgotPasswordScreen()),
+      GoRoute(
+        path: Routes.resetPassword,
+        builder: (_, state) => ResetPasswordScreen(
+          email: state.uri.queryParameters['email'] ?? '',
+          otpCode: state.uri.queryParameters['otpCode'] ?? '',
+        ),
+      ),
+      GoRoute(path: Routes.permissions, builder: (_, _) => const PermissionsScreen()),
+      // Legal pages are W2-17; placeholders keep signup's links working.
+      GoRoute(
+        path: Routes.terms,
+        builder: (_, _) => const PlaceholderTab(title: 'Terms of Service', when: 'Week 2'),
+      ),
+      GoRoute(
+        path: Routes.privacyPolicy,
+        builder: (_, _) => const PlaceholderTab(title: 'Privacy Policy', when: 'Week 2'),
+      ),
       if (kDebugMode) GoRoute(path: Routes.apiCheck, builder: (_, _) => const ApiCheckScreen()),
       if (kDebugMode)
         GoRoute(path: Routes.designSystem, builder: (_, _) => const DesignSystemScreen()),

@@ -56,6 +56,10 @@ class AppUser {
           'emailVerified': emailVerified,
         };
 
+  /// This user marked as onboarded. Updates [raw] too, so the flag survives
+  /// [toJson] → storage → [AppUser.fromJson].
+  AppUser markOnboarded() => AppUser.fromJson({...toJson(), 'onboardingCompleted': true});
+
   /// `avatar` is either a URL string or an object with a `url`; some older
   /// payloads send a flat `avatarUrl` instead.
   static String? _avatarUrl(Json json) {
