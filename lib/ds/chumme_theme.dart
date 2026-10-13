@@ -228,24 +228,6 @@ BottomSheetThemeData _bottomSheetTheme(ChummeThemeColors c, ColorScheme scheme) 
   );
 }
 
-/// Matches RN `TabItem`: the selected tab's icon and label take the brand pink,
-/// the rest sit at 55% white. Label metrics are Material's `labelMedium`
-/// defaults, restated because a theme label style replaces them outright.
-NavigationBarThemeData _navigationBarTheme(ChummeThemeColors c) {
-  final idle = c.textPrimary.withValues(alpha: 0.55);
-  Color tint(Set<WidgetState> states) =>
-      states.contains(WidgetState.selected) ? c.brandPrimary : idle;
-
-  return NavigationBarThemeData(
-    backgroundColor: c.bgCanvas,
-    iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: tint(s))),
-    labelTextStyle: WidgetStateProperty.resolveWith(
-      (s) =>
-          TextStyle(fontSize: 12, fontWeight: FontWeight.w500, letterSpacing: 0.5, color: tint(s)),
-    ),
-  );
-}
-
 extension ChummeThemeContext on BuildContext {
   /// The Chumme tokens for the nearest [Theme], e.g. `context.chumme.colors.bgApp`.
   ChummeTheme get chumme => Theme.of(this).extension<ChummeTheme>()!;
