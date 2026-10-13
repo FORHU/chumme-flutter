@@ -73,9 +73,9 @@ ThemeData buildChummeTheme() {
   );
 }
 
-/// RN Button `disabled` opacity. Flutter has no whole-widget opacity in a
-/// theme, so disabled colours carry it as alpha instead.
-const _disabledOpacity = 0.45;
+/// Flutter has no whole-widget opacity in a theme, so disabled colours carry
+/// RN Button's `disabled` opacity as alpha instead.
+const _disabledOpacity = ChummeOpacity.disabled;
 
 /// Material's 15 type roles on the kit's 8 sizes, nearest size per role.
 ///

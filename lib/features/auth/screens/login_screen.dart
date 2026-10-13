@@ -1,9 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_api.dart';
 import '../../../core/auth/auth_session.dart';
+import '../../../ds/widgets/chumme_button.dart';
 
 /// Minimal working login so the core can be tested end to end.
 ///
@@ -82,15 +86,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             if (_error != null)
               Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _busy ? null : _submit,
-              child: _busy
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Log in'),
-            ),
+            ChummeButton(label: 'Log in', loading: _busy, onPressed: _submit),
+            if (kDebugMode) ...[
+              const SizedBox(height: 8),
+              ChummeButton(
+                label: 'Design system',
+                variant: ChummeButtonVariant.ghost,
+                onPressed: () => context.push(Routes.designSystem),
+              ),
+            ],
           ],
         ),
       ),

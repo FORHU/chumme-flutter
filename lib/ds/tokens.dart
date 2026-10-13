@@ -1,3 +1,4 @@
+import 'package:flutter/animation.dart';
 import 'package:flutter/painting.dart';
 
 /// Chumme Design System — token layer.
@@ -268,4 +269,42 @@ abstract final class ChummeType {
   static const double trackingTight = -0.2;
   static const double trackingNormal = 0;
   static const double trackingWide = 0.3; // ~0.02em at UI sizes
+}
+
+// ── State opacity ────────────────────────────────────────────────────────────
+abstract final class ChummeOpacity {
+  /// RN Button `disabled`.
+  static const double disabled = 0.45;
+
+  /// RN Button while held.
+  static const double pressed = 0.9;
+}
+
+// ── Motion ───────────────────────────────────────────────────────────────────
+// RN has no motion tokens; these are the values its components hard-code.
+// Widgets skip motion when `MediaQuery.disableAnimationsOf(context)` is true
+// (RN `useReducedMotion`).
+abstract final class ChummeMotion {
+  /// Press in and out. RN GradientButton: withTiming 100ms, Easing.out(quad).
+  static const press = Duration(milliseconds: 100);
+  static const pressCurve = Curves.easeOutQuad;
+
+  /// RN GradientButton press scale.
+  static const double pressScale = 0.94;
+
+  /// Round icon buttons are small, so they dip further to read as pressed.
+  static const double pressScaleIcon = 0.9;
+
+  /// Cards barely move. RN GlassSurface `pressed`.
+  static const double pressScaleSurface = 0.99;
+
+  /// A control changing state (loading, disabled, an image arriving). Not in
+  /// RN, which snaps.
+  static const state = Duration(milliseconds: 200);
+  static const stateCurve = Curves.easeOutCubic;
+
+  /// One half-cycle of a looping "live" pulse (the dot on a live badge, a
+  /// live icon tile's glow).
+  static const pulse = Duration(milliseconds: 900);
+  static const pulseCurve = Curves.easeInOut;
 }
