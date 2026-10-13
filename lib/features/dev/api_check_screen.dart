@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../app/env.dart';
 import '../../core/api/api_exception.dart';
@@ -56,7 +57,9 @@ class _ApiCheckScreenState extends ConsumerState<ApiCheckScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('API check'),
-        actions: [IconButton(onPressed: _run, icon: const Icon(Icons.refresh))],
+        actions: [
+          IconButton(onPressed: _run, icon: const Icon(PhosphorIconsRegular.arrowClockwise)),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
