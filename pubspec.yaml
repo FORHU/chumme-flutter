@@ -42,6 +42,7 @@ dependencies:
   socket_io_client: ^3.1.6
   sentry_flutter: 10.0.0
   connectivity_plus: ^7.3.2
+  phosphoricons_flutter: ^1.1.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -52,6 +53,18 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+# Regenerate with: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  image_path: assets/images/icon.png
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: assets/images/icon.png
+  # icon.png already has padding around the logo, so skip the extra inset.
+  adaptive_icon_foreground_inset: 0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

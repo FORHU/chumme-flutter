@@ -32,6 +32,11 @@ class PlaceholderTab extends ConsumerWidget {
                 onPressed: () => context.push(Routes.apiCheck),
                 child: const Text('API check'),
               ),
+            if (kDebugMode)
+              OutlinedButton(
+                onPressed: () => context.push(Routes.designSystem),
+                child: const Text('Design system'),
+              ),
             TextButton(
               onPressed: () => ref.read(authSessionProvider.notifier).signOut(),
               child: const Text('Sign out'),
