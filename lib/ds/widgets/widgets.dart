@@ -13,3 +13,4 @@ export 'chumme_list_card.dart';
 export 'chumme_pressable.dart';
 export 'chumme_sparkle.dart';
 export 'chumme_waveform.dart';
+export 'chummee_logo_intro.dart';

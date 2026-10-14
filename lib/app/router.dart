@@ -91,19 +91,25 @@ final _openRoutes = {Routes.terms, Routes.privacyPolicy, if (kDebugMode) Routes.
 final routerProvider = Provider<GoRouter>((ref) {
   // go_router re-runs `redirect` whenever this notifier fires.
   final authChanges = ValueNotifier<AuthState>(ref.read(authSessionProvider));
+  final introDone = ValueNotifier<bool>(ref.read(splashIntroDoneProvider));
   ref
     ..listen(authSessionProvider, (_, next) => authChanges.value = next)
-    ..onDispose(authChanges.dispose);
+    ..listen(splashIntroDoneProvider, (_, next) => introDone.value = next)
+    ..onDispose(authChanges.dispose)
+    ..onDispose(introDone.dispose);
 
   return GoRouter(
     initialLocation: Routes.splash,
     debugLogDiagnostics: kDebugMode,
-    refreshListenable: authChanges,
+    refreshListenable: Listenable.merge([authChanges, introDone]),
     redirect: (context, state) {
       final auth = authChanges.value;
       final location = state.matchedLocation;
 
-      if (auth is AuthUnknown) return location == Routes.splash ? null : Routes.splash;
+      // Stay on the splash until the session is read and the logo intro has played.
+      if (auth is AuthUnknown || !introDone.value) {
+        return location == Routes.splash ? null : Routes.splash;
+      }
       if (_openRoutes.contains(location)) return null;
 
       // Logged out: the auth screens only; everything else starts at the

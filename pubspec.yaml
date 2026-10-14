@@ -80,6 +80,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/logo/
 
   # Same faces the RN app loads in app/_layout.tsx.
   fonts:
