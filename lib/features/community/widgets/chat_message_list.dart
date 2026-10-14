@@ -1,21 +1,47 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../data/room_message.dart';
+import '../providers/pinned_messages.dart';
 import 'chat_message_bubble.dart';
+import 'message_actions.dart';
+import 'pinned_messages_banner.dart';
 
-/// The message list, newest at the bottom. Port of RN `ChatMessageList.tsx`.
+/// The message list, newest at the bottom, with the pinned banner above it.
+/// Port of RN `ChatMessageList.tsx`.
 ///
 /// A new message scrolls into view if it's yours or you're already at the
 /// bottom. Otherwise it counts towards the "N new messages" jump bar.
+///
+/// Long-pressing a message opens its options (reply, pin). Tapping a quote or
+/// a pin scrolls to that message and flashes it.
 class ChatMessageList extends StatefulWidget {
-  const ChatMessageList({super.key, required this.messages, required this.currentUserId});
+  const ChatMessageList({
+    super.key,
+    required this.messages,
+    required this.currentUserId,
+    this.onReply,
+    this.onOpenThread,
+    this.pinned = const [],
+    this.onPin,
+    this.onUnpin,
+  });
 
   /// Oldest first.
   final List<RoomMessage> messages;
   final String currentUserId;
+  final ValueChanged<RoomMessage>? onReply;
+  final ValueChanged<RoomMessage>? onOpenThread;
+
+  /// Newest first. Pinning is offered only when [onPin] and [onUnpin] are both
+  /// passed.
+  final List<PinnedMessage> pinned;
+  final ValueChanged<RoomMessage>? onPin;
+  final ValueChanged<String>? onUnpin;
 
   @override
   State<ChatMessageList> createState() => _ChatMessageListState();
@@ -29,6 +55,14 @@ class _ChatMessageListState extends State<ChatMessageList> {
   bool _scrolledUp = false;
   int _unread = 0;
 
+  /// So a jump can find a row's context. Rows are built lazily; see
+  /// [_scrollToMessage].
+  final _keys = <String, GlobalKey>{};
+  String? _highlightedId;
+  Timer? _highlightTimer;
+
+  bool get _canPin => widget.onPin != null && widget.onUnpin != null;
+
   @override
   void initState() {
     super.initState();
@@ -37,6 +71,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
 
   @override
   void dispose() {
+    _highlightTimer?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -75,36 +110,127 @@ class _ChatMessageListState extends State<ChatMessageList> {
     setState(() => _unread = 0);
   }
 
+  /// Scrolls [id] to the middle of the list and flashes it.
+  ///
+  /// A far-off row isn't built, so it has no context to scroll to. Jump to
+  /// where it should be by the average row height until it is, then let
+  /// [Scrollable.ensureVisible] place it exactly.
+  Future<void> _scrollToMessage(String id) async {
+    final messages = widget.messages;
+    final index = messages.indexWhere((m) => m.id == id);
+    if (index == -1) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(const SnackBar(content: Text('That message is too far back to show here.')));
+      return;
+    }
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final fromBottom = messages.length - 1 - index;
+    for (var tries = 0; tries < 5 && _keys[id]?.currentContext == null; tries++) {
+      if (!_scroll.hasClients) return;
+      final p = _scroll.position;
+      final average = (p.maxScrollExtent + p.viewportDimension) / messages.length;
+      final target = fromBottom * average - p.viewportDimension / 2;
+      _scroll.jumpTo(target.clamp(0.0, p.maxScrollExtent));
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    final row = _keys[id]?.currentContext;
+    if (row == null || !row.mounted) return;
+    await Scrollable.ensureVisible(
+      row,
+      alignment: 0.5,
+      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+    );
+    if (!mounted) return;
+    setState(() => _highlightedId = id);
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(const Duration(milliseconds: 800), () {
+      if (mounted) setState(() => _highlightedId = null);
+    });
+  }
+
+  Future<void> _showActions(RoomMessage message) async {
+    final isPinned = widget.pinned.any((p) => p.message.id == message.id);
+    final action = await showMessageActions(
+      context,
+      message: message,
+      canPin: _canPin,
+      isPinned: isPinned,
+    );
+    if (!mounted) return;
+    switch (action) {
+      case MessageAction.reply:
+        widget.onReply?.call(message);
+      case MessageAction.pin:
+        if (widget.pinned.length >= maxPinnedMessages) return showPinLimitReached(context);
+        widget.onPin?.call(message);
+      case MessageAction.unpin:
+        widget.onUnpin?.call(message.id);
+      case null:
+        break;
+    }
+  }
+
+  Future<void> _confirmUnpin(RoomMessage message) async {
+    if (await confirmUnpin(context)) widget.onUnpin?.call(message.id);
+  }
+
   @override
   Widget build(BuildContext context) {
     final messages = widget.messages;
-    return Stack(
+    final pinnedIds = {for (final p in widget.pinned) p.message.id};
+    return Column(
       children: [
-        ListView.builder(
-          controller: _scroll,
-          reverse: true,
-          padding: const EdgeInsets.fromLTRB(ChummeSpace.s2, ChummeSpace.s3, ChummeSpace.s2, 16),
-          itemCount: messages.length,
-          itemBuilder: (context, i) {
-            final message = messages[messages.length - 1 - i];
-            return ChatMessageBubble(
-              key: ValueKey(message.id),
-              message: message,
-              isOwn: message.isFrom(widget.currentUserId),
-            );
-          },
-        ),
-        if (_scrolledUp || _unread > 0)
-          Positioned(
-            left: 10,
-            right: 10,
-            bottom: ChummeSpace.s2,
-            child: _JumpBar(
-              unread: _unread,
-              onJump: _jumpToPresent,
-              onMarkRead: () => setState(() => _unread = 0),
-            ),
+        if (_canPin)
+          PinnedMessagesBanner(
+            pinned: widget.pinned,
+            currentUserId: widget.currentUserId,
+            onJump: (m) => _scrollToMessage(m.id),
+            onUnpin: _confirmUnpin,
           ),
+        Expanded(
+          child: Stack(
+            children: [
+              ListView.builder(
+                controller: _scroll,
+                reverse: true,
+                padding: const EdgeInsets.fromLTRB(
+                  ChummeSpace.s2,
+                  ChummeSpace.s3,
+                  ChummeSpace.s2,
+                  16,
+                ),
+                itemCount: messages.length,
+                itemBuilder: (context, i) {
+                  final message = messages[messages.length - 1 - i];
+                  return ChatMessageBubble(
+                    key: _keys.putIfAbsent(message.id, GlobalKey.new),
+                    message: message,
+                    isOwn: message.isFrom(widget.currentUserId),
+                    onLongPress: _showActions,
+                    onPressQuote: _scrollToMessage,
+                    onOpenThread: widget.onOpenThread,
+                    highlighted: message.id == _highlightedId,
+                    isPinned: pinnedIds.contains(message.id),
+                  );
+                },
+              ),
+              if (_scrolledUp || _unread > 0)
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  bottom: ChummeSpace.s2,
+                  child: _JumpBar(
+                    unread: _unread,
+                    onJump: _jumpToPresent,
+                    onMarkRead: () => setState(() => _unread = 0),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }

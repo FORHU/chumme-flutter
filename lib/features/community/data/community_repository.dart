@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/json.dart';
+import 'message_translation.dart';
 import 'room_category.dart';
 import 'room_message.dart';
 
@@ -68,6 +69,43 @@ class CommunityRepository {
       ),
     );
     return parseRoomMessages(res.data);
+  }
+
+  /// The replies in one thread, oldest first. RN `ThreadModal`.
+  ///
+  /// RN asks for page 1 here and page 0 for the room; kept as is until the
+  /// API's paging is checked against both.
+  Future<List<RoomMessage>> threadReplies(String roomId, String parentMessageId) =>
+      roomMessages(roomId, page: 1, parentMessageId: parentMessageId);
+
+  /// `POST /api/v1/room-messages/:id/translate`: [messageId] in
+  /// [targetLanguage] (a `chatLanguages` code). Text messages only; the server
+  /// refuses voice notes and caches results, so a repeat is cheap.
+  Future<MessageTranslation> translateMessage(String messageId, String targetLanguage) async {
+    final res = await guardApi(
+      () => _dio.post<Object?>(
+        '/api/v1/room-messages/$messageId/translate',
+        data: {'targetLanguage': targetLanguage},
+      ),
+    );
+    return parseTranslation(res.data);
+  }
+
+  /// `{ success, data: MessageTranslation }`. A body without `data` means the
+  /// request never reached a handler, most likely an API build without the
+  /// route; the server's own messages are written for people, so they pass
+  /// through.
+  static MessageTranslation parseTranslation(Object? body) {
+    final envelope = errorEnvelopeMessage(body);
+    final data = body is Map ? body['data'] : null;
+    if (envelope != null || data is! Map<String, dynamic>) {
+      throw ApiException(
+        message: envelope ?? 'Could not translate this message',
+        kind: ApiErrorKind.server,
+        data: body,
+      );
+    }
+    return MessageTranslation.fromJson(data);
   }
 
   /// `{ categories: [...] }`, also accepting `{ data }` and a bare list.

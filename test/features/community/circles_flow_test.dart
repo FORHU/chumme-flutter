@@ -7,6 +7,7 @@ import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/features/community/data/community_repository.dart';
 import 'package:chumme/features/community/data/community_socket.dart';
 import 'package:chumme/features/community/data/room_category.dart';
+import 'package:chumme/features/community/providers/chat_language_provider.dart';
 import 'package:chumme/features/community/screens/chat_room_screen.dart';
 import 'package:chumme/features/community/screens/circles_screen.dart';
 import 'package:chumme/features/community/screens/subcategory_screen.dart';
@@ -17,6 +18,7 @@ import 'package:go_router/go_router.dart';
 
 import 'fake_repository.dart';
 import 'fake_room_socket.dart';
+import 'fake_voice_player.dart';
 
 const kpopId = '11111111-1111-4111-8111-111111111111';
 const soccerId = '22222222-2222-4222-8222-222222222222';
@@ -84,6 +86,7 @@ void main() {
           ensureRoomSocketProvider.overrideWithValue(() async => socket),
           currentUserProvider.overrideWithValue(me),
           isOnlineProvider.overrideWithValue(const AsyncData(true)),
+          chatLanguageStorageProvider.overrideWithValue(InMemoryChatLanguageStorage()),
         ],
         child: MaterialApp.router(theme: buildChummeTheme(), routerConfig: router),
       ),
