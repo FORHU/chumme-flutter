@@ -1,0 +1,47 @@
+import 'dart:async';
+
+import 'package:chumme/features/community/data/community_repository.dart';
+import 'package:chumme/features/community/data/room_category.dart';
+import 'package:chumme/features/community/data/room_message.dart';
+import 'package:dio/dio.dart';
+
+/// In-memory [CommunityRepository]. Records calls in [calls]; each answer can
+/// be swapped per test.
+///
+/// In a widget test, build this inside the test body, not in `setUp`: a
+/// [history] completer made outside the test's fake-async zone resumes its
+/// awaiters on the real event loop, which `tester.pump` doesn't run.
+class FakeRepository extends CommunityRepository {
+  FakeRepository() : super(Dio());
+
+  final calls = <String>[];
+  Completer<List<RoomMessage>> history = Completer();
+  Future<List<RoomCategory>> Function() onCategories = () async => const [];
+  Future<List<RoomSubCategory>> Function(String categoryId) onSubcategories = (_) async => const [];
+
+  @override
+  Future<List<RoomCategory>> categories() {
+    calls.add('categories');
+    return onCategories();
+  }
+
+  @override
+  Future<List<RoomSubCategory>> subcategories(String categoryId) {
+    calls.add('subcategories $categoryId');
+    return onSubcategories(categoryId);
+  }
+
+  @override
+  Future<void> joinRoom(String roomId) async => calls.add('join $roomId');
+
+  @override
+  Future<List<RoomMessage>> roomMessages(
+    String roomId, {
+    int page = 0,
+    int limit = 50,
+    String? parentMessageId,
+  }) {
+    calls.add('messages $roomId');
+    return history.future;
+  }
+}

@@ -1,0 +1,159 @@
+import 'dart:async';
+
+import 'package:chumme/core/api/json.dart';
+import 'package:chumme/features/community/data/community_socket.dart';
+import 'package:chumme/features/community/data/room_message.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_room_socket.dart';
+
+void main() {
+  late FakeRoomSocket socket;
+  late List<RoomMessage> messages;
+  late List<Json> presence;
+  late CommunityRoomSocket room;
+
+  setUp(() {
+    socket = FakeRoomSocket();
+    messages = [];
+    presence = [];
+    room = CommunityRoomSocket(
+      roomId: 'r1',
+      roomName: 'BTS Army',
+      onMessage: messages.add,
+      onPresence: presence.add,
+      onStatusChanged: () {},
+    );
+  });
+
+  // The order RN useCommunitySocket registers in.
+  const listeners = [
+    'on join_room_success',
+    'on join_room_failed',
+    'on not_allowed',
+    'on send_message_to_room',
+    'on circle_presence_update',
+    'on connect',
+    'on disconnect',
+  ];
+
+  test('already connected: every listener is registered before join_room', () async {
+    socket.connected = true;
+    await room.attach(() async => socket);
+
+    expect(socket.log, [...listeners, 'emit join_room']);
+    expect(socket.emitted.single.$2, {'room_id': 'r1', 'roomName': 'BTS Army'});
+    expect(room.connected, isTrue);
+    expect(room.joined, isFalse, reason: 'joined waits for the server ack');
+
+    socket.fire('join_room_success', {'room_id': 'r1'});
+    expect(room.joined, isTrue);
+  });
+
+  test('not connected yet: joins on the first connect', () async {
+    await room.attach(() async => socket);
+    expect(socket.log, listeners);
+
+    socket.serverConnect();
+    expect(socket.log.last, 'emit join_room');
+    expect(room.connected, isTrue);
+  });
+
+  test('disconnect clears joined; reconnect joins again', () async {
+    socket.connected = true;
+    await room.attach(() async => socket);
+    socket.fire('join_room_success', {'room_id': 'r1'});
+
+    socket.serverDisconnect();
+    expect(room.connected, isFalse);
+    expect(room.joined, isFalse);
+
+    socket.serverConnect();
+    expect(socket.emitted.where((e) => e.$1 == 'join_room'), hasLength(2));
+    expect(room.joined, isFalse, reason: 'not until the new join is acked');
+  });
+
+  test('join_room_failed clears joined', () async {
+    socket.connected = true;
+    await room.attach(() async => socket);
+    socket.fire('join_room_success', {'room_id': 'r1'});
+    socket.fire('join_room_failed', {'message': 'full'});
+    expect(room.joined, isFalse);
+  });
+
+  test('a refused join keeps the reason until the next attempt', () async {
+    socket.connected = true;
+    await room.attach(() async => socket);
+
+    socket.fire('not_allowed', {'message': 'Members only'});
+    expect(room.joinError, 'Members only');
+    expect(room.joined, isFalse);
+
+    socket.serverDisconnect();
+    socket.serverConnect();
+    expect(room.joinError, isNull, reason: 'a new join is under way');
+
+    socket.fire('join_room_failed', {});
+    expect(room.joinError, 'Join failed');
+    socket.fire('join_room_success', {'room_id': 'r1'});
+    expect(room.joinError, isNull);
+    expect(room.joined, isTrue);
+  });
+
+  test('detach emits leave_room, then removes only its own listeners', () async {
+    socket.connected = true;
+    void otherScreen(dynamic _) {}
+    socket.handlers['connect'] = [otherScreen];
+
+    await room.attach(() async => socket);
+    socket.log.clear();
+    room.detach();
+
+    expect(socket.log.first, 'emit leave_room');
+    expect(socket.emitted.last.$2, {'room_id': 'r1', 'roomName': 'BTS Army'});
+    expect(socket.log.skip(1), listeners.map((e) => e.replaceFirst('on', 'off')));
+    expect(socket.handlers['connect'], [otherScreen]);
+    expect(socket.listenerCount('send_message_to_room'), 0);
+    expect(room.joined, isFalse);
+  });
+
+  test('detach before the socket resolves never joins', () async {
+    final pending = Completer<RoomSocket>();
+    final attaching = room.attach(() => pending.future);
+    room.detach();
+    socket.connected = true;
+    pending.complete(socket);
+    await attaching;
+
+    expect(socket.log, isEmpty);
+  });
+
+  test('a second attach is ignored', () async {
+    socket.connected = true;
+    await Future.wait([room.attach(() async => socket), room.attach(() async => socket)]);
+    expect(socket.emitted.where((e) => e.$1 == 'join_room'), hasLength(1));
+    expect(socket.listenerCount('connect'), 1);
+  });
+
+  test('passes on only this room\'s messages', () async {
+    await room.attach(() async => socket);
+    socket.fire('send_message_to_room', {'id': 'm1', 'room_id': 'r1', 'content': 'hi'});
+    socket.fire('send_message_to_room', {'id': 'm2', 'room_id': 'other', 'content': 'no'});
+    socket.fire('send_message_to_room', {'id': 'm3', 'content': 'no room id'});
+    expect(messages.map((m) => m.id), ['m1']);
+  });
+
+  test('sendMessage emits the server payload', () async {
+    socket.connected = true;
+    await room.attach(() async => socket);
+    room.sendMessage(message: 'hello');
+    final (event, data) = socket.emitted.last;
+    expect(event, 'send_message_to_room');
+    expect(data, {'room_id': 'r1', 'message': 'hello', 'roomName': 'BTS Army'});
+  });
+
+  test('a failed ensureSocket is logged, not thrown', () async {
+    await room.attach(() async => throw StateError('no server'));
+    expect(room.connected, isFalse);
+  });
+}
