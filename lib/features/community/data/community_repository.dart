@@ -1,0 +1,97 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/api/api_exception.dart';
+import '../../../core/api/json.dart';
+import 'room_category.dart';
+import 'room_message.dart';
+
+final communityRepositoryProvider = Provider((ref) => CommunityRepository(ref.watch(dioProvider)));
+
+/// Circle REST calls. RN `services/api/community.service.ts`.
+class CommunityRepository {
+  CommunityRepository(this._dio);
+
+  final Dio _dio;
+
+  /// `GET /api/v1/chumme-categories`: every Circle.
+  Future<List<RoomCategory>> categories() async {
+    final res = await guardApi(() => _dio.get<Object?>('/api/v1/chumme-categories'));
+    return parseCategories(res.data);
+  }
+
+  /// `GET /api/v1/chumme-subcategories/category/:categoryId`: the rooms in a
+  /// Circle.
+  ///
+  /// RN returns an empty list on any failure, which shows a broken request as
+  /// "no circles here yet". This throws, so the screen can offer a retry.
+  Future<List<RoomSubCategory>> subcategories(String categoryId) async {
+    // Same guard as RN: ids are UUIDs, so anything else can't match a Circle.
+    if (!_uuid.hasMatch(categoryId)) return const [];
+    final res = await guardApi(
+      () => _dio.get<Object?>('/api/v1/chumme-subcategories/category/$categoryId'),
+    );
+    return parseSubcategories(res.data);
+  }
+
+  /// `POST /api/v1/user-chat/join/:roomId`: makes the user a member of the
+  /// room. 409 means they already are, which is fine.
+  Future<void> joinRoom(String roomId) async {
+    try {
+      await guardApi(() => _dio.post<Object?>('/api/v1/user-chat/join/$roomId'));
+    } on ApiException catch (e) {
+      if (e.statusCode != 409) rethrow;
+    }
+  }
+
+  /// `GET /api/v1/room-messages/:roomId`, oldest first.
+  ///
+  /// Top-level messages only: the API filters on `parentMessageId: null`, so
+  /// thread replies need [parentMessageId].
+  Future<List<RoomMessage>> roomMessages(
+    String roomId, {
+    int page = 0,
+    int limit = 50,
+    String? parentMessageId,
+  }) async {
+    final res = await guardApi(
+      () => _dio.get<Object?>(
+        '/api/v1/room-messages/$roomId',
+        queryParameters: {
+          'page': page,
+          'limit': limit,
+          'parentMessageId': ?parentMessageId,
+          // Cache-buster, same as RN: a cached page hides messages sent since.
+          '_t': DateTime.now().millisecondsSinceEpoch,
+        },
+      ),
+    );
+    return parseRoomMessages(res.data);
+  }
+
+  /// `{ categories: [...] }`, also accepting `{ data }` and a bare list.
+  static List<RoomCategory> parseCategories(Object? body) {
+    final value = unwrapData(body);
+    final list = value is Map ? value['categories'] : value;
+    return unwrapList(list).map(RoomCategory.fromJson).toList();
+  }
+
+  /// `{ subCategories: [...] }`, also accepting `{ data }` and a bare list.
+  static List<RoomSubCategory> parseSubcategories(Object? body) {
+    final value = unwrapData(body);
+    final list = value is Map ? value['subCategories'] : value;
+    return unwrapList(list).map(RoomSubCategory.fromJson).toList();
+  }
+
+  static final _uuid = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+
+  /// `{ success, data: Message[], pagination }` → messages sorted oldest to
+  /// newest, the order the list renders them in.
+  static List<RoomMessage> parseRoomMessages(Object? body) =>
+      unwrapList(body).map(RoomMessage.fromJson).toList()
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+}

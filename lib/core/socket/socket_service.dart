@@ -40,46 +40,79 @@ class SocketService {
   /// waits for the first connect and gives up on timeout stays deaf to the
   /// connection that succeeds later.
   ///
-  /// Reconnects with the new token if the access token changed since the
-  /// socket was made (e.g. after a refresh).
+  /// If the access token changed since the last call (a refresh), the same
+  /// socket switches to the new token rather than being replaced: screens hold
+  /// listeners on this object, and replacing it left them deaf. A connected
+  /// socket stays up (the server checks the token at the handshake); a
+  /// disconnected one reconnects with the new token.
   Future<io.Socket> ensureSocket() async {
     final token = await _storage.readAccessToken();
     if (token == null) Log.warn('[socket] No access token found');
 
-    if (_socket != null && _currentToken != token) {
-      Log.info('[socket] Token changed, reconnecting...');
-      _socket!
-        ..dispose()
-        ..destroy();
-      _socket = null;
+    final existing = _socket;
+    if (existing != null) {
+      if (token != _currentToken) {
+        Log.info('[socket] Token changed, using the new one');
+        _useToken(existing, token);
+      }
+      if (existing.disconnected) {
+        Log.info('[socket] Reconnecting...');
+        existing.connect();
+      }
+      return existing;
     }
 
-    if (_socket == null) {
-      final url = Env.apiBaseUrl;
-      Log.info('[socket] Creating new connection to: $url');
-      _currentToken = token;
+    final url = Env.apiBaseUrl;
+    Log.info('[socket] Creating new connection to: $url');
 
-      // Same handshake as RN: the token goes in auth, header and query, because
-      // different chumme-api gateways read it from different places.
-      final options = io.OptionBuilder()
-          .setTransports(['polling', 'websocket'])
-          .disableAutoConnect()
-          .setAuth(token != null ? {'token': token} : <String, dynamic>{})
-          .setExtraHeaders(token != null ? {'Authorization': 'Bearer $token'} : <String, String>{})
-          .setQuery(token != null ? {'token': token} : <String, dynamic>{})
-          .build();
+    // Same handshake as RN: the token goes in auth, header and query, because
+    // different chumme-api gateways read it from different places. Auth is
+    // read at every (re)connect; header and query are updated by [_useToken].
+    final options = io.OptionBuilder()
+        // Websocket only, unlike RN's ['polling', 'websocket']: socket_io_client
+        // can't long-poll outside the browser. Its polling handshake never
+        // completes, so every attempt ended in a 20s "timeout" (see its README).
+        .setTransports(['websocket'])
+        .disableAutoConnect()
+        // Without this, io() hands back the first socket it ever made for this
+        // host, disposed and still holding the old token: socket_io_client
+        // looks up the cached namespace as '' but stores it as '/'.
+        .enableForceNew()
+        .setAuthFn((send) {
+          final t = _currentToken;
+          send(t != null ? {'token': t} : <String, dynamic>{});
+        })
+        .build();
 
-      final socket = io.io(url, options);
-      // Name the target: "timeout" alone can't tell a wrong host from a down one.
-      socket.onConnectError((err) => Log.error('[socket] Connection error ($url): $err'));
-      socket.connect();
-      _socket = socket;
-      _watchNetwork();
-    } else if (_socket!.disconnected) {
-      Log.info('[socket] Reconnecting...');
-      _socket!.connect();
-    }
-    return _socket!;
+    final socket = io.io(url, options);
+    _useToken(socket, token);
+    // Name the target: "timeout" alone can't tell a wrong host from a down one.
+    socket.onConnectError((err) {
+      Log.error('[socket] Connection error ($url): $err');
+      _retryWithRefreshedToken(socket);
+    });
+    socket.connect();
+    _socket = socket;
+    _watchNetwork();
+    return socket;
+  }
+
+  /// Points [socket]'s next handshake at [token].
+  void _useToken(io.Socket socket, String? token) {
+    _currentToken = token;
+    socket.io.options
+      ?..['extraHeaders'] = token != null ? {'Authorization': 'Bearer $token'} : <String, String>{}
+      ..['query'] = token != null ? {'token': token} : <String, dynamic>{};
+  }
+
+  /// A handshake the server rejects (an expired token) is not retried by
+  /// socket.io. If the token has been refreshed since, try again with it.
+  Future<void> _retryWithRefreshedToken(io.Socket socket) async {
+    final latest = await _storage.readAccessToken();
+    if (!identical(_socket, socket) || latest == null || latest == _currentToken) return;
+    Log.info('[socket] Retrying with the refreshed token');
+    _useToken(socket, latest);
+    if (socket.disconnected) socket.connect();
   }
 
   /// Like [ensureSocket] but waits for the handshake. Throws on timeout.

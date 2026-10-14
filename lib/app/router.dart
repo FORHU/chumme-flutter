@@ -12,6 +12,9 @@ import '../features/auth/screens/reset_password_screen.dart';
 import '../features/auth/screens/signup_screen.dart';
 import '../features/auth/screens/verify_email_screen.dart';
 import '../features/auth/screens/verify_otp_screen.dart';
+import '../features/community/screens/chat_room_screen.dart';
+import '../features/community/screens/circles_screen.dart';
+import '../features/community/screens/subcategory_screen.dart';
 import '../features/dev/api_check_screen.dart';
 import '../features/dev/design_system_screen.dart';
 import '../features/shell/home_shell.dart';
@@ -40,6 +43,8 @@ abstract final class Routes {
 
   // Bottom tabs: same order and labels as RN app/(tabs)/_layout.tsx.
   static const community = '/community'; // "Circles", the landing tab
+  static const subcategory = '/community/subcategory'; // ?categoryId=&categoryName=, as RN
+  static const chatRoom = '/community/chat-room'; // ?roomId=&roomName=, as RN
   static const sports = '/sports';
   static const collab = '/collab';
   static const profile = '/profile';
@@ -51,6 +56,12 @@ abstract final class Routes {
   /// `withQuery(Routes.verifyEmail, {'email': e})` → `/verify-email?email=...`
   static String withQuery(String path, Map<String, String> params) =>
       Uri(path: path, queryParameters: params).toString();
+
+  static String subcategoryLocation({required String categoryId, required String categoryName}) =>
+      withQuery(subcategory, {'categoryId': categoryId, 'categoryName': categoryName});
+
+  static String chatRoomLocation({required String roomId, required String roomName}) =>
+      withQuery(chatRoom, {'roomId': roomId, 'roomName': roomName});
 }
 
 /// The two flows that share the Verify OTP screen (RN `OtpFlowType`).
@@ -165,7 +176,26 @@ final routerProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => HomeShell(shell: shell),
         branches: [
-          _tab(Routes.community, const PlaceholderTab(title: 'Circles', when: 'Day 9')),
+          _tab(
+            Routes.community,
+            const CirclesScreen(),
+            routes: [
+              GoRoute(
+                path: 'subcategory',
+                builder: (_, state) => SubcategoryScreen(
+                  categoryId: state.uri.queryParameters['categoryId'] ?? '',
+                  categoryName: state.uri.queryParameters['categoryName'] ?? '',
+                ),
+              ),
+              GoRoute(
+                path: 'chat-room',
+                builder: (_, state) => ChatRoomScreen(
+                  roomId: state.uri.queryParameters['roomId'] ?? '',
+                  roomName: state.uri.queryParameters['roomName'] ?? '',
+                ),
+              ),
+            ],
+          ),
           _tab(Routes.sports, const PlaceholderTab(title: 'Sports', when: 'Sprint 4')),
           _tab(Routes.collab, const PlaceholderTab(title: 'Collab', when: 'Sprint 2')),
           _tab(Routes.profile, const PlaceholderTab(title: 'Profile', when: 'Day 7')),
@@ -175,6 +205,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-StatefulShellBranch _tab(String path, Widget screen) => StatefulShellBranch(
-  routes: [GoRoute(path: path, builder: (_, _) => screen)],
-);
+StatefulShellBranch _tab(String path, Widget screen, {List<RouteBase> routes = const []}) =>
+    StatefulShellBranch(
+      routes: [GoRoute(path: path, builder: (_, _) => screen, routes: routes)],
+    );

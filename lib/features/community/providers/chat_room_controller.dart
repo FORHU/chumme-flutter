@@ -1,0 +1,171 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/api/api_exception.dart';
+import '../../../core/api/json.dart';
+import '../../../core/auth/auth_session.dart';
+import '../../../core/logging/logger.dart';
+import '../data/community_repository.dart';
+import '../data/community_socket.dart';
+import '../data/room_message.dart';
+
+/// The route params a chat room opens with, like RN `chat-room.tsx`.
+typedef ChatRoomArgs = ({String roomId, String roomName});
+
+final chatRoomControllerProvider = NotifierProvider.autoDispose
+    .family<ChatRoomController, ChatRoomState, ChatRoomArgs>(ChatRoomController.new);
+
+class ChatRoomState {
+  const ChatRoomState({
+    this.messages = const [],
+    this.isLoadingHistory = true,
+    this.historyError,
+    this.isConnected = false,
+    this.isJoined = false,
+    this.joinError,
+    this.onlineCount = 0,
+  });
+
+  /// Oldest first.
+  final List<RoomMessage> messages;
+  final bool isLoadingHistory;
+
+  /// Why the history didn't load. Live messages still arrive.
+  final String? historyError;
+  final bool isConnected;
+
+  /// Messages can be sent only while this is true. See
+  /// [CommunityRoomSocket.joined].
+  final bool isJoined;
+
+  /// The server's reason for refusing the join, if it did.
+  final String? joinError;
+  final int onlineCount;
+
+  static const _keep = Object();
+
+  ChatRoomState copyWith({
+    List<RoomMessage>? messages,
+    bool? isLoadingHistory,
+    Object? historyError = _keep,
+    bool? isConnected,
+    bool? isJoined,
+    Object? joinError = _keep,
+    int? onlineCount,
+  }) => ChatRoomState(
+    messages: messages ?? this.messages,
+    isLoadingHistory: isLoadingHistory ?? this.isLoadingHistory,
+    historyError: identical(historyError, _keep) ? this.historyError : historyError as String?,
+    isConnected: isConnected ?? this.isConnected,
+    isJoined: isJoined ?? this.isJoined,
+    joinError: identical(joinError, _keep) ? this.joinError : joinError as String?,
+    onlineCount: onlineCount ?? this.onlineCount,
+  );
+}
+
+/// One open Circle chat room: history over REST, then live messages over the
+/// socket. Port of the data side of RN `app/(tabs)/community/chat-room.tsx`.
+///
+/// Order, as in RN:
+/// 1. REST join (`POST /user-chat/join`), then the last 50 messages.
+/// 2. Once history has loaded (or failed), the socket attaches and joins.
+///    RN gates `useCommunitySocket` on `!isLoadingHistory` the same way, so a
+///    live message can't land in a list the history is about to replace.
+/// 3. Leaving the screen disposes this, which emits `leave_room`.
+class ChatRoomController extends Notifier<ChatRoomState> {
+  ChatRoomController(this.args);
+
+  final ChatRoomArgs args;
+  late CommunityRoomSocket _socket;
+
+  @override
+  ChatRoomState build() {
+    final socket = CommunityRoomSocket(
+      roomId: args.roomId,
+      roomName: args.roomName,
+      onMessage: _onIncoming,
+      onPresence: _onPresence,
+      onStatusChanged: _onSocketStatus,
+    );
+    _socket = socket;
+    ref.onDispose(socket.detach);
+
+    Future.microtask(() async {
+      await _loadHistory();
+      if (!ref.mounted) return;
+      await socket.attach(ref.read(ensureRoomSocketProvider));
+    });
+    return const ChatRoomState();
+  }
+
+  Future<void> retryHistory() => _loadHistory();
+
+  /// Shows the message straight away and emits it. Returns false, sending
+  /// nothing, if the room isn't joined: posting a bubble for a message that
+  /// can't leave the device is what made offline sends look delivered in RN.
+  bool send(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || !state.isJoined) return false;
+    final optimistic = RoomMessage.optimistic(content: trimmed, me: ref.read(currentUserProvider));
+    state = state.copyWith(messages: [...state.messages, optimistic]);
+    _socket.sendMessage(message: trimmed);
+    return true;
+  }
+
+  Future<void> _loadHistory() async {
+    state = state.copyWith(isLoadingHistory: true, historyError: null);
+    try {
+      final repo = ref.read(communityRepositoryProvider);
+      await repo.joinRoom(args.roomId);
+      final history = await repo.roomMessages(args.roomId);
+      if (!ref.mounted) return;
+      // On a retry the socket is already live; keep what it delivered meanwhile.
+      final ids = {for (final m in history) m.id};
+      final live = state.messages.where((m) => !ids.contains(m.id));
+      state = state.copyWith(messages: [...history, ...live], isLoadingHistory: false);
+    } on ApiException catch (e) {
+      Log.warn('[ChatRoom] Failed to load history: ${e.message}');
+      if (!ref.mounted) return;
+      state = state.copyWith(isLoadingHistory: false, historyError: e.message);
+    }
+  }
+
+  /// RN `handleIncomingMessage`. The server echoes our own messages back; the
+  /// echo replaces the oldest optimistic bubble. Two changes from RN:
+  /// - A message whose id is already in the list is dropped, not duplicated.
+  /// - Our own message with no optimistic bubble (sent from another device)
+  ///   is shown. RN dropped it.
+  void _onIncoming(RoomMessage incoming) {
+    final messages = state.messages;
+    if (messages.any((m) => m.id == incoming.id)) return;
+
+    var message = incoming;
+    final parentId = message.parentMessageId;
+    if (message.parentMessage == null && parentId != null) {
+      message = message.withParent(messages.where((m) => m.id == parentId).firstOrNull);
+    }
+
+    final me = ref.read(currentUserProvider)?.id;
+    if (me != null && message.isFrom(me)) {
+      final i = messages.indexWhere((m) => m.isOptimistic);
+      if (i != -1) {
+        state = state.copyWith(messages: [...messages]..[i] = message);
+        return;
+      }
+    }
+    state = state.copyWith(messages: [...messages, message]);
+  }
+
+  void _onPresence(Json data) {
+    if (data['id']?.toString() != args.roomId) return;
+    final users = data['allUsers'];
+    state = state.copyWith(onlineCount: users is List ? users.length : 0);
+  }
+
+  void _onSocketStatus() {
+    state = state.copyWith(
+      isConnected: _socket.connected,
+      isJoined: _socket.joined,
+      joinError: _socket.joinError,
+    );
+  }
+}
