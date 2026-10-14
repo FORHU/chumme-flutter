@@ -41,8 +41,8 @@ RN app, not over it.
 
 ### Check that the core works
 
-Log in with a dev account, open any tab, and tap **API check** (debug builds
-only). It calls `GET /api/v1/users/me` with your token and opens a socket.io
+Log in with a dev account, open a placeholder tab (Sports, Collab or Profile),
+and tap **API check** (debug builds only). It calls `GET /api/v1/users/me` with your token and opens a socket.io
 connection. Both should say OK.
 
 ---
@@ -61,6 +61,7 @@ lib/
     auth/              AppUser, AuthApi (login / me / logout), AuthSession (state)
     storage/           secure token storage, storage keys
     socket/            socket.io client
+    network/           isOnlineProvider (connectivity, for wording only)
     logging/           Log.debug / info / warn / error
   ds/                  design system: tokens, effects, theme (port of RN modules/chumme-ds)
   features/
@@ -155,6 +156,12 @@ for the link).
   `socket.off(event, handler)` in `dispose`. Event names are in the RN
   `services/socket/client.ts` and the module hooks
   (e.g. `modules/community/hooks/useCommunitySocket.ts`).
+- **Room pattern:** `features/community/data/community_socket.dart` is the
+  reference port. `CommunityRoomSocket` registers every listener before
+  `join_room`, joins on every `connect`, and on detach emits `leave_room`
+  and removes only its own handlers. It talks to a small `RoomSocket`
+  interface, so tests drive it with a fake (`test/features/community/`).
+  Copy it for other rooms (sports match rooms, collab).
 
 ### Session
 
@@ -192,4 +199,4 @@ only the emulator.
 | Refresh token | RN only stores the new access token after a refresh; Flutter also stores a new refresh token if the API sends one. |
 | Login screen | `features/auth/screens/login_screen.dart` is a minimal working version for testing the core. Rebuild it on Day 4; keep the logic. |
 | Google Sign-In | Needs a new Android OAuth client + SHA-1 for `com.chumme.app.dev` in GCP project 977080669111 (Day 5). Every machine's debug keystore SHA-1 must be registered. |
-| Socket.io | Server is socket.io 4.x (EIO 4); `socket_io_client` 3.x matches. |
+| Socket.io | Server is socket.io 4.x (EIO 4); `socket_io_client` 3.x matches. **Websocket transport only**: the Dart client can't long-poll on mobile, so RN's `['polling', 'websocket']` never connects (20s `timeout` on every attempt). |
