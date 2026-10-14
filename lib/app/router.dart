@@ -17,6 +17,11 @@ import '../features/community/screens/circles_screen.dart';
 import '../features/community/screens/subcategory_screen.dart';
 import '../features/dev/api_check_screen.dart';
 import '../features/dev/design_system_screen.dart';
+import '../features/moderation/data/moderation_models.dart';
+import '../features/moderation/screens/blocked_accounts_screen.dart';
+import '../features/moderation/screens/report_screen.dart';
+import '../features/profile/screens/profile_screen.dart';
+import '../features/profile/screens/user_profile_screen.dart';
 import '../features/shell/home_shell.dart';
 import '../features/shell/placeholder_tab.dart';
 import '../features/shell/splash_screen.dart';
@@ -48,6 +53,11 @@ abstract final class Routes {
   static const sports = '/sports';
   static const collab = '/collab';
   static const profile = '/profile';
+  static const blockedAccounts = '/profile/blocked-accounts';
+
+  // Full-screen, over the tabs (RN root stack routes)
+  static const user = '/user'; // ?userId=&username=, RN app/user/[userId].tsx
+  static const report = '/report'; // see [reportLocation], RN app/report.tsx
 
   // Dev tools (debug builds only)
   static const apiCheck = '/dev/api-check';
@@ -62,6 +72,42 @@ abstract final class Routes {
 
   static String chatRoomLocation({required String roomId, required String roomName}) =>
       withQuery(chatRoom, {'roomId': roomId, 'roomName': roomName});
+
+  /// [username] fills the app bar while the profile loads.
+  static String userLocation(String userId, {String? username}) => withQuery(user, {
+    'userId': userId,
+    if (username != null && username.isNotEmpty) 'username': username,
+  });
+
+  /// RN `openReport`. [userId] / [name] / [username] are the person
+  /// responsible, offered for blocking afterwards; [preview] is a reported
+  /// message's text, cut to 160 characters.
+  static String reportLocation({
+    required ReportTargetType targetType,
+    required String targetId,
+    String? userId,
+    String? name,
+    String? username,
+    String? preview,
+  }) {
+    final excerpt = preview != null && preview.length > _previewMax
+        ? '${preview.substring(0, _previewMax).trimRight()}…'
+        : preview;
+    // Route params are strings; leave the empty ones out.
+    return withQuery(report, {
+      'targetType': targetType.name,
+      'targetId': targetId,
+      for (final (key, value) in [
+        ('userId', userId),
+        ('name', name),
+        ('username', username),
+        ('preview', excerpt),
+      ])
+        if (value != null && value.isNotEmpty) key: value,
+    });
+  }
+
+  static const _previewMax = 160;
 }
 
 /// The two flows that share the Verify OTP screen (RN `OtpFlowType`).
@@ -168,6 +214,29 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.privacyPolicy,
         builder: (_, _) => const PlaceholderTab(title: 'Privacy Policy', when: 'Week 2'),
       ),
+      GoRoute(
+        path: Routes.user,
+        builder: (_, state) => UserProfileScreen(
+          userId: state.uri.queryParameters['userId'] ?? '',
+          username: state.uri.queryParameters['username'],
+        ),
+      ),
+      GoRoute(
+        path: Routes.report,
+        builder: (_, state) {
+          final q = state.uri.queryParameters;
+          return ReportScreen(
+            targetType: q['targetType'] == ReportTargetType.message.name
+                ? ReportTargetType.message
+                : ReportTargetType.user,
+            targetId: q['targetId'] ?? '',
+            userId: q['userId'],
+            name: q['name'],
+            username: q['username'],
+            preview: q['preview'],
+          );
+        },
+      ),
       if (kDebugMode) GoRoute(path: Routes.apiCheck, builder: (_, _) => const ApiCheckScreen()),
       if (kDebugMode)
         GoRoute(path: Routes.designSystem, builder: (_, _) => const DesignSystemScreen()),
@@ -204,7 +273,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           _tab(Routes.sports, const PlaceholderTab(title: 'Sports', when: 'Sprint 4')),
           _tab(Routes.collab, const PlaceholderTab(title: 'Collab', when: 'Sprint 2')),
-          _tab(Routes.profile, const PlaceholderTab(title: 'Profile', when: 'Day 7')),
+          _tab(
+            Routes.profile,
+            const ProfileScreen(),
+            routes: [
+              GoRoute(path: 'blocked-accounts', builder: (_, _) => const BlockedAccountsScreen()),
+            ],
+          ),
         ],
       ),
     ],

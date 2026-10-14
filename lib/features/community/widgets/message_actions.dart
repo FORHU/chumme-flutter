@@ -5,15 +5,18 @@ import '../../../ds/chumme_theme.dart';
 import '../data/room_message.dart';
 import '../providers/pinned_messages.dart';
 
-enum MessageAction { reply, pin, unpin }
+enum MessageAction { reply, pin, unpin, viewProfile, report }
 
 /// The long-press menu on a message (RN `handleLongPress` in
-/// `ChatMessageList.tsx`). Report isn't here yet; it's a separate task.
+/// `ChatMessageList.tsx`). Someone else's message also offers their profile
+/// (not in RN) and Report, which is set apart in the error colour.
 Future<MessageAction?> showMessageActions(
   BuildContext context, {
   required RoomMessage message,
   required bool canPin,
   required bool isPinned,
+  bool canViewProfile = false,
+  bool canReport = false,
 }) {
   return showModalBottomSheet<MessageAction>(
     context: context,
@@ -21,11 +24,13 @@ Future<MessageAction?> showMessageActions(
     builder: (context) {
       final c = context.chumme.colors;
       final t = Theme.of(context).textTheme;
-      Widget item(MessageAction action, IconData icon, String label) => ListTile(
-        leading: Icon(icon, color: c.textSecondary),
-        title: Text(label, style: t.bodyLarge),
-        onTap: () => Navigator.pop(context, action),
-      );
+      final error = Theme.of(context).colorScheme.error;
+      Widget item(MessageAction action, IconData icon, String label, {bool destructive = false}) =>
+          ListTile(
+            leading: Icon(icon, color: destructive ? error : c.textSecondary),
+            title: Text(label, style: t.bodyLarge?.copyWith(color: destructive ? error : null)),
+            onTap: () => Navigator.pop(context, action),
+          );
       return SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -45,6 +50,10 @@ Future<MessageAction?> showMessageActions(
               isPinned
                   ? item(MessageAction.unpin, PhosphorIconsRegular.pushPinSlash, 'Unpin')
                   : item(MessageAction.pin, PhosphorIconsRegular.pushPin, 'Pin'),
+            if (canViewProfile)
+              item(MessageAction.viewProfile, PhosphorIconsRegular.userCircle, 'View profile'),
+            if (canReport)
+              item(MessageAction.report, PhosphorIconsRegular.flag, 'Report', destructive: true),
             const SizedBox(height: 8),
           ],
         ),

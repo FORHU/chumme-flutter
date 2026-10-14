@@ -1,3 +1,4 @@
+import '../../../core/api/avatar_url.dart';
 import '../../../core/api/json.dart';
 import '../../../core/auth/app_user.dart';
 
@@ -9,7 +10,7 @@ class MessageAuthor {
     id: json['id']?.toString() ?? '',
     username: json['username'] as String? ?? '',
     name: json['name'] as String?,
-    avatarUrl: _avatarUrl(json),
+    avatarUrl: avatarUrlFrom(json),
   );
 
   factory MessageAuthor.fromUser(AppUser user) => MessageAuthor(
@@ -29,18 +30,6 @@ class MessageAuthor {
     if (username.isNotEmpty) return username;
     final n = name;
     return n != null && n.isNotEmpty ? n : 'User';
-  }
-
-  /// `avatar` is a URL string or `{ fileUrl }`; older payloads send a flat
-  /// `avatarUrl`.
-  static String? _avatarUrl(Json json) {
-    final avatar = json['avatar'];
-    if (avatar is String && avatar.isNotEmpty) return avatar;
-    if (avatar is Map) {
-      final url = avatar['fileUrl'] ?? avatar['url'];
-      if (url is String && url.isNotEmpty) return url;
-    }
-    return json['avatarUrl'] as String?;
   }
 }
 

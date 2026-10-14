@@ -1,3 +1,4 @@
+import '../api/avatar_url.dart';
 import '../api/json.dart';
 
 /// The signed-in user, matching RN `User` in `types/api.types.ts`.
@@ -24,7 +25,7 @@ class AppUser {
     username: json['username'] as String? ?? '',
     name: json['name'] as String? ?? '',
     mobileNumber: json['mobileNumber'] as String?,
-    avatarUrl: _avatarUrl(json),
+    avatarUrl: avatarUrlFrom(json),
     onboardingCompleted: json['onboardingCompleted'] as bool? ?? false,
     artistCount: (json['artistCount'] as num?)?.toInt(),
     emailVerified: json['emailVerified'] as bool?,
@@ -60,12 +61,6 @@ class AppUser {
   /// [toJson] → storage → [AppUser.fromJson].
   AppUser markOnboarded() => AppUser.fromJson({...toJson(), 'onboardingCompleted': true});
 
-  /// `avatar` is either a URL string or an object with a `url`; some older
-  /// payloads send a flat `avatarUrl` instead.
-  static String? _avatarUrl(Json json) {
-    final avatar = json['avatar'];
-    if (avatar is String && avatar.isNotEmpty) return avatar;
-    if (avatar is Map && avatar['url'] is String) return avatar['url'] as String;
-    return json['avatarUrl'] as String?;
-  }
+  /// "Kim Jiwoo", or the username for accounts without a display name.
+  String get displayName => name.trim().isNotEmpty ? name.trim() : username;
 }

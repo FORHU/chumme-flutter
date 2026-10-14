@@ -17,8 +17,9 @@ import 'pinned_messages_banner.dart';
 /// A new message scrolls into view if it's yours or you're already at the
 /// bottom. Otherwise it counts towards the "N new messages" jump bar.
 ///
-/// Long-pressing a message opens its options (reply, pin). Tapping a quote or
-/// a pin scrolls to that message and flashes it.
+/// Long-pressing a message opens its options (reply, pin, and on someone
+/// else's: view profile, report). Tapping a quote or a pin scrolls to that
+/// message and flashes it.
 class ChatMessageList extends StatefulWidget {
   const ChatMessageList({
     super.key,
@@ -29,6 +30,8 @@ class ChatMessageList extends StatefulWidget {
     this.pinned = const [],
     this.onPin,
     this.onUnpin,
+    this.onViewProfile,
+    this.onReport,
   });
 
   /// Oldest first.
@@ -42,6 +45,13 @@ class ChatMessageList extends StatefulWidget {
   final List<PinnedMessage> pinned;
   final ValueChanged<RoomMessage>? onPin;
   final ValueChanged<String>? onUnpin;
+
+  /// The sender of someone else's message: tapping their photo or name, or
+  /// "View profile" in the menu.
+  final ValueChanged<MessageAuthor>? onViewProfile;
+
+  /// "Report" on someone else's message.
+  final ValueChanged<RoomMessage>? onReport;
 
   @override
   State<ChatMessageList> createState() => _ChatMessageListState();
@@ -153,11 +163,15 @@ class _ChatMessageListState extends State<ChatMessageList> {
 
   Future<void> _showActions(RoomMessage message) async {
     final isPinned = widget.pinned.any((p) => p.message.id == message.id);
+    final author = message.author;
+    final isOwn = message.isFrom(widget.currentUserId);
     final action = await showMessageActions(
       context,
       message: message,
       canPin: _canPin,
       isPinned: isPinned,
+      canViewProfile: !isOwn && widget.onViewProfile != null && _hasProfile(author),
+      canReport: !isOwn && widget.onReport != null,
     );
     if (!mounted) return;
     switch (action) {
@@ -168,10 +182,16 @@ class _ChatMessageListState extends State<ChatMessageList> {
         widget.onPin?.call(message);
       case MessageAction.unpin:
         widget.onUnpin?.call(message.id);
+      case MessageAction.viewProfile:
+        widget.onViewProfile?.call(author!);
+      case MessageAction.report:
+        widget.onReport?.call(message);
       case null:
         break;
     }
   }
+
+  static bool _hasProfile(MessageAuthor? author) => author != null && author.id.isNotEmpty;
 
   Future<void> _confirmUnpin(RoomMessage message) async {
     if (await confirmUnpin(context)) widget.onUnpin?.call(message.id);
@@ -210,6 +230,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
                     message: message,
                     isOwn: message.isFrom(widget.currentUserId),
                     onLongPress: _showActions,
+                    onPressAuthor: widget.onViewProfile != null && _hasProfile(message.author)
+                        ? widget.onViewProfile
+                        : null,
                     onPressQuote: _scrollToMessage,
                     onOpenThread: widget.onOpenThread,
                     highlighted: message.id == _highlightedId,

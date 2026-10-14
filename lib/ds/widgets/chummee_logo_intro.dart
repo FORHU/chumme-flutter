@@ -18,11 +18,7 @@ import 'package:flutter/material.dart';
 ///   assets/logo/chummee_logo.png   full logo, transparent background
 ///   assets/logo/chummee_c.png      the "c" alone, same canvas as the logo
 class ChummeeLogoIntro extends StatefulWidget {
-  const ChummeeLogoIntro({
-    super.key,
-    this.width = 300,
-    this.onFinished,
-  });
+  const ChummeeLogoIntro({super.key, this.width = 300, this.onFinished});
 
   /// Width of the full logo in logical pixels; height follows the artwork.
   final double width;
@@ -33,8 +29,7 @@ class ChummeeLogoIntro extends StatefulWidget {
   State<ChummeeLogoIntro> createState() => _ChummeeLogoIntroState();
 }
 
-class _ChummeeLogoIntroState extends State<ChummeeLogoIntro>
-    with SingleTickerProviderStateMixin {
+class _ChummeeLogoIntroState extends State<ChummeeLogoIntro> with SingleTickerProviderStateMixin {
   // Measurements of the logo PNGs, in image pixels.
   static const double _imgW = 881;
   static const double _imgH = 202;
@@ -65,10 +60,7 @@ class _ChummeeLogoIntroState extends State<ChummeeLogoIntro>
     final reduceMotion = MediaQuery.of(context).disableAnimations;
 
     // Decode both images before the first frame of the animation.
-    Future.wait([
-      precacheImage(_logo, context),
-      precacheImage(_c, context),
-    ]).then((_) {
+    Future.wait([precacheImage(_logo, context), precacheImage(_c, context)]).then((_) {
       if (!mounted) return;
       if (reduceMotion) {
         _controller.value = 1; // show the final "c"
@@ -90,8 +82,7 @@ class _ChummeeLogoIntroState extends State<ChummeeLogoIntro>
   }
 
   // Unit vector perpendicular to the italic slant, pointing right.
-  static final Offset _normal =
-      const Offset(1, _slant) / math.sqrt(1 + _slant * _slant);
+  static final Offset _normal = const Offset(1, _slant) / math.sqrt(1 + _slant * _slant);
   static final double _cos = 1 / math.sqrt(1 + _slant * _slant);
 
   /// Opaque left of the slanted edge, transparent right of it.
@@ -99,11 +90,7 @@ class _ChummeeLogoIntroState extends State<ChummeeLogoIntro>
   static Shader _edgeMask(Rect r, double edgePx, double scale) {
     final p0 = Offset(edgePx * scale, r.height);
     final half = _normal * (_feather * scale / 2 * _cos);
-    return ui.Gradient.linear(
-      p0 - half,
-      p0 + half,
-      const [Colors.white, Colors.transparent],
-    );
+    return ui.Gradient.linear(p0 - half, p0 + half, const [Colors.white, Colors.transparent]);
   }
 
   /// A soft white band along the slant, centered at [centerPx].
@@ -124,14 +111,14 @@ class _ChummeeLogoIntroState extends State<ChummeeLogoIntro>
     final height = _imgH * scale;
 
     Widget image(ImageProvider provider, String key) => Image(
-          key: ValueKey(key),
-          image: provider,
-          width: widget.width,
-          height: height,
-          fit: BoxFit.fill,
-          gaplessPlayback: true,
-          filterQuality: FilterQuality.medium,
-        );
+      key: ValueKey(key),
+      image: provider,
+      width: widget.width,
+      height: height,
+      fit: BoxFit.fill,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
+    );
 
     return AnimatedBuilder(
       animation: _controller,
@@ -152,13 +139,8 @@ class _ChummeeLogoIntroState extends State<ChummeeLogoIntro>
         final hiddenLeft = -_slant * _imgH - _feather / 2;
         final shownRight = _imgW + _feather / 2;
         final revealEdge = lerp(hiddenLeft, shownRight, reveal);
-        final collapseEdge =
-            lerp(shownRight, _cutX - 1 - _feather / 2, collapse);
-        final glintCenter = lerp(
-          -_slant * _imgH - _glintWidth / 2,
-          _imgW + _glintWidth / 2,
-          glint,
-        );
+        final collapseEdge = lerp(shownRight, _cutX - 1 - _feather / 2, collapse);
+        final glintCenter = lerp(-_slant * _imgH - _glintWidth / 2, _imgW + _glintWidth / 2, glint);
 
         // Full logo, wiped away from the right during the collapse.
         Widget logo = image(_logo, 'logo');
@@ -172,12 +154,7 @@ class _ChummeeLogoIntroState extends State<ChummeeLogoIntro>
 
         // The "c" sits exactly on top of the logo's own "c", so it stays
         // put while everything else is wiped away.
-        Widget art = Stack(
-          children: [
-            if (collapse < 1) logo,
-            if (collapse > 0) image(_c, 'c'),
-          ],
-        );
+        Widget art = Stack(children: [if (collapse < 1) logo, if (collapse > 0) image(_c, 'c')]);
 
         if (glint > 0 && glint < 1) {
           art = ShaderMask(
@@ -202,10 +179,7 @@ class _ChummeeLogoIntroState extends State<ChummeeLogoIntro>
           height: height,
           child: Transform.scale(
             scale: 1 + 0.35 * pop,
-            child: Transform.translate(
-              offset: Offset(shift, 0),
-              child: art,
-            ),
+            child: Transform.translate(offset: Offset(shift, 0), child: art),
           ),
         );
       },
