@@ -340,7 +340,9 @@ void main() {
       expect(find.bySemanticsLabel('14 takes, 350 XP'), findsOneWidget);
       expect(find.textContaining('Sample numbers'), findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('1 account'), 200);
+      await tester.scrollUntilVisible(find.text('Settings'), 200);
+      expect(find.text('Security, notifications, privacy and legal'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('1 account'), -200);
       await tester.tap(find.text('Blocked accounts'));
       await tester.pumpAndSettle();
       expect(find.byType(BlockedAccountsScreen), findsOneWidget);
