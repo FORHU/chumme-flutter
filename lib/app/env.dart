@@ -13,6 +13,11 @@ abstract final class Env {
   /// `development` or `production`; used to tag Sentry events.
   static const String appEnv = String.fromEnvironment('APP_ENV', defaultValue: 'development');
 
+  /// Web OAuth client "Chumme Sign In" (GCP `chumme-e9468`), passed to
+  /// `google_sign_in` as `serverClientId` like RN's `webClientId`. The ID token
+  /// audience is this client, which the API already accepts.
+  static const String googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+
   /// API origin without a trailing slash, mirroring RN `getApiBase()`.
   ///
   /// On Android, `localhost` / `127.0.0.1` point at the device itself, so they

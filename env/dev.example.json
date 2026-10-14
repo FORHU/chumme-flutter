@@ -2,5 +2,6 @@
   "API_BASE_URL": "https://dev.mychumme.com",
   "CDN_URL": "https://d1r17mifoniiby.cloudfront.net/",
   "SENTRY_DSN": "",
-  "APP_ENV": "development"
+  "APP_ENV": "development",
+  "GOOGLE_WEB_CLIENT_ID": "938586627242-39likhcr8c6n0e6ic66801ovcvncb6qu.apps.googleusercontent.com"
 }

@@ -191,5 +191,5 @@ only the emulator.
 | Token storage | Secure storage (keystore). RN uses plain AsyncStorage. |
 | Refresh token | RN only stores the new access token after a refresh; Flutter also stores a new refresh token if the API sends one. |
 | Login screen | `features/auth/screens/login_screen.dart` is a minimal working version for testing the core. Rebuild it on Day 4; keep the logic. |
-| Google Sign-In | Needs a new Android OAuth client + SHA-1 for `com.chumme.app.dev` in GCP project 977080669111 (Day 5). Every machine's debug keystore SHA-1 must be registered. |
+| Google Sign-In | OAuth clients live in GCP project `chumme-e9468` (not 977080669111). Android client "Chumme Flutter Dev Mark" registers `com.chumme.app.dev` + one debug SHA-1; every other machine's debug keystore SHA-1 must be added as its own Android client or sign-in fails with `DEVELOPER_ERROR`. `serverClientId` = `GOOGLE_WEB_CLIENT_ID` (web client "Chumme Sign In"). Package + UI still to do (W1-13). |
 | Socket.io | Server is socket.io 4.x (EIO 4); `socket_io_client` 3.x matches. |
