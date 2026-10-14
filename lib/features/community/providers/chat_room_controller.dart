@@ -23,6 +23,7 @@ class ChatRoomState {
     this.isJoined = false,
     this.joinError,
     this.onlineCount = 0,
+    this.replyingTo,
   });
 
   /// Oldest first.
@@ -41,6 +42,9 @@ class ChatRoomState {
   final String? joinError;
   final int onlineCount;
 
+  /// The message the next send replies to. Shown above the composer.
+  final RoomMessage? replyingTo;
+
   static const _keep = Object();
 
   ChatRoomState copyWith({
@@ -51,6 +55,7 @@ class ChatRoomState {
     bool? isJoined,
     Object? joinError = _keep,
     int? onlineCount,
+    Object? replyingTo = _keep,
   }) => ChatRoomState(
     messages: messages ?? this.messages,
     isLoadingHistory: isLoadingHistory ?? this.isLoadingHistory,
@@ -59,6 +64,7 @@ class ChatRoomState {
     isJoined: isJoined ?? this.isJoined,
     joinError: identical(joinError, _keep) ? this.joinError : joinError as String?,
     onlineCount: onlineCount ?? this.onlineCount,
+    replyingTo: identical(replyingTo, _keep) ? this.replyingTo : replyingTo as RoomMessage?,
   );
 }
 
@@ -99,15 +105,31 @@ class ChatRoomController extends Notifier<ChatRoomState> {
 
   Future<void> retryHistory() => _loadHistory();
 
-  /// Shows the message straight away and emits it. Returns false, sending
-  /// nothing, if the room isn't joined: posting a bubble for a message that
-  /// can't leave the device is what made offline sends look delivered in RN.
+  /// Makes the next send a reply to [message]. Ignored for a message the
+  /// server hasn't echoed yet: its local id would reach the server as a
+  /// parent it can't find.
+  void startReply(RoomMessage message) {
+    if (message.isLocal) return;
+    state = state.copyWith(replyingTo: message);
+  }
+
+  void cancelReply() => state = state.copyWith(replyingTo: null);
+
+  /// Shows the message straight away and emits it, as a reply if one is
+  /// pending. Returns false, sending nothing, if the room isn't joined:
+  /// posting a bubble for a message that can't leave the device is what made
+  /// offline sends look delivered in RN. The reply stays pending in that case.
   bool send(String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty || !state.isJoined) return false;
-    final optimistic = RoomMessage.optimistic(content: trimmed, me: ref.read(currentUserProvider));
-    state = state.copyWith(messages: [...state.messages, optimistic]);
-    _socket.sendMessage(message: trimmed);
+    final parent = state.replyingTo;
+    final optimistic = RoomMessage.optimistic(
+      content: trimmed,
+      me: ref.read(currentUserProvider),
+      parent: parent,
+    );
+    state = state.copyWith(messages: [...state.messages, optimistic], replyingTo: null);
+    _socket.sendMessage(message: trimmed, parentMessageId: parent?.id);
     return true;
   }
 
@@ -130,18 +152,23 @@ class ChatRoomController extends Notifier<ChatRoomState> {
   }
 
   /// RN `handleIncomingMessage`. The server echoes our own messages back; the
-  /// echo replaces the oldest optimistic bubble. Two changes from RN:
+  /// echo replaces the oldest optimistic bubble. Changes from RN:
   /// - A message whose id is already in the list is dropped, not duplicated.
   /// - Our own message with no optimistic bubble (sent from another device)
   ///   is shown. RN dropped it.
+  /// - A reply bumps its parent's reply count. History files replies under
+  ///   their thread, so without this "N replies" is behind until a reload.
   void _onIncoming(RoomMessage incoming) {
-    final messages = state.messages;
+    var messages = state.messages;
     if (messages.any((m) => m.id == incoming.id)) return;
 
     var message = incoming;
     final parentId = message.parentMessageId;
-    if (message.parentMessage == null && parentId != null) {
-      message = message.withParent(messages.where((m) => m.id == parentId).firstOrNull);
+    final p = parentId == null ? -1 : messages.indexWhere((m) => m.id == parentId);
+    if (p != -1) {
+      final parent = messages[p];
+      if (message.parentMessage == null) message = message.copyWith(parentMessage: parent);
+      messages = [...messages]..[p] = parent.copyWith(replyCount: parent.replyCount + 1);
     }
 
     final me = ref.read(currentUserProvider)?.id;

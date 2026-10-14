@@ -125,6 +125,55 @@ void main() {
     expect(state().messages.last.parentMessage?.content, 'original');
   });
 
+  test('a reply goes out with its parent, quoted, and clears the reply', () async {
+    await joined(history: [msg('a', content: 'original')]);
+    controller().startReply(state().messages.single);
+    expect(state().replyingTo?.id, 'a');
+
+    expect(controller().send('agreed'), isTrue);
+    expect(state().replyingTo, isNull);
+    expect(state().messages.last.parentMessage?.content, 'original');
+    final sent = socket.emitted.last.$2! as Map;
+    expect(sent['parentMessageId'], 'a');
+    expect(sent['message'], 'agreed');
+  });
+
+  test('an unsent reply stays pending; a local message can’t be replied to', () async {
+    repo.history.complete([msg('a')]);
+    await settle();
+    controller().startReply(state().messages.single);
+    expect(controller().send('later'), isFalse, reason: 'not joined');
+    expect(state().replyingTo?.id, 'a');
+
+    controller().cancelReply();
+    controller().startReply(RoomMessage.optimistic(content: 'mine'));
+    expect(state().replyingTo, isNull);
+  });
+
+  test('a live reply bumps its parent’s reply count', () async {
+    await joined(history: [msg('a')]);
+    socket.fire('send_message_to_room', {
+      'id': 'b',
+      'room_id': 'r1',
+      'content': 'reply',
+      'parentMessageId': 'a',
+    });
+    expect(state().messages.first.replyCount, 1);
+
+    // Our own reply's echo replaces its bubble and counts too.
+    controller().startReply(state().messages.first);
+    controller().send('me too');
+    socket.fire('send_message_to_room', {
+      'id': 'c',
+      'room_id': 'r1',
+      'content': 'me too',
+      'authorId': 'me',
+      'parentMessageId': 'a',
+    });
+    expect(state().messages.map((m) => m.id), ['a', 'b', 'c']);
+    expect(state().messages.first.replyCount, 2);
+  });
+
   test('presence for this room sets the online count', () async {
     await joined();
     socket.fire('circle_presence_update', {

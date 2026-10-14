@@ -44,6 +44,7 @@ dependencies:
   connectivity_plus: ^7.3.2
   phosphoricons_flutter: ^1.1.1
   permission_handler: ^13.0.2
+  just_audio: ^0.10.6
 dev_dependencies:
   flutter_test:
     sdk: flutter

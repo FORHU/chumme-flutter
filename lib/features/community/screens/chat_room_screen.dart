@@ -5,16 +5,23 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
+import '../data/chat_languages.dart';
+import '../providers/chat_language_provider.dart';
 import '../providers/chat_room_controller.dart';
+import '../providers/pinned_messages.dart';
+import '../providers/voice_playback.dart';
 import '../widgets/chat_input.dart';
 import '../widgets/chat_message_list.dart';
 import '../widgets/community_state_view.dart';
+import '../widgets/language_picker_dialog.dart';
+import '../widgets/thread_sheet.dart';
 
-/// A Circle chat room: history, live messages, and the text composer.
+/// A Circle chat room: history, live messages, replies and threads, pinned
+/// messages, translation, voice playback, and the text composer.
 /// Port of RN `app/(tabs)/community/chat-room.tsx`.
 ///
-/// Not ported yet: leave circle, translation language, the YouTube live
-/// player, replies and threads, pinned messages, and voice messages.
+/// Not ported yet: leave circle, the YouTube live player, voice recording,
+/// reporting, and link previews.
 class ChatRoomScreen extends ConsumerWidget {
   const ChatRoomScreen({super.key, required this.roomId, required this.roomName});
 
@@ -39,8 +46,10 @@ class ChatRoomScreen extends ConsumerWidget {
 
     final provider = chatRoomControllerProvider((roomId: roomId, roomName: roomName));
     final room = ref.watch(provider);
+    final controller = ref.read(provider.notifier);
     final me = ref.watch(currentUserProvider)?.id ?? '';
     final online = room.onlineCount;
+    final pins = ref.watch(roomPinsProvider(roomId));
 
     final Widget body;
     if (room.messages.isEmpty && room.isLoadingHistory) {
@@ -64,7 +73,21 @@ class ChatRoomScreen extends ConsumerWidget {
           if (room.historyError != null)
             _HistoryBanner(onRetry: () => ref.read(provider.notifier).retryHistory()),
           Expanded(
-            child: ChatMessageList(messages: room.messages, currentUserId: me),
+            child: ChatMessageList(
+              messages: room.messages,
+              currentUserId: me,
+              onReply: controller.startReply,
+              onOpenThread: (parent) => showThreadSheet(
+                context,
+                roomId: roomId,
+                parent: parent,
+                currentUserId: me,
+                onReply: controller.startReply,
+              ),
+              pinned: pins,
+              onPin: (m) => ref.read(pinnedMessagesProvider.notifier).pin(roomId, m),
+              onUnpin: (id) => ref.read(pinnedMessagesProvider.notifier).unpin(roomId, id),
+            ),
           ),
         ],
       );
@@ -84,25 +107,129 @@ class ChatRoomScreen extends ConsumerWidget {
             ),
           ],
         ),
+        actions: const [
+          _LanguageButton(),
+          SizedBox(width: ChummeSpace.s2),
+        ],
       ),
-      body: Column(
-        children: [
-          Expanded(child: body),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: c.hairlineFaint)),
+      body: _PauseVoiceWhenHidden(
+        child: Column(
+          children: [
+            Expanded(child: body),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: c.hairlineFaint)),
+              ),
+              child: ChatInput(
+                isJoined: room.isJoined,
+                isConnected: room.isConnected,
+                joinError: room.joinError,
+                onSend: controller.send,
+                replyingTo: room.replyingTo,
+                onCancelReply: controller.cancelReply,
+              ),
             ),
-            child: ChatInput(
-              isJoined: room.isJoined,
-              isConnected: room.isConnected,
-              joinError: room.joinError,
-              onSend: (text) => ref.read(provider.notifier).send(text),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The translation language, as a badge on the translate icon. Opens the
+/// picker.
+class _LanguageButton extends ConsumerWidget {
+  const _LanguageButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.chumme.colors;
+    final code = ref.watch(chatLanguageProvider);
+    final language = findChatLanguage(code);
+    final badge = language?.badge ?? code.toUpperCase();
+
+    Future<void> pick() async {
+      final picked = await showLanguagePicker(context, selected: code);
+      if (picked != null) ref.read(chatLanguageProvider.notifier).set(picked);
+    }
+
+    return IconButton(
+      tooltip: 'Translation language, ${language?.name ?? badge}',
+      onPressed: pick,
+      style: IconButton.styleFrom(backgroundColor: c.brandPrimary.withValues(alpha: 0.14)),
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Icon(PhosphorIconsRegular.translate, size: 20, color: c.pink300),
+          Positioned(
+            right: -10,
+            bottom: -8,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 22),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+              decoration: BoxDecoration(
+                color: c.brandPrimary,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: c.bgApp, width: 1.5),
+              ),
+              child: Text(
+                badge,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(fontSize: 9, height: 1.2, letterSpacing: 0, color: c.textOnBrand),
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Pauses voice playback when the room goes out of sight. Switching tabs
+/// keeps the room mounted (RN pauses on blur for the same reason), and a clip
+/// shouldn't carry on over another tab or with the app in the background.
+class _PauseVoiceWhenHidden extends ConsumerStatefulWidget {
+  const _PauseVoiceWhenHidden({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_PauseVoiceWhenHidden> createState() => _PauseVoiceWhenHiddenState();
+}
+
+class _PauseVoiceWhenHiddenState extends ConsumerState<_PauseVoiceWhenHidden> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onHide: _pause);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // go_router turns tickers off in the tabs that aren't showing. This runs
+    // mid-build, where providers can't change, so the pause waits a frame.
+    if (!TickerMode.valuesOf(context).enabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _pause());
+    }
+  }
+
+  void _pause() {
+    if (!mounted || !ref.exists(voicePlaybackProvider)) return;
+    ref.read(voicePlaybackProvider.notifier).pause();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Live messages are showing but the history before them didn't load.

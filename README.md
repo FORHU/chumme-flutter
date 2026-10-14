@@ -200,3 +200,5 @@ only the emulator.
 | Login screen | `features/auth/screens/login_screen.dart` is a minimal working version for testing the core. Rebuild it on Day 4; keep the logic. |
 | Google Sign-In | Needs a new Android OAuth client + SHA-1 for `com.chumme.app.dev` in GCP project 977080669111 (Day 5). Every machine's debug keystore SHA-1 must be registered. |
 | Socket.io | Server is socket.io 4.x (EIO 4); `socket_io_client` 3.x matches. **Websocket transport only**: the Dart client can't long-poll on mobile, so RN's `['polling', 'websocket']` never connects (20s `timeout` on every attempt). |
+| Pinned messages | **In-memory mock**, same as RN: there's no pin API yet. Pins survive leaving a Circle, not an app restart, and only you see them. Swap `features/community/providers/pinned_messages.dart` when the endpoint lands. |
+| Voice notes | Playback via `just_audio`, one player per open room (RN gave each bubble its own, so two clips could overlap). Recording isn't ported yet. |

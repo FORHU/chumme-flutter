@@ -5,12 +5,13 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
+import '../data/room_message.dart';
 
 /// RN `INPUT_LIMITS.chatMessage.max`.
 const chatMessageMaxLength = 2000;
 
-/// Text composer. Port of RN `modules/community/components/ChatInput.tsx`
-/// without voice recording or the reply preview (separate tasks).
+/// Text composer with the reply preview. Port of RN
+/// `modules/community/components/ChatInput.tsx` without voice recording.
 ///
 /// Sending is refused while the room isn't joined, and the text stays in the
 /// box to send once the room is back.
@@ -21,6 +22,8 @@ class ChatInput extends ConsumerStatefulWidget {
     required this.onSend,
     this.isConnected = false,
     this.joinError,
+    this.replyingTo,
+    this.onCancelReply,
   });
 
   final bool isJoined;
@@ -32,16 +35,30 @@ class ChatInput extends ConsumerStatefulWidget {
   /// Returns whether the message went out. The box clears only if it did.
   final bool Function(String text) onSend;
 
+  /// The message the next send replies to, shown above the box.
+  final RoomMessage? replyingTo;
+  final VoidCallback? onCancelReply;
+
   @override
   ConsumerState<ChatInput> createState() => _ChatInputState();
 }
 
 class _ChatInputState extends ConsumerState<ChatInput> {
   final _text = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void didUpdateWidget(ChatInput old) {
+    super.didUpdateWidget(old);
+    // Choosing Reply means you're about to type.
+    final reply = widget.replyingTo;
+    if (reply != null && reply.id != old.replyingTo?.id) _focus.requestFocus();
+  }
 
   @override
   void dispose() {
     _text.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -73,10 +90,12 @@ class _ChatInputState extends ConsumerState<ChatInput> {
         builder: (context, value, _) {
           final hasText = value.text.trim().isNotEmpty;
           final canSend = widget.isJoined && hasText;
+          final reply = widget.replyingTo;
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (reply != null) _ReplyPreview(message: reply, onCancel: widget.onCancelReply),
               if (!widget.isJoined)
                 Semantics(
                   liveRegion: true,
@@ -111,6 +130,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                     Expanded(
                       child: TextField(
                         controller: _text,
+                        focusNode: _focus,
                         minLines: 1,
                         maxLines: 5,
                         maxLength: chatMessageMaxLength,
@@ -157,6 +177,74 @@ class _ChatInputState extends ConsumerState<ChatInput> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// "Replying to …" above the box, with a way out.
+class _ReplyPreview extends StatelessWidget {
+  const _ReplyPreview({required this.message, this.onCancel});
+
+  final RoomMessage message;
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.chumme.colors;
+    final t = Theme.of(context).textTheme;
+    final name = message.author?.displayName ?? 'message';
+    return Container(
+      margin: const EdgeInsets.only(bottom: ChummeSpace.s2),
+      padding: const EdgeInsets.only(left: 10, top: 10, bottom: 10),
+      decoration: BoxDecoration(
+        color: c.textPrimary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: ChummeSpace.s2,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.brandPrimary,
+                borderRadius: BorderRadius.circular(2),
+              ),
+              child: const SizedBox(width: 3),
+            ),
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Replying to $name',
+                      style: t.labelSmall?.copyWith(letterSpacing: 0, color: c.brandPrimary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      message.preview,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.bodySmall?.copyWith(fontSize: 12, color: c.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Center(
+              child: IconButton(
+                tooltip: 'Cancel reply',
+                onPressed: onCancel,
+                color: c.textPrimary.withValues(alpha: 0.4),
+                icon: const Icon(PhosphorIconsBold.x, size: 18),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

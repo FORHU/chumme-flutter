@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:chumme/features/community/data/community_repository.dart';
+import 'package:chumme/features/community/data/message_translation.dart';
 import 'package:chumme/features/community/data/room_category.dart';
 import 'package:chumme/features/community/data/room_message.dart';
 import 'package:dio/dio.dart';
@@ -18,6 +19,10 @@ class FakeRepository extends CommunityRepository {
   Completer<List<RoomMessage>> history = Completer();
   Future<List<RoomCategory>> Function() onCategories = () async => const [];
   Future<List<RoomSubCategory>> Function(String categoryId) onSubcategories = (_) async => const [];
+  Future<List<RoomMessage>> Function(String parentId) onThread = (_) async => const [];
+  Future<MessageTranslation> Function(String messageId, String language) onTranslate =
+      (id, language) async =>
+          MessageTranslation(messageId: id, targetLanguage: language, translation: '[$language]');
 
   @override
   Future<List<RoomCategory>> categories() {
@@ -43,5 +48,17 @@ class FakeRepository extends CommunityRepository {
   }) {
     calls.add('messages $roomId');
     return history.future;
+  }
+
+  @override
+  Future<List<RoomMessage>> threadReplies(String roomId, String parentMessageId) {
+    calls.add('thread $parentMessageId');
+    return onThread(parentMessageId);
+  }
+
+  @override
+  Future<MessageTranslation> translateMessage(String messageId, String targetLanguage) {
+    calls.add('translate $messageId $targetLanguage');
+    return onTranslate(messageId, targetLanguage);
   }
 }

@@ -44,8 +44,7 @@ class MessageAuthor {
   }
 }
 
-/// A voice note attached to a message. Playback isn't ported yet; the bubble
-/// only labels it.
+/// A voice note attached to a message.
 class VoiceNote {
   const VoiceNote({required this.duration, this.waveform = const [], this.audioUrl});
 
@@ -156,15 +155,23 @@ class RoomMessage {
   /// One-line text for quotes and previews.
   String get preview => content.isNotEmpty ? content : (voiceNote != null ? 'Voice message' : '');
 
-  RoomMessage withParent(RoomMessage? parent) => RoomMessage(
+  /// Only a message the server has seen can be replied to, pinned or
+  /// translated: the server doesn't know an optimistic bubble's local id.
+  bool get isLocal => isOptimistic || id.startsWith('local-');
+
+  static const _keep = Object();
+
+  RoomMessage copyWith({Object? parentMessage = _keep, int? replyCount}) => RoomMessage(
     id: id,
     content: content,
     createdAt: createdAt,
     authorId: authorId,
     author: author,
     parentMessageId: parentMessageId,
-    parentMessage: parent,
-    replyCount: replyCount,
+    parentMessage: identical(parentMessage, _keep)
+        ? this.parentMessage
+        : parentMessage as RoomMessage?,
+    replyCount: replyCount ?? this.replyCount,
     voiceNote: voiceNote,
     isOptimistic: isOptimistic,
   );
