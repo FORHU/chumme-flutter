@@ -41,8 +41,8 @@ RN app, not over it.
 
 ### Check that the core works
 
-Log in with a dev account, open a placeholder tab (Sports, Collab or Profile),
-and tap **API check** (debug builds only). It calls `GET /api/v1/users/me` with your token and opens a socket.io
+Log in with a dev account, open the Profile tab, and tap **API check** under
+Developer (debug builds only). It calls `GET /api/v1/users/me` with your token and opens a socket.io
 connection. Both should say OK.
 
 ---
@@ -201,4 +201,6 @@ only the emulator.
 | Google Sign-In | Needs a new Android OAuth client + SHA-1 for `com.chumme.app.dev` in GCP project 977080669111 (Day 5). Every machine's debug keystore SHA-1 must be registered. |
 | Socket.io | Server is socket.io 4.x (EIO 4); `socket_io_client` 3.x matches. **Websocket transport only**: the Dart client can't long-poll on mobile, so RN's `['polling', 'websocket']` never connects (20s `timeout` on every attempt). |
 | Pinned messages | **In-memory mock**, same as RN: there's no pin API yet. Pins survive leaving a Circle, not an app restart, and only you see them. Swap `features/community/providers/pinned_messages.dart` when the endpoint lands. |
+| Profile tab | Only rows backed by real screens: My Circles, Blocked accounts, Log out (plus Developer in debug). Recordings, Liked Songs, Collabs, Playlists, Edit Profile, Settings and the coach marks wait on their features. The level/XP card uses RN's fixed placeholder tally (14 takes, 40 chants, 7 events) until the API can count them; swap `userLevelProvider`. The card says the numbers are a sample. |
+| Blocked accounts | Server-owned (`GET /users/me/blocks`), held in memory for the session (`blockedUsersProvider`) and refetched when the screen opens. Not cached on disk like RN, so it's empty offline until the first load. |
 | Voice notes | Playback via `just_audio`, one player per open room (RN gave each bubble its own, so two clips could overlap). Recording isn't ported yet. |

@@ -1,3 +1,4 @@
+import 'package:chumme/app/router.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/core/network/connectivity.dart';
@@ -11,6 +12,7 @@ import 'package:chumme/features/community/screens/chat_room_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import 'fake_repository.dart';
@@ -48,9 +50,19 @@ void main() {
       chatLanguageStorageProvider.overrideWithValue(languages ?? InMemoryChatLanguageStorage()),
       voicePlayerFactoryProvider.overrideWithValue(() => player ?? FakeVoicePlayer()),
     ],
-    child: MaterialApp(
+    child: MaterialApp.router(
       theme: buildChummeTheme(),
-      home: ChatRoomScreen(roomId: 'r1', roomName: roomName),
+      // Profile and report are stand-ins that print where they were opened with.
+      routerConfig: GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => ChatRoomScreen(roomId: 'r1', roomName: roomName),
+          ),
+          GoRoute(path: Routes.user, builder: (_, s) => Text('opened ${s.uri}')),
+          GoRoute(path: Routes.report, builder: (_, s) => Text('opened ${s.uri}')),
+        ],
+      ),
     ),
   );
 
@@ -145,6 +157,40 @@ void main() {
     expect((socket.emitted.last.$2! as Map)['parentMessageId'], 'a');
     // The new bubble quotes the original.
     expect(find.text('annyeong'), findsNWidgets(2));
+  });
+
+  testWidgets('someone else’s message offers Report; yours doesn’t', (tester) async {
+    await openRoom(tester, [
+      fromJiwoo('a', 'buy followers'),
+      RoomMessage(id: 'b', content: 'my own words', createdAt: DateTime(2026), authorId: 'me'),
+    ]);
+
+    await tester.longPress(find.text('my own words'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report'), findsNothing);
+    expect(find.text('View profile'), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('buy followers'));
+    await tester.pumpAndSettle();
+    expect(find.text('View profile'), findsOneWidget);
+    await tester.tap(find.text('Report'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'opened /report?targetType=message&targetId=a&userId=u2&username=jiwoo'
+        '&preview=buy+followers',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('tapping the sender’s name opens their profile', (tester) async {
+    await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
+    await tester.tap(find.text('jiwoo'));
+    await tester.pumpAndSettle();
+    expect(find.text('opened /user?userId=u2&username=jiwoo'), findsOneWidget);
   });
 
   testWidgets('pin from the menu shows the banner; unpinning asks first', (tester) async {

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../app/router.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
+import '../../moderation/data/moderation_models.dart';
 import '../data/chat_languages.dart';
 import '../providers/chat_language_provider.dart';
 import '../providers/chat_room_controller.dart';
@@ -17,11 +20,11 @@ import '../widgets/language_picker_dialog.dart';
 import '../widgets/thread_sheet.dart';
 
 /// A Circle chat room: history, live messages, replies and threads, pinned
-/// messages, translation, voice playback, and the text composer.
+/// messages, translation, voice playback, reporting, and the text composer.
 /// Port of RN `app/(tabs)/community/chat-room.tsx`.
 ///
 /// Not ported yet: leave circle, the YouTube live player, voice recording,
-/// reporting, and link previews.
+/// and link previews.
 class ChatRoomScreen extends ConsumerWidget {
   const ChatRoomScreen({super.key, required this.roomId, required this.roomName});
 
@@ -87,6 +90,18 @@ class ChatRoomScreen extends ConsumerWidget {
               pinned: pins,
               onPin: (m) => ref.read(pinnedMessagesProvider.notifier).pin(roomId, m),
               onUnpin: (id) => ref.read(pinnedMessagesProvider.notifier).unpin(roomId, id),
+              onViewProfile: (author) =>
+                  context.push(Routes.userLocation(author.id, username: author.username)),
+              onReport: (m) => context.push(
+                Routes.reportLocation(
+                  targetType: ReportTargetType.message,
+                  targetId: m.id,
+                  userId: m.author?.id ?? m.authorId,
+                  name: m.author?.name,
+                  username: m.author?.username,
+                  preview: m.preview,
+                ),
+              ),
             ),
           ),
         ],

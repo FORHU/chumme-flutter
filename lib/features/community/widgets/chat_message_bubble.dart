@@ -9,7 +9,9 @@ import 'message_translation_view.dart';
 import 'voice_message_bubble.dart';
 
 /// One message row. Port of RN `modules/community/components/ChatMessageBubble.tsx`
-/// without link previews and reporting (separate tasks).
+/// without link previews (a separate task).
+///
+/// Added over RN: tapping the sender's photo or name opens their profile.
 class ChatMessageBubble extends StatelessWidget {
   const ChatMessageBubble({
     super.key,
@@ -18,6 +20,7 @@ class ChatMessageBubble extends StatelessWidget {
     this.onLongPress,
     this.onPressQuote,
     this.onOpenThread,
+    this.onPressAuthor,
     this.highlighted = false,
     this.isPinned = false,
   });
@@ -35,6 +38,9 @@ class ChatMessageBubble extends StatelessWidget {
 
   /// "N replies".
   final ValueChanged<RoomMessage>? onOpenThread;
+
+  /// The sender's photo or name, on someone else's message.
+  final ValueChanged<MessageAuthor>? onPressAuthor;
 
   /// Flashed after a jump to this message, so the eye finds it.
   final bool highlighted;
@@ -58,6 +64,9 @@ class ChatMessageBubble extends StatelessWidget {
       fontWeight: FontWeight.w400,
     );
     final longPress = onLongPress == null || message.isLocal ? null : () => onLongPress!(message);
+    final openAuthor = onPressAuthor == null || author == null
+        ? null
+        : () => onPressAuthor!(author);
 
     final Widget body = voiceNote != null
         ? VoiceMessageBubble(messageId: message.id, note: voiceNote, isOwn: isOwn)
@@ -85,11 +94,16 @@ class ChatMessageBubble extends StatelessWidget {
         spacing: ChummeSpace.s2,
         children: [
           if (!isOwn)
-            // Decorative: the name is printed above the bubble.
-            ChummeAvatar(
-              src: author?.avatarUrl,
-              initials: ChummeAvatar.initialsOf(author?.name ?? author?.displayName ?? ''),
-              size: 28,
+            // Decorative for screen readers: the name above the bubble is the
+            // labelled way to the profile.
+            GestureDetector(
+              excludeFromSemantics: true,
+              onTap: openAuthor,
+              child: ChummeAvatar(
+                src: author?.avatarUrl,
+                initials: ChummeAvatar.initialsOf(author?.name ?? author?.displayName ?? ''),
+                size: 28,
+              ),
             ),
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.75),
@@ -97,13 +111,21 @@ class ChatMessageBubble extends StatelessWidget {
               crossAxisAlignment: isOwn ? CrossAxisAlignment.end : CrossAxisAlignment.start,
               children: [
                 if (!isOwn && author != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: ChummeSpace.s1, bottom: 3),
-                    child: Text(
-                      author.displayName,
-                      style: t.labelSmall?.copyWith(
-                        color: c.textSecondary,
-                        fontWeight: FontWeight.w400,
+                  Semantics(
+                    button: openAuthor != null,
+                    hint: openAuthor != null ? 'Opens their profile' : null,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: openAuthor,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: ChummeSpace.s1, bottom: 3),
+                        child: Text(
+                          author.displayName,
+                          style: t.labelSmall?.copyWith(
+                            color: c.textSecondary,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
                       ),
                     ),
                   ),
