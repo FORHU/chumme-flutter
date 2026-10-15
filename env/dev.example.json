@@ -3,6 +3,5 @@
   "CDN_URL": "https://d1r17mifoniiby.cloudfront.net/",
   "SENTRY_DSN": "",
   "APP_ENV": "development",
-  "GOOGLE_WEB_CLIENT_ID": "977080669111-m03mle6opv41drg2jrtbbdgnd0t2qfna.apps.googleusercontent.com",
-  "GOOGLE_IOS_CLIENT_ID": "977080669111-lvd0tfnah7f9ohuh4cggvreukm9f4kb8.apps.googleusercontent.com"
+  "GOOGLE_WEB_CLIENT_ID": "938586627242-39likhcr8c6n0e6ic66801ovcvncb6qu.apps.googleusercontent.com"
 }
