@@ -169,12 +169,23 @@ class CommunityRoomSocket {
     _handlers.forEach(socket.off);
   }
 
-  void sendMessage({required String message, String? parentMessageId}) {
+  /// A voice note is a message whose [voiceMessageId] is the uploaded file's
+  /// id, with its [duration] (seconds) and [waveform] alongside.
+  void sendMessage({
+    required String message,
+    String? parentMessageId,
+    String? voiceMessageId,
+    int? duration,
+    List<double>? waveform,
+  }) {
     _socket?.emit(CommunityEvents.sendMessageToRoom, {
       'room_id': roomId,
       'message': message,
       'roomName': roomName,
+      'voiceMessageId': ?voiceMessageId,
       'parentMessageId': ?parentMessageId,
+      'duration': ?duration,
+      'waveform': ?waveform,
     });
   }
 

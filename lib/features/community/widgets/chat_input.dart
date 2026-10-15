@@ -6,20 +6,24 @@ import '../../../core/network/connectivity.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../data/room_message.dart';
+import '../providers/voice_playback.dart';
+import '../providers/voice_recording.dart';
 
 /// RN `INPUT_LIMITS.chatMessage.max`.
 const chatMessageMaxLength = 2000;
 
-/// Text composer with the reply preview. Port of RN
-/// `modules/community/components/ChatInput.tsx` without voice recording.
+/// Text and voice composer with the reply preview. Port of RN
+/// `modules/community/components/ChatInput.tsx`.
 ///
 /// Sending is refused while the room isn't joined, and the text stays in the
-/// box to send once the room is back.
+/// box to send once the room is back. With nothing typed, the mic records a
+/// voice note instead.
 class ChatInput extends ConsumerStatefulWidget {
   const ChatInput({
     super.key,
     required this.isJoined,
     required this.onSend,
+    required this.onSendVoice,
     this.isConnected = false,
     this.joinError,
     this.replyingTo,
@@ -35,6 +39,9 @@ class ChatInput extends ConsumerStatefulWidget {
   /// Returns whether the message went out. The box clears only if it did.
   final bool Function(String text) onSend;
 
+  /// Uploads and sends a recorded take. Returns null once sent, or why not.
+  final Future<String?> Function(VoiceTake take) onSendVoice;
+
   /// The message the next send replies to, shown above the box.
   final RoomMessage? replyingTo;
   final VoidCallback? onCancelReply;
@@ -46,6 +53,9 @@ class ChatInput extends ConsumerStatefulWidget {
 class _ChatInputState extends ConsumerState<ChatInput> {
   final _text = TextEditingController();
   final _focus = FocusNode();
+
+  /// A take is being uploaded and sent.
+  bool _isUploading = false;
 
   @override
   void didUpdateWidget(ChatInput old) {
@@ -76,11 +86,42 @@ class _ChatInputState extends ConsumerState<ChatInput> {
     if (widget.onSend(_text.text)) _text.clear();
   }
 
+  void _showMessage(String text) =>
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _onMicPressed() async {
+    final recording = ref.read(voiceRecordingProvider.notifier);
+    if (ref.read(voiceRecordingProvider).isActive) {
+      final take = await recording.finish();
+      if (take != null) await _sendTake(take);
+      return;
+    }
+    // A clip playing over the take would be recorded into it.
+    if (ref.exists(voicePlaybackProvider)) await ref.read(voicePlaybackProvider.notifier).pause();
+    final started = await recording.start(onAutoStop: _sendTake);
+    if (!started && mounted && !ref.read(voiceRecordingProvider).isActive) {
+      _showMessage('Microphone access is needed to record a voice message.');
+    }
+  }
+
+  Future<void> _sendTake(VoiceTake take) async {
+    if (!mounted) {
+      take.discard();
+      return;
+    }
+    setState(() => _isUploading = true);
+    final error = await widget.onSendVoice(take);
+    if (!mounted) return;
+    setState(() => _isUploading = false);
+    if (error != null) _showMessage(error);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
     final isOnline = ref.watch(isOnlineProvider).value ?? true;
+    final recording = ref.watch(voiceRecordingProvider);
     final caption = t.bodySmall?.copyWith(color: c.textPrimary.withValues(alpha: 0.6));
 
     return Padding(
@@ -90,13 +131,17 @@ class _ChatInputState extends ConsumerState<ChatInput> {
         builder: (context, value, _) {
           final hasText = value.text.trim().isNotEmpty;
           final canSend = widget.isJoined && hasText;
+          final canRecord = widget.isJoined && !_isUploading;
           final reply = widget.replyingTo;
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (reply != null) _ReplyPreview(message: reply, onCancel: widget.onCancelReply),
-              if (!widget.isJoined)
+              if (recording.isRecording)
+                _RecordingBar(remaining: recording.remaining ?? Duration.zero),
+              // Not while recording: one status line at a time.
+              if (!widget.isJoined && !recording.isActive)
                 Semantics(
                   liveRegion: true,
                   child: Padding(
@@ -141,6 +186,8 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                           required isFocused,
                           maxLength,
                         }) => null,
+                        // Typing mid-take would swap the stop button for send.
+                        readOnly: recording.isActive || _isUploading,
                         textCapitalization: TextCapitalization.sentences,
                         style: t.bodyLarge?.copyWith(fontSize: 16),
                         decoration: InputDecoration(
@@ -155,13 +202,45 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                     ),
                     SizedBox.square(
                       dimension: 48,
-                      child: IconButton(
-                        tooltip: 'Send message',
-                        onPressed: canSend ? _send : null,
-                        color: c.brandPrimary,
-                        disabledColor: c.textPrimary.withValues(alpha: 0.2),
-                        icon: const Icon(PhosphorIconsFill.paperPlaneRight, size: 20),
-                      ),
+                      child: hasText
+                          ? IconButton(
+                              tooltip: 'Send message',
+                              onPressed: canSend ? _send : null,
+                              color: c.brandPrimary,
+                              disabledColor: c.textPrimary.withValues(alpha: 0.2),
+                              icon: const Icon(PhosphorIconsFill.paperPlaneRight, size: 20),
+                            )
+                          : _isUploading
+                          ? Semantics(
+                              label: 'Sending voice message',
+                              child: Center(
+                                child: SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: c.brandPrimary,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : IconButton(
+                              tooltip: recording.isActive
+                                  ? 'Stop recording'
+                                  : 'Record voice message',
+                              // A take must stay stoppable even if the socket drops
+                              // mid-take, or it is stranded with no way out.
+                              onPressed: recording.isActive || canRecord ? _onMicPressed : null,
+                              color: recording.isActive
+                                  ? c.brandPrimary
+                                  : c.textPrimary.withValues(alpha: 0.5),
+                              disabledColor: c.textPrimary.withValues(alpha: 0.2),
+                              icon: Icon(
+                                recording.isActive
+                                    ? PhosphorIconsFill.stopCircle
+                                    : PhosphorIconsRegular.microphone,
+                                size: 22,
+                              ),
+                            ),
                     ),
                   ],
                 ),
@@ -177,6 +256,40 @@ class _ChatInputState extends ConsumerState<ChatInput> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// The status line while a take runs.
+class _RecordingBar extends StatelessWidget {
+  const _RecordingBar({required this.remaining});
+
+  final Duration remaining;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.chumme.colors;
+    final seconds = (remaining.inMilliseconds / 1000).ceil();
+    return Semantics(
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: ChummeSpace.s2),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: ChummeSpace.s2,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(color: c.brandPrimary, shape: BoxShape.circle),
+              child: const SizedBox.square(dimension: 8),
+            ),
+            Text(
+              'Recording... ${seconds}s',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: c.textPrimary.withValues(alpha: 0.6)),
+            ),
+          ],
+        ),
       ),
     );
   }
