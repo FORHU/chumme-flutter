@@ -67,7 +67,6 @@ ThemeData buildChummeTheme() {
     // c for colors and scheme for mats. roles and t for text styles.
     inputDecorationTheme: _inputDecorationTheme(c, scheme, t),
     filledButtonTheme: _filledButtonTheme(chumme, t),
-    navigationBarTheme: _navigationBarTheme(c, t),
     snackBarTheme: _snackBarTheme(c, t),
     bottomSheetTheme: _bottomSheetTheme(c, scheme),
   );
@@ -178,19 +177,6 @@ FilledButtonThemeData _filledButtonTheme(ChummeTheme chumme, TextTheme t) {
       shape: const StadiumBorder(),
       textStyle: t.labelLarge,
     ),
-  );
-}
-
-/// RN TabItem: no indicator pill — the selected tab is brand-coloured and the
-/// rest are muted. The full RN BottomNav (gradient fade) is a custom widget.
-NavigationBarThemeData _navigationBarTheme(ChummeThemeColors c, TextTheme t) {
-  Color tint(Set<WidgetState> s) => s.contains(WidgetState.selected) ? c.brandPrimary : c.textMuted;
-
-  return NavigationBarThemeData(
-    backgroundColor: c.bgCanvas,
-    indicatorColor: Colors.transparent,
-    iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: tint(s))),
-    labelTextStyle: WidgetStateProperty.resolveWith((s) => t.labelSmall!.copyWith(color: tint(s))),
   );
 }
 
