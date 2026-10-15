@@ -1,6 +1,8 @@
 import 'package:chumme/app/router.dart';
+import 'package:chumme/core/api/api_exception.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
+import 'package:chumme/core/files/file_upload_repository.dart';
 import 'package:chumme/core/network/connectivity.dart';
 import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/features/community/data/community_repository.dart';
@@ -8,6 +10,7 @@ import 'package:chumme/features/community/data/community_socket.dart';
 import 'package:chumme/features/community/data/room_message.dart';
 import 'package:chumme/features/community/providers/chat_language_provider.dart';
 import 'package:chumme/features/community/providers/voice_playback.dart';
+import 'package:chumme/features/community/providers/voice_recording.dart';
 import 'package:chumme/features/community/screens/chat_room_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +21,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'fake_repository.dart';
 import 'fake_room_socket.dart';
 import 'fake_voice_player.dart';
+import 'fake_voice_recorder.dart';
 
 void main() {
   const me = AppUser(id: 'me', email: 'me@x.y', username: 'me', name: 'Me');
@@ -41,8 +45,12 @@ void main() {
     String roomName = 'BTS Army',
     FakeVoicePlayer? player,
     InMemoryChatLanguageStorage? languages,
+    FakeVoiceRecorder? recorder,
+    FakeFileUploadRepository? uploads,
   }) => ProviderScope(
     overrides: [
+      voiceRecorderFactoryProvider.overrideWithValue(() => recorder ?? FakeVoiceRecorder()),
+      fileUploadRepositoryProvider.overrideWithValue(uploads ?? FakeFileUploadRepository()),
       communityRepositoryProvider.overrideWithValue(repo),
       ensureRoomSocketProvider.overrideWithValue(() async => socket),
       currentUserProvider.overrideWithValue(me),
@@ -72,10 +80,21 @@ void main() {
     List<RoomMessage> history, {
     FakeVoicePlayer? player,
     InMemoryChatLanguageStorage? languages,
+    FakeVoiceRecorder? recorder,
+    FakeFileUploadRepository? uploads,
   }) async {
     final repo = FakeRepository()..history.complete(history);
     final socket = FakeRoomSocket(connected: true);
-    await tester.pumpWidget(app(repo: repo, socket: socket, player: player, languages: languages));
+    await tester.pumpWidget(
+      app(
+        repo: repo,
+        socket: socket,
+        player: player,
+        languages: languages,
+        recorder: recorder,
+        uploads: uploads,
+      ),
+    );
     await tester.pumpAndSettle();
     socket.fire('join_room_success', {'room_id': 'r1'});
     await tester.pump();
@@ -326,6 +345,154 @@ void main() {
     visible.value = false;
     await tester.pump();
     expect(player.log.last, 'pause');
+  });
+
+  group('recording a voice note', () {
+    Finder mic() => find.byTooltip('Record voice message');
+    Finder stop() => find.byTooltip('Stop recording');
+
+    testWidgets('the mic records, uploads and sends', (tester) async {
+      final recorder = FakeVoiceRecorder();
+      final uploads = FakeFileUploadRepository();
+      final (_, socket) = await openRoom(tester, const [], recorder: recorder, uploads: uploads);
+
+      // Nothing typed: the mic stands in for send.
+      expect(sendButton(), findsNothing);
+      await tester.tap(mic());
+      await tester.pump();
+      expect(find.text('Recording... 5s'), findsOneWidget);
+      expect(stop(), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).readOnly,
+        isTrue,
+        reason: 'typing would swap the stop button for send',
+      );
+
+      recorder.level(-30);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Recording... 3s'), findsOneWidget);
+
+      await tester.tap(stop());
+      await tester.pump(voiceNoteMinDuration);
+      await tester.pumpAndSettle();
+
+      expect(uploads.uploads.single.category, 'recordings');
+      final sent = socket.emitted.where((e) => e.$1 == 'send_message_to_room').single.$2! as Map;
+      expect(sent['voiceMessageId'], 'file-1');
+      expect(sent['duration'], 2);
+      expect((sent['waveform'] as List), hasLength(20));
+      // The bubble shows, and the composer is back to normal.
+      expect(find.byIcon(PhosphorIconsFill.play), findsOneWidget);
+      expect(mic(), findsOneWidget);
+      expect(find.text('Recording... 3s'), findsNothing);
+    });
+
+    testWidgets('the time limit sends the take on its own', (tester) async {
+      final (_, socket) = await openRoom(tester, const []);
+
+      await tester.tap(mic());
+      await tester.pump();
+      await tester.pump(voiceNoteMaxDuration + const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+
+      final sent = socket.emitted.where((e) => e.$1 == 'send_message_to_room').single.$2! as Map;
+      expect(sent['duration'], 5);
+    });
+
+    testWidgets('a refused microphone says so and records nothing', (tester) async {
+      final recorder = FakeVoiceRecorder()..allowed = false;
+      final (_, socket) = await openRoom(tester, const [], recorder: recorder);
+
+      await tester.tap(mic());
+      await tester.pump();
+
+      expect(find.text('Microphone access is needed to record a voice message.'), findsOneWidget);
+      expect(stop(), findsNothing);
+      expect(socket.emitted.where((e) => e.$1 == 'send_message_to_room'), isEmpty);
+    });
+
+    testWidgets('a failed upload is reported and nothing is posted', (tester) async {
+      final uploads = FakeFileUploadRepository()
+        ..answer = () async => throw ApiException(message: 'Too big', kind: ApiErrorKind.server);
+      final (_, socket) = await openRoom(tester, const [], uploads: uploads);
+
+      await tester.tap(mic());
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(stop());
+      await tester.pump(voiceNoteMinDuration);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Could not send voice message: Too big'), findsOneWidget);
+      expect(socket.emitted.where((e) => e.$1 == 'send_message_to_room'), isEmpty);
+      expect(find.byIcon(PhosphorIconsFill.play), findsNothing);
+    });
+
+    testWidgets('the mic is off until the room is joined', (tester) async {
+      final repo = FakeRepository()..history.complete(const []);
+      await tester.pumpWidget(app(repo: repo, socket: FakeRoomSocket(connected: true)));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<IconButton>(find.widgetWithIcon(IconButton, PhosphorIconsRegular.microphone))
+            .onPressed,
+        isNull,
+      );
+    });
+
+    testWidgets('typing swaps the mic for send', (tester) async {
+      await openRoom(tester, const []);
+      await tester.enterText(find.byType(TextField), 'hi');
+      await tester.pump();
+      expect(mic(), findsNothing);
+      expect(sendButton(), findsOneWidget);
+    });
+
+    testWidgets('leaving the tab mid-take abandons it', (tester) async {
+      final recorder = FakeVoiceRecorder();
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      final repo = FakeRepository()..history.complete(const []);
+      final socket = FakeRoomSocket(connected: true);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            voiceRecorderFactoryProvider.overrideWithValue(() => recorder),
+            fileUploadRepositoryProvider.overrideWithValue(FakeFileUploadRepository()),
+            communityRepositoryProvider.overrideWithValue(repo),
+            ensureRoomSocketProvider.overrideWithValue(() async => socket),
+            currentUserProvider.overrideWithValue(me),
+            isOnlineProvider.overrideWithValue(const AsyncData(true)),
+            chatLanguageStorageProvider.overrideWithValue(InMemoryChatLanguageStorage()),
+            voicePlayerFactoryProvider.overrideWithValue(FakeVoicePlayer.new),
+          ],
+          child: MaterialApp(
+            theme: buildChummeTheme(),
+            home: ValueListenableBuilder(
+              valueListenable: visible,
+              builder: (_, on, child) => TickerMode(enabled: on, child: child!),
+              child: const ChatRoomScreen(roomId: 'r1', roomName: 'BTS Army'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      socket.fire('join_room_success', {'room_id': 'r1'});
+      await tester.pump();
+      await tester.tap(mic());
+      await tester.pump();
+      expect(stop(), findsOneWidget);
+
+      visible.value = false;
+      await tester.pump();
+      await tester.pump();
+
+      expect(recorder.log, ['start', 'cancel']);
+      // The time limit must not post a take for a room nobody is looking at.
+      await tester.pump(const Duration(seconds: 10));
+      expect(socket.emitted.where((e) => e.$1 == 'send_message_to_room'), isEmpty);
+    });
   });
 
   testWidgets('a voice note without audio can’t be played', (tester) async {

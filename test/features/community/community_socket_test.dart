@@ -152,6 +152,27 @@ void main() {
     expect(data, {'room_id': 'r1', 'message': 'hello', 'roomName': 'BTS Army'});
   });
 
+  test('a voice note carries the file id, duration and waveform', () async {
+    socket.connected = true;
+    await room.attach(() async => socket);
+    room.sendMessage(
+      message: 'Voice Message',
+      voiceMessageId: 'f1',
+      duration: 4,
+      waveform: const [0.1, 0.9],
+      parentMessageId: 'p1',
+    );
+    expect(socket.emitted.last.$2, {
+      'room_id': 'r1',
+      'message': 'Voice Message',
+      'roomName': 'BTS Army',
+      'voiceMessageId': 'f1',
+      'parentMessageId': 'p1',
+      'duration': 4,
+      'waveform': [0.1, 0.9],
+    });
+  });
+
   test('a failed ensureSocket is logged, not thrown', () async {
     await room.attach(() async => throw StateError('no server'));
     expect(room.connected, isFalse);
