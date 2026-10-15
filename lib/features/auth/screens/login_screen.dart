@@ -10,6 +10,7 @@ import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_api.dart';
 import '../../../core/auth/auth_session.dart';
+import '../../../core/auth/google_sign_in_service.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
@@ -22,7 +23,9 @@ import '../widgets/auth_widgets.dart';
 /// mic-permission step for a user who hasn't finished onboarding. An account
 /// that isn't verified yet goes to Verify email instead.
 ///
-/// Not ported yet: the looping background video and Google sign-in (W1-13).
+/// "Continue with Google" sits under the form when Google Sign-In is
+/// configured ([GoogleSignInService.isAvailable]). Not ported yet: the looping
+/// background video.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -37,6 +40,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String _emailError = '';
   String _passwordError = '';
   bool _busy = false;
+  bool _googleBusy = false;
 
   @override
   void dispose() {
@@ -87,6 +91,47 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (mounted) await showAuthError(context, e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Google account picker, then `POST /auth/google-sso` with its ID token.
+  /// The response is handled like a password login: a session, or a message.
+  Future<void> _signInWithGoogle() async {
+    if (_busy || _googleBusy) return;
+    setState(() => _googleBusy = true);
+    try {
+      final outcome = await ref.read(googleSignInServiceProvider).signIn();
+      if (!mounted) return;
+      switch (outcome) {
+        case GoogleSignInCancelled():
+          return;
+        case GoogleSignInFailed(:final message):
+          await showAuthError(context, message);
+        case GoogleSignInToken(:final idToken):
+          final result = await ref.read(authApiProvider).loginWithGoogle(idToken);
+          if (!mounted) return;
+          switch (result) {
+            case LoginSuccess(:final tokens):
+              await ref.read(authSessionProvider.notifier).signIn(tokens);
+            case LoginNeedsVerification(:final email):
+              if (email == null) {
+                await showAuthError(context, 'Please verify your email before signing in.');
+              } else {
+                unawaited(
+                  context.push(
+                    Routes.withQuery(Routes.verifyEmail, {'email': email, 'codeSent': '1'}),
+                  ),
+                );
+              }
+            case LoginRejected(:final message):
+              final msg = message ?? '';
+              await showAuthError(context, msg.isEmpty ? 'Failed to sign in with Google' : msg);
+          }
+      }
+    } on ApiException catch (e) {
+      if (mounted) await showAuthError(context, e.message);
+    } finally {
+      if (mounted) setState(() => _googleBusy = false);
     }
   }
 
@@ -145,9 +190,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             size: ChummeButtonSize.lg,
             loading: _busy,
             semanticLabel: _busy ? 'Logging in, please wait' : 'Log in',
-            onPressed: _canSubmit ? _submit : null,
+            onPressed: _canSubmit && !_googleBusy ? _submit : null,
           ),
         ),
+        if (ref.watch(googleSignInServiceProvider).isAvailable) ...[
+          const SizedBox(height: ChummeSpace.s6),
+          const AuthDivider('Or continue with'),
+          const SizedBox(height: ChummeSpace.s6),
+          GoogleSignInButton(loading: _googleBusy, onPressed: _busy ? null : _signInWithGoogle),
+        ],
         const SizedBox(height: ChummeSpace.s6),
         AuthLinkRow(
           prompt: 'New to Chumme? ',
