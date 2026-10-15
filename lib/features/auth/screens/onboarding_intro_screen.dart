@@ -9,9 +9,9 @@ import '../../../ds/widgets/widgets.dart';
 /// The four intro slides a logged-out user sees first. Port of RN
 /// `modules/auth/components/OnboardingScreen.tsx` (same copy and order).
 ///
-/// Skip and Get Started both go to Login. Not ported yet: each RN slide plays
-/// a looping background video from the CDN; here the ambient background
-/// stands in until a video player is added.
+/// Skip and Get Started both go to Login. Each slide plays its own muted,
+/// looping background video from the CDN (the same URLs as RN's fallbacks); the
+/// ambient background shows until the video is ready or if it can't load.
 class OnboardingIntroScreen extends StatefulWidget {
   const OnboardingIntroScreen({super.key});
 
@@ -20,12 +20,13 @@ class OnboardingIntroScreen extends StatefulWidget {
 }
 
 class _Slide {
-  const _Slide(this.tag, this.headline, this.accentLine, this.body, this.cta);
+  const _Slide(this.tag, this.headline, this.accentLine, this.body, this.cta, this.video);
   final String tag;
   final List<String> headline;
   final int accentLine;
   final String body;
   final String cta;
+  final String video;
 }
 
 const _slides = [
@@ -35,6 +36,7 @@ const _slides = [
     1,
     'Share emotions and unforgettable moments in one unified timeline',
     'Continue',
+    'https://d1r17mifoniiby.cloudfront.net/uploads/1777344383231-1b0c9350d6a1a85d.mp4',
   ),
   _Slide(
     'AI POWERED',
@@ -42,6 +44,7 @@ const _slides = [
     0,
     'Personalized recommendations, vocal coaching, and AI chat companions',
     'Continue',
+    'https://d1r17mifoniiby.cloudfront.net/uploads/1777344540675-88001b84b1662c7e.mp4',
   ),
   _Slide(
     'COMMUNITY',
@@ -49,6 +52,7 @@ const _slides = [
     0,
     'Join intimate communities around your favorite artists and genres',
     'Continue',
+    'https://d1r17mifoniiby.cloudfront.net/uploads/1777344571375-190b7cdc0cc1c6d3.mp4',
   ),
   _Slide(
     'SING TOGETHER',
@@ -56,8 +60,23 @@ const _slides = [
     0,
     'Collaborate line-by-line with fans worldwide on magical performances',
     'Get Started',
+    'https://d1r17mifoniiby.cloudfront.net/uploads/1777344598233-939c889cf0d19fce.mp4',
   ),
 ];
+
+/// Clear at the top, near-opaque under the copy: RN's onboarding gradient.
+const _scrim = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [
+    Color(0x00080406),
+    Color(0x4D080406),
+    Color(0xBF080406),
+    Color(0xF7080406),
+    ChummePalette.scrim,
+  ],
+  stops: [0, 0.3, 0.55, 0.75, 1],
+);
 
 class _OnboardingIntroScreenState extends State<OnboardingIntroScreen> {
   final _pages = PageController();
@@ -82,68 +101,73 @@ class _OnboardingIntroScreenState extends State<OnboardingIntroScreen> {
     final text = Theme.of(context).textTheme;
     return Scaffold(
       body: ChummeAmbientBackground(
-        drift: true,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              ChummeSpace.s6,
-              ChummeSpace.s4,
-              ChummeSpace.s6,
-              ChummeSpace.s6,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Progress: one bar per slide, filled up to the current one.
-                Row(
-                  spacing: ChummeSpace.s2,
-                  children: List.generate(
-                    _slides.length,
-                    (i) => Expanded(
-                      child: AnimatedContainer(
-                        duration: ChummeMotion.state,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: i <= _index
-                              ? colors.brandPrimary
-                              : Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(ChummeRadius.pill),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ChummeBackgroundVideo(url: _slides[_index].video, scrim: _scrim),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  ChummeSpace.s6,
+                  ChummeSpace.s4,
+                  ChummeSpace.s6,
+                  ChummeSpace.s6,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Progress: one bar per slide, filled up to the current one.
+                    Row(
+                      spacing: ChummeSpace.s2,
+                      children: List.generate(
+                        _slides.length,
+                        (i) => Expanded(
+                          child: AnimatedContainer(
+                            duration: ChummeMotion.state,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: i <= _index
+                                  ? colors.brandPrimary
+                                  : Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(ChummeRadius.pill),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    SizedBox(
+                      height: 48,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: _isLast
+                            ? null
+                            : TextButton(
+                                onPressed: () => context.go(Routes.login),
+                                child: Text(
+                                  'Skip',
+                                  style: text.titleSmall?.copyWith(color: colors.textSecondary),
+                                ),
+                              ),
+                      ),
+                    ),
+                    Expanded(
+                      child: PageView.builder(
+                        controller: _pages,
+                        itemCount: _slides.length,
+                        onPageChanged: (i) => setState(() => _index = i),
+                        itemBuilder: (context, i) => _SlideView(slide: _slides[i]),
+                      ),
+                    ),
+                    ChummeButton(
+                      label: _isLast ? 'Get Started' : _slides[_index].cta,
+                      size: ChummeButtonSize.lg,
+                      onPressed: _next,
+                    ),
+                  ],
                 ),
-                SizedBox(
-                  height: 48,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: _isLast
-                        ? null
-                        : TextButton(
-                            onPressed: () => context.go(Routes.login),
-                            child: Text(
-                              'Skip',
-                              style: text.titleSmall?.copyWith(color: colors.textSecondary),
-                            ),
-                          ),
-                  ),
-                ),
-                Expanded(
-                  child: PageView.builder(
-                    controller: _pages,
-                    itemCount: _slides.length,
-                    onPageChanged: (i) => setState(() => _index = i),
-                    itemBuilder: (context, i) => _SlideView(slide: _slides[i]),
-                  ),
-                ),
-                ChummeButton(
-                  label: _isLast ? 'Get Started' : _slides[_index].cta,
-                  size: ChummeButtonSize.lg,
-                  onPressed: _next,
-                ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

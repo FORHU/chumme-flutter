@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../app/env.dart';
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_api.dart';
@@ -24,8 +25,8 @@ import '../widgets/auth_widgets.dart';
 /// that isn't verified yet goes to Verify email instead.
 ///
 /// "Continue with Google" sits under the form when Google Sign-In is
-/// configured ([GoogleSignInService.isAvailable]). Not ported yet: the looping
-/// background video.
+/// configured ([GoogleSignInService.isAvailable]). A muted looping video
+/// (`Login.mp4` on the CDN) plays behind the form, same as Signup.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -140,6 +141,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final colors = context.chumme.colors;
     return AuthScaffold(
       title: 'Log In',
+      backgroundVideoUrl: Env.cdnAsset('Login.mp4'),
       subtitle: 'Welcome back! We missed you.',
       children: [
         AutofillGroup(

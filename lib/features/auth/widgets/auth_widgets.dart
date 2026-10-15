@@ -10,6 +10,9 @@ import '../data/auth_validation.dart';
 /// The frame every auth screen shares: the ambient brand background, an
 /// optional back button, a big title and a subtitle, then the form. Scrolls
 /// when the keyboard is up. RN: `LOGIN_STYLES` / `AUTH_STYLES` + `AnimatedBackground`.
+///
+/// [backgroundVideoUrl] plays a muted, looping video behind the form (Login and
+/// Signup); null keeps the plain ambient background.
 class AuthScaffold extends StatelessWidget {
   const AuthScaffold({
     super.key,
@@ -17,49 +20,58 @@ class AuthScaffold extends StatelessWidget {
     required this.children,
     this.subtitle,
     this.onBack,
+    this.backgroundVideoUrl,
   });
 
   final String title;
   final String? subtitle;
   final VoidCallback? onBack;
+  final String? backgroundVideoUrl;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final colors = context.chumme.colors;
+    final videoUrl = backgroundVideoUrl;
     return Scaffold(
       body: ChummeAmbientBackground(
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              ChummeSpace.s6,
-              ChummeSpace.s4,
-              ChummeSpace.s6,
-              ChummeSpace.s8,
-            ),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: onBack == null
-                    ? const SizedBox(height: 44)
-                    : ChummeIconButton(
-                        icon: const Icon(PhosphorIconsBold.caretLeft),
-                        semanticLabel: 'Back',
-                        onPressed: onBack,
-                      ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (videoUrl != null) ChummeBackgroundVideo(url: videoUrl),
+            SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  ChummeSpace.s6,
+                  ChummeSpace.s4,
+                  ChummeSpace.s6,
+                  ChummeSpace.s8,
+                ),
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: onBack == null
+                        ? const SizedBox(height: 44)
+                        : ChummeIconButton(
+                            icon: const Icon(PhosphorIconsBold.caretLeft),
+                            semanticLabel: 'Back',
+                            onPressed: onBack,
+                          ),
+                  ),
+                  const SizedBox(height: ChummeSpace.s7),
+                  Text(title, style: text.displayMedium),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: ChummeSpace.s2),
+                    Text(subtitle!, style: text.bodyLarge?.copyWith(color: colors.textSecondary)),
+                  ],
+                  const SizedBox(height: ChummeSpace.s7),
+                  ...children,
+                ],
               ),
-              const SizedBox(height: ChummeSpace.s7),
-              Text(title, style: text.displayMedium),
-              if (subtitle != null) ...[
-                const SizedBox(height: ChummeSpace.s2),
-                Text(subtitle!, style: text.bodyLarge?.copyWith(color: colors.textSecondary)),
-              ],
-              const SizedBox(height: ChummeSpace.s7),
-              ...children,
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
