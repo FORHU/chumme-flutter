@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../app/env.dart';
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
@@ -141,6 +142,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     final link = text.bodyMedium?.copyWith(color: colors.brandPrimary, fontWeight: ChummeType.bold);
     return AuthScaffold(
       title: 'Create Account',
+      backgroundVideoUrl: Env.cdnAsset('Login.mp4'),
       onBack: () => context.canPop() ? context.pop() : context.go(Routes.login),
       children: [
         AutofillGroup(

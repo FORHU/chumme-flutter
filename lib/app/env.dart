@@ -23,6 +23,15 @@ abstract final class Env {
   /// Google button rather than failing at tap time.
   static const String googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
 
+  /// A file under [cdnUrl], e.g. `cdnAsset('Login.mp4')`. Null when `CDN_URL`
+  /// isn't set, so callers can skip the asset instead of requesting a bad URL.
+  /// Tolerates [cdnUrl] with or without a trailing slash, like RN's login.
+  static String? cdnAsset(String path) {
+    final base = cdnUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) return null;
+    return '$base/${path.replaceAll(RegExp(r'^/+'), '')}';
+  }
+
   /// API origin without a trailing slash, mirroring RN `getApiBase()`.
   ///
   /// On Android, `localhost` / `127.0.0.1` point at the device itself, so they
