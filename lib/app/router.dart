@@ -22,6 +22,12 @@ import '../features/moderation/screens/blocked_accounts_screen.dart';
 import '../features/moderation/screens/report_screen.dart';
 import '../features/profile/screens/profile_screen.dart';
 import '../features/profile/screens/user_profile_screen.dart';
+import '../features/settings/legal/legal_acceptance.dart';
+import '../features/settings/legal/legal_document_screen.dart';
+import '../features/settings/screens/notifications_screen.dart';
+import '../features/settings/screens/privacy_screen.dart';
+import '../features/settings/screens/security_login_screen.dart';
+import '../features/settings/screens/settings_screen.dart';
 import '../features/shell/home_shell.dart';
 import '../features/shell/placeholder_tab.dart';
 import '../features/shell/splash_screen.dart';
@@ -54,6 +60,10 @@ abstract final class Routes {
   static const collab = '/collab';
   static const profile = '/profile';
   static const blockedAccounts = '/profile/blocked-accounts';
+  static const settings = '/profile/settings'; // RN app/settings.tsx
+  static const securityLogin = '/profile/settings/security';
+  static const notificationSettings = '/profile/settings/notifications';
+  static const privacySettings = '/profile/settings/privacy';
 
   // Full-screen, over the tabs (RN root stack routes)
   static const user = '/user'; // ?userId=&username=, RN app/user/[userId].tsx
@@ -205,14 +215,20 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(path: Routes.permissions, builder: (_, _) => const PermissionsScreen()),
-      // Legal pages are W2-17; placeholders keep signup's links working.
+      // Legal pages. `?readOnly=1` (from signup) hides the Agree footer.
       GoRoute(
         path: Routes.terms,
-        builder: (_, _) => const PlaceholderTab(title: 'Terms of Service', when: 'Week 2'),
+        builder: (_, state) => LegalDocumentScreen(
+          doc: LegalDoc.terms,
+          readOnly: state.uri.queryParameters['readOnly'] == '1',
+        ),
       ),
       GoRoute(
         path: Routes.privacyPolicy,
-        builder: (_, _) => const PlaceholderTab(title: 'Privacy Policy', when: 'Week 2'),
+        builder: (_, state) => LegalDocumentScreen(
+          doc: LegalDoc.privacyPolicy,
+          readOnly: state.uri.queryParameters['readOnly'] == '1',
+        ),
       ),
       GoRoute(
         path: Routes.user,
@@ -278,6 +294,15 @@ final routerProvider = Provider<GoRouter>((ref) {
             const ProfileScreen(),
             routes: [
               GoRoute(path: 'blocked-accounts', builder: (_, _) => const BlockedAccountsScreen()),
+              GoRoute(
+                path: 'settings',
+                builder: (_, _) => const SettingsScreen(),
+                routes: [
+                  GoRoute(path: 'security', builder: (_, _) => const SecurityLoginScreen()),
+                  GoRoute(path: 'notifications', builder: (_, _) => const NotificationsScreen()),
+                  GoRoute(path: 'privacy', builder: (_, _) => const PrivacyScreen()),
+                ],
+              ),
             ],
           ),
         ],

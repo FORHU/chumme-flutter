@@ -18,7 +18,7 @@ import '../widgets/level_card.dart';
 /// Flutter app can back with real screens so far.
 ///
 /// Not ported yet, each waiting on its feature: My Recordings, Liked Songs,
-/// Collabs and Playlists (Collab), Edit Profile, Settings, and the first-visit
+/// Collabs and Playlists (Collab), Edit Profile, and the first-visit
 /// coach marks. The library search goes with them; it only filtered those
 /// rows.
 ///
@@ -110,6 +110,13 @@ class ProfileScreen extends ConsumerWidget {
                   title: 'Blocked accounts',
                   subtitle: blockedCount ?? 'People you’ve blocked',
                   onPressed: () => context.push(Routes.blockedAccounts),
+                ),
+                const _SectionLabel('Account'),
+                ChummeListCard(
+                  icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.gear), size: 40),
+                  title: 'Settings',
+                  subtitle: 'Security, notifications, privacy and legal',
+                  onPressed: () => context.push(Routes.settings),
                 ),
                 if (kDebugMode) ...[
                   const _SectionLabel('Developer'),
