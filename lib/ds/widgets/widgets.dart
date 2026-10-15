@@ -4,6 +4,7 @@ library;
 export 'chumme_ambient_background.dart';
 export 'chumme_avatar.dart';
 export 'chumme_badge.dart';
+export 'chumme_bottom_nav.dart';
 export 'chumme_button.dart';
 export 'chumme_feature_card.dart';
 export 'chumme_glass_surface.dart';
