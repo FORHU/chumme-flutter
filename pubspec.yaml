@@ -45,6 +45,7 @@ dependencies:
   phosphoricons_flutter: ^1.1.1
   permission_handler: ^13.0.2
   just_audio: ^0.10.6
+  google_sign_in: ^7.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

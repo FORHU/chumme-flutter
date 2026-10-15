@@ -10,6 +10,15 @@ abstract final class Env {
   static const String cdnUrl = String.fromEnvironment('CDN_URL');
   static const String sentryDsn = String.fromEnvironment('SENTRY_DSN');
 
+  /// Google OAuth *web* client ID. The backend verifies the ID token against
+  /// it, so Google Sign-In passes it as `serverClientId` (RN `webClientId`).
+  /// Empty hides the Google button rather than failing at tap time.
+  static const String googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+
+  /// Google OAuth iOS client ID. Android needs no client ID in code: it is
+  /// matched by package name + SHA-1 in the Google Cloud console.
+  static const String googleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
+
   /// `development` or `production`; used to tag Sentry events.
   static const String appEnv = String.fromEnvironment('APP_ENV', defaultValue: 'development');
 

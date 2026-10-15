@@ -321,6 +321,142 @@ class AuthLinkRow extends StatelessWidget {
   }
 }
 
+/// A hairline, a caption, a hairline: separates the password form from the
+/// social sign-in buttons (RN `SocialLoginSection`).
+class AuthDivider extends StatelessWidget {
+  const AuthDivider(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.chumme.colors;
+    final line = Expanded(child: Divider(height: 1, color: colors.hairlineLight));
+    return ExcludeSemantics(
+      child: Row(
+        spacing: ChummeSpace.s3,
+        children: [
+          line,
+          Text(
+            label,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+          ),
+          line,
+        ],
+      ),
+    );
+  }
+}
+
+/// "Continue with Google": the white pill Google's branding asks for, in both
+/// themes. Port of RN `components/shared/GoogleSignInButton.tsx`.
+///
+/// Like [ChummeButton], [loading] blocks presses without dimming; [onPressed]
+/// null dims it.
+class GoogleSignInButton extends StatelessWidget {
+  const GoogleSignInButton({
+    super.key,
+    required this.onPressed,
+    this.loading = false,
+    this.label = 'Continue with Google',
+  });
+
+  final VoidCallback? onPressed;
+  final bool loading;
+  final String label;
+
+  static const _ink = Color(0xFF1F1F1F);
+
+  @override
+  Widget build(BuildContext context) {
+    return ChummePressable(
+      onPressed: onPressed,
+      enabled: !loading,
+      focusShape: const StadiumBorder(),
+      semanticLabel: loading ? 'Signing in with Google, please wait' : label,
+      semanticValue: loading ? 'Loading' : null,
+      child: DecoratedBox(
+        decoration: const ShapeDecoration(
+          color: Colors.white,
+          shape: StadiumBorder(side: BorderSide(color: Color(0x14000000))),
+          shadows: [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2))],
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: ChummeSpace.s3,
+              children: [
+                if (loading)
+                  const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: _ink),
+                  )
+                else
+                  const SizedBox.square(
+                    dimension: 20,
+                    child: CustomPaint(painter: _GoogleGPainter()),
+                  ),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(color: _ink),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The four-colour Google "G", drawn as arcs so it needs no asset.
+class _GoogleGPainter extends CustomPainter {
+  const _GoogleGPainter();
+
+  static const _blue = Color(0xFF4285F4);
+  static const _green = Color(0xFF34A853);
+  static const _yellow = Color(0xFFFBBC05);
+  static const _red = Color(0xFFEA4335);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    final stroke = s * 0.2;
+    final rect = Rect.fromCircle(
+      center: Offset(size.width / 2, size.height / 2),
+      radius: (s - stroke) / 2,
+    );
+    Paint ring(Color c) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    const rad = 3.141592653589793 / 180;
+
+    // Angles run clockwise from 3 o'clock. The open gap on the right is where
+    // the bar of the G goes.
+    canvas.drawArc(rect, 195 * rad, 90 * rad, false, ring(_red)); // top
+    canvas.drawArc(rect, 135 * rad, 60 * rad, false, ring(_yellow)); // left
+    canvas.drawArc(rect, 45 * rad, 90 * rad, false, ring(_green)); // bottom
+    canvas.drawArc(rect, -15 * rad, 60 * rad, false, ring(_blue)); // right, under the bar
+
+    final bar = Paint()..color = _blue;
+    canvas.drawRect(
+      Rect.fromLTRB(size.width * 0.5, size.height * 0.4, size.width * 0.97, size.height * 0.6),
+      bar,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GoogleGPainter oldDelegate) => false;
+}
+
 /// A form-level error line (RN `AUTH_STYLES.errorText`).
 class AuthErrorText extends StatelessWidget {
   const AuthErrorText(this.message, {super.key});
