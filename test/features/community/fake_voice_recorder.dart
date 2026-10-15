@@ -1,0 +1,67 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:chumme/core/files/file_upload_repository.dart';
+import 'package:chumme/features/community/providers/voice_recording.dart';
+import 'package:dio/dio.dart';
+
+/// Records calls in [log]; a test plays the microphone with [level]. [allowed]
+/// is the answer to the permission prompt.
+class FakeVoiceRecorder implements VoiceRecorder {
+  final log = <String>[];
+  final _levels = StreamController<double>.broadcast(sync: true);
+  bool allowed = true;
+  bool disposed = false;
+
+  /// What [stop] returns: the take's file.
+  String? file = 'take.m4a';
+
+  @override
+  Future<bool> start() async {
+    log.add('start');
+    return allowed;
+  }
+
+  @override
+  Stream<double> get levels => _levels.stream;
+
+  @override
+  Future<String?> stop() async {
+    log.add('stop');
+    return file;
+  }
+
+  @override
+  Future<void> cancel() async => log.add('cancel');
+
+  @override
+  Future<void> dispose() async => disposed = true;
+
+  void level(double dbfs) => _levels.add(dbfs);
+}
+
+/// Answers [upload] without touching the network or the file. Every call is
+/// recorded in [uploads].
+class FakeFileUploadRepository extends FileUploadRepository {
+  FakeFileUploadRepository() : super(Dio());
+
+  final uploads = <({String path, String category, String contentType, String filename})>[];
+  Future<UploadedFile> Function() answer = () async =>
+      const UploadedFile(id: 'file-1', fileUrl: 'https://cdn.test/recordings/take.m4a');
+
+  @override
+  Future<UploadedFile> upload(
+    File file, {
+    required String category,
+    required String contentType,
+    required String filename,
+  }) {
+    uploads.add((
+      path: file.path,
+      category: category,
+      contentType: contentType,
+      filename: filename,
+    ));
+    return answer();
+  }
+}

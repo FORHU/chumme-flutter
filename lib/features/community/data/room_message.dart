@@ -113,17 +113,22 @@ class RoomMessage {
 
   /// The local bubble shown the moment a message is sent. Replaced by the
   /// server's broadcast of the same message (see `ChatRoomController`).
-  factory RoomMessage.optimistic({required String content, AppUser? me, RoomMessage? parent}) =>
-      RoomMessage(
-        id: _localId(),
-        content: content,
-        createdAt: DateTime.now(),
-        authorId: me?.id,
-        author: me == null ? null : MessageAuthor.fromUser(me),
-        parentMessageId: parent?.id,
-        parentMessage: parent,
-        isOptimistic: true,
-      );
+  factory RoomMessage.optimistic({
+    required String content,
+    AppUser? me,
+    RoomMessage? parent,
+    VoiceNote? voiceNote,
+  }) => RoomMessage(
+    id: _localId(),
+    content: content,
+    createdAt: DateTime.now(),
+    authorId: me?.id,
+    author: me == null ? null : MessageAuthor.fromUser(me),
+    parentMessageId: parent?.id,
+    parentMessage: parent,
+    voiceNote: voiceNote,
+    isOptimistic: true,
+  );
 
   final String id;
   final String content;

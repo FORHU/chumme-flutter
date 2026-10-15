@@ -13,6 +13,7 @@ import '../providers/chat_language_provider.dart';
 import '../providers/chat_room_controller.dart';
 import '../providers/pinned_messages.dart';
 import '../providers/voice_playback.dart';
+import '../providers/voice_recording.dart';
 import '../widgets/chat_input.dart';
 import '../widgets/chat_message_list.dart';
 import '../widgets/community_state_view.dart';
@@ -20,11 +21,10 @@ import '../widgets/language_picker_dialog.dart';
 import '../widgets/thread_sheet.dart';
 
 /// A Circle chat room: history, live messages, replies and threads, pinned
-/// messages, translation, voice playback, reporting, and the text composer.
-/// Port of RN `app/(tabs)/community/chat-room.tsx`.
+/// messages, translation, voice notes (play and record), reporting, and the
+/// composer. Port of RN `app/(tabs)/community/chat-room.tsx`.
 ///
-/// Not ported yet: leave circle, the YouTube live player, voice recording,
-/// and link previews.
+/// Not ported yet: leave circle, the YouTube live player, and link previews.
 class ChatRoomScreen extends ConsumerWidget {
   const ChatRoomScreen({super.key, required this.roomId, required this.roomName});
 
@@ -140,6 +140,7 @@ class ChatRoomScreen extends ConsumerWidget {
                 isConnected: room.isConnected,
                 joinError: room.joinError,
                 onSend: controller.send,
+                onSendVoice: controller.sendVoice,
                 replyingTo: room.replyingTo,
                 onCancelReply: controller.cancelReply,
               ),
@@ -201,9 +202,10 @@ class _LanguageButton extends ConsumerWidget {
   }
 }
 
-/// Pauses voice playback when the room goes out of sight. Switching tabs
-/// keeps the room mounted (RN pauses on blur for the same reason), and a clip
-/// shouldn't carry on over another tab or with the app in the background.
+/// Pauses voice playback, and abandons a voice take, when the room goes out of
+/// sight. Switching tabs keeps the room mounted (RN pauses on blur for the same
+/// reason), and a clip shouldn't carry on over another tab or with the app in
+/// the background.
 class _PauseVoiceWhenHidden extends ConsumerStatefulWidget {
   const _PauseVoiceWhenHidden({required this.child});
 
@@ -233,8 +235,11 @@ class _PauseVoiceWhenHiddenState extends ConsumerState<_PauseVoiceWhenHidden> {
   }
 
   void _pause() {
-    if (!mounted || !ref.exists(voicePlaybackProvider)) return;
-    ref.read(voicePlaybackProvider.notifier).pause();
+    if (!mounted) return;
+    if (ref.exists(voicePlaybackProvider)) ref.read(voicePlaybackProvider.notifier).pause();
+    // Leaving mid-take abandons it: the mic mustn't stay open for a room
+    // that's out of sight, and the time limit would post the clip there.
+    if (ref.exists(voiceRecordingProvider)) ref.read(voiceRecordingProvider.notifier).cancel();
   }
 
   @override

@@ -1,12 +1,16 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/json.dart';
 import '../../../core/auth/auth_session.dart';
+import '../../../core/files/file_upload_repository.dart';
 import '../../../core/logging/logger.dart';
 import '../data/community_repository.dart';
 import '../data/community_socket.dart';
 import '../data/room_message.dart';
+import 'voice_recording.dart';
 
 /// The route params a chat room opens with, like RN `chat-room.tsx`.
 typedef ChatRoomArgs = ({String roomId, String roomName});
@@ -132,6 +136,66 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     _socket.sendMessage(message: trimmed, parentMessageId: parent?.id);
     return true;
   }
+
+  /// Uploads a recorded [take] and sends it as a voice note, as a reply if one
+  /// is pending. Returns null once it's sent, or why it wasn't.
+  ///
+  /// The bubble appears after the upload, not before, as in RN: until the file
+  /// is registered there is nothing to play. Joined-ness is checked again at
+  /// that point, because the connection can drop during an upload.
+  Future<String?> sendVoice(VoiceTake take) async {
+    final String fileId;
+    final String fileUrl;
+    try {
+      final uploaded = await ref
+          .read(fileUploadRepositoryProvider)
+          .upload(
+            File(take.path),
+            category: 'recordings',
+            contentType: _voiceContentType,
+            filename: take.path.split(RegExp(r'[/\\]')).last,
+          );
+      fileId = uploaded.id;
+      fileUrl = uploaded.fileUrl;
+    } on ApiException catch (e) {
+      Log.warn('[ChatRoom] Voice upload failed: ${e.message}');
+      return 'Could not send voice message: ${e.message}';
+    } catch (e, st) {
+      Log.error('[ChatRoom] Voice upload failed', e, st);
+      return 'Could not send voice message.';
+    } finally {
+      take.discard();
+    }
+
+    if (!ref.mounted) return null;
+    if (!state.isJoined) {
+      return 'You went offline before the voice message could send. Please try again.';
+    }
+    final parent = state.replyingTo;
+    final optimistic = RoomMessage.optimistic(
+      content: _voiceContent,
+      me: ref.read(currentUserProvider),
+      parent: parent,
+      voiceNote: VoiceNote(
+        duration: take.duration.toDouble(),
+        waveform: take.waveform,
+        audioUrl: fileUrl,
+      ),
+    );
+    state = state.copyWith(messages: [...state.messages, optimistic], replyingTo: null);
+    _socket.sendMessage(
+      message: _voiceContent,
+      parentMessageId: parent?.id,
+      voiceMessageId: fileId,
+      duration: take.duration,
+      waveform: take.waveform,
+    );
+    return null;
+  }
+
+  /// The text RN puts on a voice message, which the server stores as content.
+  static const _voiceContent = 'Voice Message';
+  static const _voiceContentType = 'audio/mp4';
 
   Future<void> _loadHistory() async {
     state = state.copyWith(isLoadingHistory: true, historyError: null);
