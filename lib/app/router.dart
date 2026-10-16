@@ -12,6 +12,14 @@ import '../features/auth/screens/reset_password_screen.dart';
 import '../features/auth/screens/signup_screen.dart';
 import '../features/auth/screens/verify_email_screen.dart';
 import '../features/auth/screens/verify_otp_screen.dart';
+import '../features/collab/screens/collab_screen.dart';
+import '../features/collab/screens/collection_screens.dart';
+import '../features/collab/screens/lobby_screen.dart';
+import '../features/collab/screens/playlist_screen.dart';
+import '../features/collab/screens/room_browser_screen.dart';
+import '../features/collab/screens/room_overview_screen.dart';
+import '../features/collab/screens/song_details_screen.dart';
+import '../features/collab/screens/song_list_screen.dart';
 import '../features/community/screens/chat_room_screen.dart';
 import '../features/community/screens/circles_screen.dart';
 import '../features/community/screens/subcategory_screen.dart';
@@ -58,6 +66,16 @@ abstract final class Routes {
   static const chatRoom = '/community/chat-room'; // ?roomId=&roomName=, as RN
   static const sports = '/sports';
   static const collab = '/collab';
+  static const collabPlaylist = '/collab/playlist'; // ?view=playlists opens that tab
+  static const collabPlaylistDetail = '/collab/playlist/detail'; // ?playlistId=
+  static const collabLiked = '/collab/playlist/liked';
+  static const collabArtist = '/collab/playlist/artist'; // ?artistId=&name=
+  static const collabAlbum = '/collab/playlist/album'; // ?albumId=
+  static const collabRoomBrowser = '/collab/room-browser'; // "Find a room"
+  static const collabSongList = '/collab/song-list'; // ?roomId=&inviteCode=
+  static const collabSongDetails = '/collab/song-details'; // the full-screen player
+  static const collabRoomOverview = '/collab/room-overview'; // ?roomId=&inviteCode=
+  static const collabLobby = '/collab/lobby'; // see [collabLobbyLocation]
   static const profile = '/profile';
   static const blockedAccounts = '/profile/blocked-accounts';
   static const settings = '/profile/settings'; // RN app/settings.tsx
@@ -82,6 +100,51 @@ abstract final class Routes {
 
   static String chatRoomLocation({required String roomId, required String roomName}) =>
       withQuery(chatRoom, {'roomId': roomId, 'roomName': roomName});
+
+  static String collabPlaylistLocation(String playlistId) =>
+      withQuery(collabPlaylistDetail, {'playlistId': playlistId});
+
+  static String collabArtistLocation(String artistId, String name) =>
+      withQuery(collabArtist, {'artistId': artistId, 'name': name});
+
+  static String collabAlbumLocation(String albumId) => withQuery(collabAlbum, {'albumId': albumId});
+
+  /// Params that are null or empty are left out, and with none left there's
+  /// no trailing `?`.
+  static String _compact(String path, Map<String, String?> params) {
+    final kept = {
+      for (final MapEntry(:key, :value) in params.entries)
+        if (value != null && value.isNotEmpty) key: value,
+    };
+    return kept.isEmpty ? path : withQuery(path, kept);
+  }
+
+  static String collabSongListLocation({String? roomId, String? inviteCode}) =>
+      _compact(collabSongList, {'roomId': roomId, 'inviteCode': inviteCode});
+
+  static String collabRoomOverviewLocation({String? roomId, String? inviteCode}) =>
+      _compact(collabRoomOverview, {'roomId': roomId, 'inviteCode': inviteCode});
+
+  /// RN `lobby.tsx` params. A room with an [inviteCode] is private.
+  /// [userRole] is `admin`, `singer` or `listener`.
+  static String collabLobbyLocation({
+    String? roomId,
+    String? songId,
+    required String songTitle,
+    required String artist,
+    String? coverArt,
+    String? inviteCode,
+    String userRole = 'admin',
+  }) => _compact(collabLobby, {
+    'roomId': roomId,
+    'songId': songId,
+    'songTitle': songTitle,
+    'artist': artist,
+    'coverArt': coverArt,
+    'roomType': inviteCode != null && inviteCode.isNotEmpty ? 'private' : 'public',
+    'inviteCode': inviteCode,
+    'userRole': userRole,
+  });
 
   /// [username] fills the app bar while the profile loads.
   static String userLocation(String userId, {String? username}) => withQuery(user, {
@@ -288,7 +351,73 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           _tab(Routes.sports, const PlaceholderTab(title: 'Sports', when: 'Sprint 4')),
-          _tab(Routes.collab, const PlaceholderTab(title: 'Collab', when: 'Sprint 2')),
+          _tab(
+            Routes.collab,
+            const CollabScreen(),
+            routes: [
+              GoRoute(
+                path: 'playlist',
+                builder: (_, state) => PlaylistScreen(
+                  initialTab: state.uri.queryParameters['view'] == 'playlists'
+                      ? LibraryTab.playlists
+                      : LibraryTab.all,
+                ),
+                routes: [
+                  GoRoute(
+                    path: 'detail',
+                    builder: (_, state) => PlaylistDetailScreen(
+                      playlistId: state.uri.queryParameters['playlistId'] ?? '',
+                    ),
+                  ),
+                  GoRoute(path: 'liked', builder: (_, _) => const LikedSongsScreen()),
+                  GoRoute(
+                    path: 'artist',
+                    builder: (_, state) => ArtistDetailScreen(
+                      artistId: state.uri.queryParameters['artistId'] ?? '',
+                      artistName: state.uri.queryParameters['name'],
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'album',
+                    builder: (_, state) =>
+                        AlbumDetailScreen(albumId: state.uri.queryParameters['albumId'] ?? ''),
+                  ),
+                ],
+              ),
+              GoRoute(path: 'room-browser', builder: (_, _) => const RoomBrowserScreen()),
+              GoRoute(
+                path: 'song-list',
+                builder: (_, state) => SongListScreen(
+                  roomId: state.uri.queryParameters['roomId'],
+                  inviteCode: state.uri.queryParameters['inviteCode'],
+                ),
+              ),
+              GoRoute(path: 'song-details', builder: (_, _) => const SongDetailsScreen()),
+              GoRoute(
+                path: 'room-overview',
+                builder: (_, state) => RoomOverviewScreen(
+                  roomId: state.uri.queryParameters['roomId'],
+                  inviteCode: state.uri.queryParameters['inviteCode'],
+                ),
+              ),
+              GoRoute(
+                path: 'lobby',
+                builder: (_, state) {
+                  final q = state.uri.queryParameters;
+                  final inviteCode = q['inviteCode'];
+                  return LobbyScreen(
+                    roomId: q['roomId'],
+                    songTitle: q['songTitle'] ?? 'Unknown Song',
+                    artist: q['artist'] ?? 'Unknown Artist',
+                    coverArt: q['coverArt'] ?? '',
+                    isPrivate: q['roomType'] == 'private',
+                    inviteCode: inviteCode,
+                    userRole: LobbyRole.parse(q['userRole']),
+                  );
+                },
+              ),
+            ],
+          ),
           _tab(
             Routes.profile,
             const ProfileScreen(),
