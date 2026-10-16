@@ -318,10 +318,18 @@ class LibraryTabBar<T> extends StatelessWidget {
 /// Said above a list when a load failed, so an error doesn't look like an
 /// empty library.
 class LoadErrorBanner extends StatelessWidget {
-  const LoadErrorBanner({super.key, required this.error, required this.onRetry});
+  const LoadErrorBanner({
+    super.key,
+    required this.error,
+    required this.onRetry,
+    this.fallback = 'Could not load your library.',
+  });
 
   final Object error;
   final VoidCallback onRetry;
+
+  /// Said when [error] carries no message of its own.
+  final String fallback;
 
   @override
   Widget build(BuildContext context) {
@@ -351,9 +359,7 @@ class LoadErrorBanner extends StatelessWidget {
           const Icon(PhosphorIconsFill.warningCircle, size: 18, color: ChummePalette.coral400),
           Expanded(
             child: Text(
-              error is ApiException
-                  ? (error as ApiException).message
-                  : 'Could not load your library.',
+              error is ApiException ? (error as ApiException).message : fallback,
               style: t.bodySmall?.copyWith(color: c.textPrimary),
             ),
           ),

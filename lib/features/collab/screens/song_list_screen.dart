@@ -19,12 +19,11 @@ import '../widgets/artwork.dart';
 /// song-list.tsx` + `SongListScreen`.
 ///
 /// With a [roomId] it tells the room the first pick is the active song and
-/// moves on to the lobby. Without one there's no room to pick for yet (RN goes
+/// opens the karaoke screen as the host, with the other picks to be queued once
+/// it has joined the room. Without one there's no room to pick for yet (RN goes
 /// to Create Room, which isn't ported), so Done just confirms the picks.
 ///
-/// Not ported: the Upload button (song upload), and the songs picked after the
-/// first. RN queues those once the singing screen has joined the room, and
-/// that screen isn't ported.
+/// Not ported: the Upload button (song upload).
 class SongListScreen extends ConsumerStatefulWidget {
   const SongListScreen({super.key, this.roomId, this.inviteCode});
 
@@ -78,14 +77,12 @@ class _SongListScreenState extends ConsumerState<SongListScreen> {
     }
     if (!mounted) return;
     await context.push(
-      Routes.collabLobbyLocation(
-        roomId: roomId,
+      Routes.lyricsRecordingLocation(
+        studioId: roomId,
         songId: first.id,
-        songTitle: first.title,
-        artist: first.artistLabel,
-        coverArt: first.coverUrl ?? '',
-        inviteCode: widget.inviteCode,
-        userRole: 'admin',
+        keyPassword: widget.inviteCode,
+        // The first pick is the active song; the rest queue behind it.
+        queueSongIds: [for (final t in _picked.skip(1)) t.id],
       ),
     );
   }

@@ -59,8 +59,13 @@ void main() {
             'data': 'https://bucket.s3.test/recordings/abc.m4a?sig=1',
             'key': 'recordings/abc.m4a',
           }),
-          '/api/v1/files' => _json({
+          '/api/v1/files' || '/api/v1/music-library' => _json({
             'data': {'id': 'file-9', 'fileUrl': 'https://cdn.test/recordings/abc.m4a'},
+          }),
+          '/api/v1/music-library/get-upload-url' => _json({
+            'message': 'ok',
+            'data': 'https://bucket.s3.test/recordings/abc.m4a?sig=1',
+            'key': 'recordings/abc.m4a',
           }),
           _ => _json({'message': 'no route'}, 404),
         },
@@ -100,6 +105,31 @@ void main() {
       expect(put.uri.toString(), 'https://bucket.s3.test/recordings/abc.m4a?sig=1');
       expect(put.headers[Headers.contentLengthHeader], 1234);
       expect(put.headers[Headers.contentTypeHeader], 'audio/mp4');
+    });
+
+    test('uploadMusic presigns and registers through the music library', () async {
+      final uploaded = await repo.uploadMusic(
+        file,
+        contentType: 'audio/mp4',
+        filename: 'take.m4a',
+        prefix: 'song-1',
+      );
+
+      expect(uploaded.id, 'file-9');
+      expect(api.requests.map((r) => r.path), [
+        '/api/v1/music-library/get-upload-url',
+        '/api/v1/music-library',
+      ]);
+      expect(api.requests[0].data, {
+        'contentType': 'audio/mp4',
+        'contentLength': 1234,
+        'prefix': 'song-1',
+      });
+      expect(api.requests[1].data, {
+        'fileUrl': 'https://cdn.test/recordings/abc.m4a',
+        'filename': 'take.m4a',
+      });
+      expect(s3.requests.single.method, 'PUT');
     });
 
     test('S3 gets no auth header: it would clash with the presigned signature', () async {

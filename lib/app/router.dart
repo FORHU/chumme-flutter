@@ -14,7 +14,10 @@ import '../features/auth/screens/verify_email_screen.dart';
 import '../features/auth/screens/verify_otp_screen.dart';
 import '../features/collab/screens/collab_screen.dart';
 import '../features/collab/screens/collection_screens.dart';
+import '../features/collab/providers/karaoke_state.dart';
 import '../features/collab/screens/lobby_screen.dart';
+import '../features/collab/screens/lyrics_recording_screen.dart';
+import '../features/collab/screens/my_recordings_screen.dart';
 import '../features/collab/screens/playlist_screen.dart';
 import '../features/collab/screens/room_browser_screen.dart';
 import '../features/collab/screens/room_overview_screen.dart';
@@ -84,6 +87,8 @@ abstract final class Routes {
   static const privacySettings = '/profile/settings/privacy';
 
   // Full-screen, over the tabs (RN root stack routes)
+  static const lyricsRecording = '/lyrics-recording'; // see [lyricsRecordingLocation]
+  static const myRecordings = '/my-recordings'; // RN app/(collaboration)/my-recordings.tsx
   static const user = '/user'; // ?userId=&username=, RN app/user/[userId].tsx
   static const report = '/report'; // see [reportLocation], RN app/report.tsx
 
@@ -144,6 +149,21 @@ abstract final class Routes {
     'roomType': inviteCode != null && inviteCode.isNotEmpty ? 'private' : 'public',
     'inviteCode': inviteCode,
     'userRole': userRole,
+  });
+
+  /// RN `lyrics-recording` params: the karaoke screen. [songId] is set by
+  /// whoever picked the song (the host); a joiner leaves it out. Extra songs go
+  /// in [queueSongIds], queued once the room is joined.
+  static String lyricsRecordingLocation({
+    String? studioId,
+    String? songId,
+    String? keyPassword,
+    List<String> queueSongIds = const [],
+  }) => _compact(lyricsRecording, {
+    'studioId': studioId,
+    'songId': songId,
+    'keyPassword': keyPassword,
+    'queueSongIds': queueSongIds.join(','),
   });
 
   /// [username] fills the app bar while the profile loads.
@@ -301,6 +321,25 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: Routes.lyricsRecording,
+        builder: (_, state) {
+          final q = state.uri.queryParameters;
+          return LyricsRecordingScreen(
+            args: KaraokeArgs(
+              studioId: _nonEmpty(q['studioId']),
+              songId: _nonEmpty(q['songId']),
+              keyPassword: _nonEmpty(q['keyPassword']),
+              queueSongIds: (q['queueSongIds'] ?? '')
+                  .split(',')
+                  .where((id) => id.isNotEmpty)
+                  .toList(),
+            ),
+          );
+        },
+      ),
+      // Over the tabs, so the karaoke screen (also over them) can open it.
+      GoRoute(path: Routes.myRecordings, builder: (_, _) => const MyRecordingsScreen()),
+      GoRoute(
         path: Routes.report,
         builder: (_, state) {
           final q = state.uri.queryParameters;
@@ -439,6 +478,9 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+/// A query parameter that is there and not empty.
+String? _nonEmpty(String? value) => value == null || value.isEmpty ? null : value;
 
 StatefulShellBranch _tab(String path, Widget screen, {List<RouteBase> routes = const []}) =>
     StatefulShellBranch(

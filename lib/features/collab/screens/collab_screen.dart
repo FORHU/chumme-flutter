@@ -13,7 +13,7 @@ import '../../../ds/widgets/widgets.dart';
 /// "Your music".
 ///
 /// The hero opens the Room Browser, as RN's `room-browser?collabMode=crowd`
-/// does (crowd is the only mode). My Recordings isn't built yet.
+/// does (crowd is the only mode).
 class CollabScreen extends StatelessWidget {
   const CollabScreen({super.key});
 
@@ -94,9 +94,7 @@ class CollabScreen extends StatelessWidget {
                         ),
                         title: 'My Recordings',
                         subtitle: 'Your takes',
-                        onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('My Recordings is coming soon.')),
-                        ),
+                        onPressed: () => context.push(Routes.myRecordings),
                       ),
                     ),
                   ],

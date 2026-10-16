@@ -112,6 +112,20 @@ class Studio {
   }
 }
 
+/// What `save-recording` answers with. RN `AsyncJobResponse`.
+class SaveJob {
+  const SaveJob({this.chunkCount});
+
+  /// How many takes the server holds. Null when an older server leaves it out.
+  final int? chunkCount;
+
+  factory SaveJob.fromJson(Object? body) {
+    final data = unwrapData(body);
+    final count = data is Map ? data['chunkCount'] : null;
+    return SaveJob(chunkCount: count is num ? count.toInt() : null);
+  }
+}
+
 final studioRepositoryProvider = Provider((ref) => StudioRepository(ref.watch(dioProvider)));
 
 /// Music-studio REST calls. RN `services/api/music-studio.service.ts`. Only
@@ -149,6 +163,68 @@ class StudioRepository {
   Future<List<StudioMember>> members(String studioId) async {
     final res = await guardApi(() => _dio.get<Object?>('/api/v1/music-studios/$studioId/users'));
     return unwrapList(res.data).map(StudioMember.fromJson).where((m) => m.id.isNotEmpty).toList();
+  }
+
+  /// `POST /api/v1/music-studios/:id/join`. A private room needs its
+  /// [keyPassword]. Returns the room.
+  Future<Studio> join(String studioId, {String? keyPassword}) async {
+    final res = await guardApi(
+      () => _dio.post<Object?>(
+        '/api/v1/music-studios/$studioId/join',
+        data: {'keyPassword': ?keyPassword},
+      ),
+    );
+    return Studio.fromJson(unwrapObject(res.data));
+  }
+
+  /// `POST /api/v1/music-studios/:id/start-recording`: tells everyone in the
+  /// room (over the socket) a take has begun.
+  Future<void> startRecording(String studioId, {String? musicId}) async {
+    await guardApi(
+      () => _dio.post<Object?>(
+        '/api/v1/music-studios/$studioId/start-recording',
+        data: {'clientTimestamp': DateTime.now().millisecondsSinceEpoch, 'musicId': ?musicId},
+      ),
+    );
+  }
+
+  /// `POST /api/v1/music-studios/:id/stop-recording`.
+  Future<void> stopRecording(String studioId) async {
+    await guardApi(
+      () => _dio.post<Object?>(
+        '/api/v1/music-studios/$studioId/stop-recording',
+        data: {'clientTimestamp': DateTime.now().millisecondsSinceEpoch},
+      ),
+    );
+  }
+
+  /// `POST /api/v1/music-studios/:id/save-recording`: the server merges every
+  /// take on file for [musicId] into one recording. It answers at once with the
+  /// number of takes it holds ([SaveJob.chunkCount]); the merged recording
+  /// arrives later as `recording_saved` on the socket.
+  Future<SaveJob> saveRecording(String studioId, String musicId, {int? duration}) async {
+    final res = await guardApi(
+      () => _dio.post<Object?>(
+        '/api/v1/music-studios/$studioId/save-recording',
+        data: {'musicId': musicId, 'duration': ?duration},
+      ),
+    );
+    return SaveJob.fromJson(res.data);
+  }
+
+  /// `POST /api/v1/music-studios/:id/preview-recording`: a throwaway merge of
+  /// the takes so far. Returns its URL, or null if the server didn't send one
+  /// (it normally comes later as `preview_ready`).
+  Future<String?> previewRecording(String studioId, String musicId) async {
+    final res = await guardApi(
+      () => _dio.post<Object?>(
+        '/api/v1/music-studios/$studioId/preview-recording',
+        data: {'musicId': musicId},
+      ),
+    );
+    final data = unwrapData(res.data);
+    final url = data is Map ? data['previewUrl'] : null;
+    return url is String && url.isNotEmpty ? url : null;
   }
 
   /// `POST /api/v1/music-studios/:id/leave`.

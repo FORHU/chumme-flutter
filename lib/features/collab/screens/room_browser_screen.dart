@@ -30,11 +30,9 @@ enum _Tab { rooms, create }
 /// RN. Rooms with no song yet are hidden from everyone but their host, so
 /// nobody lands in one that can't start.
 ///
-/// Not ported: **joining** a listed room. RN joins it (`POST /:id/join`, with
-/// the code for a private one) and opens the lyrics-recording screen, which
-/// isn't built. Tapping a room asks for the code if it needs one, then says
-/// it's coming; the room isn't joined, so nobody is left in one with nothing
-/// to do.
+/// Tapping a room joins it (`POST /:id/join`, with the code for a private one,
+/// asked for first) and opens the karaoke screen, where the room's song is
+/// waiting. The "one moment" cover shows until it opens.
 class RoomBrowserScreen extends ConsumerStatefulWidget {
   const RoomBrowserScreen({super.key});
 
@@ -48,6 +46,7 @@ class _RoomBrowserScreenState extends ConsumerState<RoomBrowserScreen> {
   _Tab _tab = _Tab.rooms;
   String? _deletingId;
   bool _creating = false;
+  bool _joining = false;
   void Function()? _stopListening;
 
   @override
@@ -131,12 +130,29 @@ class _RoomBrowserScreenState extends ConsumerState<RoomBrowserScreen> {
       return _join(studio, code);
     }
     // Public rooms, or the host of a private one: straight in.
-    _join(studio, isOwner && studio.isPrivate ? studio.keyPassword : null);
+    return _join(studio, isOwner && studio.isPrivate ? studio.keyPassword : null);
   }
 
-  /// What joining will send as `keyPassword` once there's a screen to join to.
-  void _join(Studio studio, String? keyPassword) =>
-      _toast('Joining “${studio.name}” is coming soon.');
+  /// Joins [studio] and opens the karaoke screen. [keyPassword] is the room's
+  /// code, for a private one.
+  Future<void> _join(Studio studio, String? keyPassword) async {
+    if (_joining) return;
+    setState(() => _joining = true);
+    try {
+      await ref.read(studioRepositoryProvider).join(studio.id, keyPassword: keyPassword);
+      if (!mounted) return;
+      await context.push<void>(
+        Routes.lyricsRecordingLocation(studioId: studio.id, keyPassword: keyPassword),
+      );
+      // A room may have closed while we were in it.
+      if (mounted) ref.invalidate(studiosProvider);
+    } on Object catch (e) {
+      Log.warn('[RoomBrowser] Failed to join room: $e');
+      if (mounted) _toast(_errorText(e, 'Failed to join room. Please try again.'));
+    } finally {
+      if (mounted) setState(() => _joining = false);
+    }
+  }
 
   Future<void> _delete(Studio studio) async {
     unawaited(HapticFeedback.mediumImpact());
@@ -269,7 +285,7 @@ class _RoomBrowserScreenState extends ConsumerState<RoomBrowserScreen> {
               ),
             ),
           ),
-          if (_creating) const Positioned.fill(child: CollabLoadingSplash()),
+          if (_creating || _joining) const Positioned.fill(child: CollabLoadingSplash()),
         ],
       ),
     );

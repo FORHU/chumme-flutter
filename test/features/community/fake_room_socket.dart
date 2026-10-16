@@ -30,6 +30,18 @@ class FakeRoomSocket implements RoomSocket {
     emitted.add((event, data));
   }
 
+  /// What the server answers to an `emitWithAck`, by event. Unset: it never
+  /// answers.
+  final ackReplies = <String, Object? Function(Object? data)>{};
+
+  @override
+  void emitWithAck(String event, Object? data, void Function(dynamic response) ack) {
+    log.add('emitWithAck $event');
+    emitted.add((event, data));
+    final reply = ackReplies[event];
+    if (reply != null) ack(reply(data));
+  }
+
   void fire(String event, [Object? data]) {
     for (final handler in [...?handlers[event]]) {
       handler(data);

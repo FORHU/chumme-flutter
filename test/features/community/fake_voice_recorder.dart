@@ -45,7 +45,10 @@ class FakeVoiceRecorder implements VoiceRecorder {
 class FakeFileUploadRepository extends FileUploadRepository {
   FakeFileUploadRepository() : super(Dio());
 
+  /// [category] is `music` for an [uploadMusic], whose prefix goes in
+  /// [musicPrefixes].
   final uploads = <({String path, String category, String contentType, String filename})>[];
+  final musicPrefixes = <String?>[];
   Future<UploadedFile> Function() answer = () async =>
       const UploadedFile(id: 'file-1', fileUrl: 'https://cdn.test/recordings/take.m4a');
 
@@ -62,6 +65,18 @@ class FakeFileUploadRepository extends FileUploadRepository {
       contentType: contentType,
       filename: filename,
     ));
+    return answer();
+  }
+
+  @override
+  Future<UploadedFile> uploadMusic(
+    File file, {
+    required String contentType,
+    required String filename,
+    String? prefix,
+  }) {
+    uploads.add((path: file.path, category: 'music', contentType: contentType, filename: filename));
+    musicPrefixes.add(prefix);
     return answer();
   }
 }

@@ -67,8 +67,9 @@ class _Participant {
 ///
 /// The member list is real. Ready, muted and removed are local to this screen,
 /// as in RN, where the lobby is still a stand-in: none of it reaches the
-/// server. Start Session counts down 3-2-1, then has nowhere to go until the
-/// singing screen is ported.
+/// server. Start Session counts down 3-2-1, then has nowhere to go: RN sends it
+/// to `active-singing`, a stand-in that isn't ported. (The karaoke screen is
+/// RN's `lyrics-recording`, which the song list and Room Browser open directly.)
 class LobbyScreen extends ConsumerStatefulWidget {
   const LobbyScreen({
     super.key,

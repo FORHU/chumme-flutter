@@ -14,6 +14,11 @@ abstract final class Env {
   /// matched by package name + SHA-1 in the Google Cloud console.
   static const String googleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
 
+  /// ElevenLabs key for timing an uploaded song's lyrics (RN
+  /// `EXPO_PUBLIC_ELEVENLABS_API_KEY`). Empty leaves those lyrics spread evenly
+  /// over the song.
+  static const String elevenLabsApiKey = String.fromEnvironment('ELEVENLABS_API_KEY');
+
   /// `development` or `production`; used to tag Sentry events.
   static const String appEnv = String.fromEnvironment('APP_ENV', defaultValue: 'development');
 
