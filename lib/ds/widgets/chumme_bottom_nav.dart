@@ -74,11 +74,7 @@ class ChummeBottomNav extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
             for (var i = 0; i < items.length; i++)
-              _TabItem(
-                item: items[i],
-                selected: i == currentIndex,
-                onPressed: () => onSelected(i),
-              ),
+              _TabItem(item: items[i], selected: i == currentIndex, onPressed: () => onSelected(i)),
           ],
         ),
       ),

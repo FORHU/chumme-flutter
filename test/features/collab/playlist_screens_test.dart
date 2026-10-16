@@ -1,0 +1,733 @@
+import 'dart:async';
+
+import 'package:chumme/app/router.dart';
+import 'package:chumme/core/api/api_exception.dart';
+import 'package:chumme/core/auth/app_user.dart';
+import 'package:chumme/core/auth/auth_session.dart';
+import 'package:chumme/ds/chumme_theme.dart';
+import 'package:chumme/features/collab/data/music_models.dart';
+import 'package:chumme/features/collab/data/music_repository.dart';
+import 'package:chumme/features/collab/providers/liked_songs.dart';
+import 'package:chumme/features/collab/providers/player_controller.dart';
+import 'package:chumme/features/collab/screens/collection_screens.dart';
+import 'package:chumme/features/collab/screens/playlist_screen.dart';
+import 'package:chumme/features/collab/widgets/mini_player_bar.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+import 'fakes.dart';
+
+/// [testWidgets] on a screen wide enough for the library's tab pills. The test
+/// font (Ahem) is far wider than Poppins, and a ListView only builds the pills
+/// that are in view.
+void screenTest(String description, Future<void> Function(WidgetTester tester) body) {
+  testWidgets(description, (tester) async {
+    tester.view
+      ..physicalSize = const Size(700, 900)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await body(tester);
+  });
+}
+
+void main() {
+  const me = AppUser(id: 'me', email: 'me@x.y', username: 'mina', name: 'Mina');
+
+  final dynamite = Track(
+    id: '1',
+    title: 'Dynamite',
+    artistId: 'a1',
+    artistName: 'BTS',
+    albumId: 'al1',
+    albumName: 'BE',
+    durationSeconds: 199,
+    createdAt: DateTime(2024, 1, 1),
+    fileUrl: 'https://cdn.test/1.mp3',
+  );
+  final butter = Track(
+    id: '2',
+    title: 'Butter',
+    artistId: 'a1',
+    artistName: 'BTS',
+    albumId: 'al1',
+    albumName: 'BE',
+    durationSeconds: 164,
+    createdAt: DateTime(2024, 3, 1),
+    fileUrl: 'https://cdn.test/2.mp3',
+  );
+  final hype = Track(
+    id: '3',
+    title: 'Hype Boy',
+    artistId: 'a2',
+    artistName: 'NewJeans',
+    durationSeconds: 179,
+    createdAt: DateTime(2024, 2, 1),
+    fileUrl: 'https://cdn.test/3.mp3',
+  );
+
+  late FakeAudioEngine engine;
+  late FakeMusicRepository music;
+
+  void setUpFakes() {
+    engine = FakeAudioEngine();
+    music = FakeMusicRepository()
+      ..onMusics = (() async => [dynamite, butter, hype])
+      ..onTrending = (() async => [hype, dynamite])
+      ..onArtists = (() async => const [
+        ArtistGroup(id: 'a1', name: 'BTS', songCount: 2),
+        ArtistGroup(id: 'a2', name: 'NewJeans', songCount: 1),
+      ])
+      ..onPlaylists = (() async => [
+        Playlist(id: 'p1', name: 'Faves', tracks: [dynamite, butter]),
+        const Playlist(id: 'p2', name: 'Empty'),
+      ])
+      ..onPlaylist = ((id) async => id == 'p1'
+          ? Playlist(
+              id: 'p1',
+              name: 'Faves',
+              description: 'My favourites',
+              tracks: [dynamite, butter],
+            )
+          : Playlist(id: id, name: 'Empty'));
+  }
+
+  ProviderContainer containerOf(WidgetTester tester) =>
+      ProviderScope.containerOf(tester.element(find.byType(Scaffold).first));
+
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+  }
+
+  /// `/start` → [home], on top of `/`, with the real detail screens behind it.
+  Future<GoRouter> pump(
+    WidgetTester tester,
+    Widget home, {
+    List<Override> overrides = const [],
+  }) async {
+    final router = GoRouter(
+      initialLocation: '/',
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const Scaffold(body: Text('root')),
+        ),
+        GoRoute(path: '/start', builder: (_, _) => home),
+        GoRoute(
+          path: Routes.collabPlaylistDetail,
+          builder: (_, s) =>
+              PlaylistDetailScreen(playlistId: s.uri.queryParameters['playlistId'] ?? ''),
+        ),
+        GoRoute(path: Routes.collabLiked, builder: (_, _) => const LikedSongsScreen()),
+        GoRoute(
+          path: Routes.collabArtist,
+          builder: (_, s) => ArtistDetailScreen(
+            artistId: s.uri.queryParameters['artistId'] ?? '',
+            artistName: s.uri.queryParameters['name'],
+          ),
+        ),
+        GoRoute(
+          path: Routes.collabAlbum,
+          builder: (_, s) => AlbumDetailScreen(albumId: s.uri.queryParameters['albumId'] ?? ''),
+        ),
+        GoRoute(
+          path: Routes.collabSongDetails,
+          builder: (_, _) => const Scaffold(body: Text('player')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          audioEngineProvider.overrideWithValue(engine),
+          musicRepositoryProvider.overrideWithValue(music),
+          currentUserProvider.overrideWithValue(me),
+          ...overrides,
+        ],
+        child: MaterialApp.router(theme: buildChummeTheme(), routerConfig: router),
+      ),
+    );
+    unawaited(router.push<void>('/start'));
+    await settle(tester);
+    return router;
+  }
+
+  /// A sheet or dialog opens in a frame, then slides in.
+  Future<void> openSheet(WidgetTester tester) => settle(tester);
+
+  group('library', () {
+    screenTest('All shows recently played, songs, artists, albums and playlists', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+
+      expect(find.text('Your Library'), findsOneWidget);
+      expect(find.text('Recently Played'), findsOneWidget);
+      expect(find.text('Liked Songs'), findsWidgets);
+      // The trending shelf, in the order the server sent it.
+      expect(find.text('Hype Boy'), findsOneWidget);
+      expect(find.text('Dynamite'), findsOneWidget);
+      expect(find.text('3:19'), findsOneWidget);
+      expect(find.text('Artists'), findsWidgets);
+      expect(find.text('BTS'), findsWidgets);
+      expect(find.text('BE'), findsOneWidget);
+      // The playlists are the last shelf, below the fold.
+      await tester.scrollUntilVisible(
+        find.text('Faves'),
+        200,
+        scrollable: find
+            .descendant(of: find.byType(RefreshIndicator), matching: find.byType(Scrollable))
+            .first,
+      );
+      expect(find.text('Playlist • 2 songs'), findsOneWidget);
+      expect(find.text('Faves'), findsOneWidget);
+    });
+
+    screenTest('tapping a song plays it with the rest as the queue, and the mini player appears', (
+      tester,
+    ) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+
+      await tester.tap(find.text('Hype Boy'));
+      await tester.pump();
+      await tester.pump();
+
+      final state = containerOf(tester).read(playerProvider);
+      expect(state.currentTrack, hype);
+      expect([for (final t in state.queue) t.id], ['1']);
+      expect(find.byType(MiniPlayerBar), findsOneWidget);
+      expect(find.byTooltip('Pause'), findsOneWidget);
+    });
+
+    screenTest('back stops playback and leaves', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      containerOf(tester).read(playerProvider.notifier).setTrack(hype);
+      await tester.pump();
+      await tester.pump();
+
+      await tester.tap(find.byIcon(PhosphorIconsBold.caretLeft));
+      await settle(tester);
+
+      expect(containerOf(tester).read(playerProvider).isPlaying, isFalse);
+      expect(find.text('root'), findsOneWidget);
+    });
+
+    screenTest('Songs sorts by the order you pick', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+
+      await tester.tap(find.text('Songs').first);
+      await settle(tester);
+      // Newest first by default: Butter (Mar), Hype Boy (Feb), Dynamite (Jan).
+      expect(find.text('Recently Added'), findsOneWidget);
+      final byDate = tester.getTopLeft(find.text('Butter')).dy;
+      expect(byDate, lessThan(tester.getTopLeft(find.text('Hype Boy')).dy));
+      expect(
+        tester.getTopLeft(find.text('Hype Boy')).dy,
+        lessThan(tester.getTopLeft(find.text('Dynamite')).dy),
+      );
+
+      await tester.tap(find.text('Recently Added'));
+      await openSheet(tester);
+      await tester.tap(find.text('Title A-Z'));
+      await settle(tester);
+
+      expect(find.text('Title A-Z'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Butter')).dy,
+        lessThan(tester.getTopLeft(find.text('Dynamite')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('Dynamite')).dy,
+        lessThan(tester.getTopLeft(find.text('Hype Boy')).dy),
+      );
+    });
+
+    screenTest('Artists and Albums open their songs', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+
+      await tester.tap(find.text('Artists').first);
+      await settle(tester);
+      await tester.tap(find.text('BTS'));
+      await settle(tester);
+      expect(find.text('2 songs • 6:03'), findsOneWidget);
+      expect(find.text('Dynamite'), findsOneWidget);
+      expect(find.text('Butter'), findsOneWidget);
+      expect(find.text('Hype Boy'), findsNothing);
+
+      await tester.tap(find.byIcon(PhosphorIconsBold.caretLeft));
+      await settle(tester);
+      await tester.tap(find.text('Albums').first);
+      await settle(tester);
+      await tester.tap(find.text('BE'));
+      await settle(tester);
+      expect(find.text('Dynamite'), findsOneWidget);
+      expect(find.text('Butter'), findsOneWidget);
+    });
+
+    screenTest('a failed load shows the reason above the library, and Retry reloads', (
+      tester,
+    ) async {
+      setUpFakes();
+      var failing = true;
+      music.onPlaylists = () async {
+        if (failing) throw ApiException(message: 'Server is down', kind: ApiErrorKind.server);
+        return [const Playlist(id: 'p9', name: 'Back again')];
+      };
+      await pump(tester, const PlaylistScreen());
+
+      expect(find.text('Server is down'), findsOneWidget);
+
+      failing = false;
+      await tester.tap(find.text('Retry'));
+      await settle(tester);
+      expect(find.text('Server is down'), findsNothing);
+      await tester.tap(find.text('Playlists').first);
+      await settle(tester);
+      expect(find.text('Back again'), findsOneWidget);
+    });
+
+    screenTest('recently played is what the player has already played', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      final player = containerOf(tester).read(playerProvider.notifier);
+
+      player.setTrack(butter, queue: [butter, hype]);
+      await tester.pump();
+      player.playNext();
+      await tester.pump();
+      await tester.pump();
+
+      // Butter is in history now; it leads the Recently Played shelf.
+      expect(find.text('Butter'), findsWidgets);
+    });
+  });
+
+  group('create playlist', () {
+    Future<void> openCreate(WidgetTester tester) async {
+      await tester.tap(find.byIcon(PhosphorIconsBold.plus));
+      await openSheet(tester);
+    }
+
+    screenTest('asks for a name and a description, and says so on submit only', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      await openCreate(tester);
+
+      expect(find.text('New playlist'), findsOneWidget);
+      expect(find.text('Please enter a playlist name.'), findsNothing);
+
+      await tester.tap(find.text('Create playlist'));
+      await tester.pump();
+      expect(find.text('Please enter a playlist name.'), findsOneWidget);
+      expect(find.text('Please add a description before saving.'), findsOneWidget);
+      expect(music.calls.where((c) => c.startsWith('create')), isEmpty);
+
+      // The message clears as soon as the field is valid.
+      await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Road trip');
+      await tester.pump();
+      expect(find.text('Please enter a playlist name.'), findsNothing);
+      expect(find.text('Please add a description before saving.'), findsOneWidget);
+    });
+
+    screenTest('creates the playlist, adds the ticked songs in order, and shows it', (
+      tester,
+    ) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      await openCreate(tester);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Road trip');
+      await tester.enterText(find.widgetWithText(TextField, 'Description'), 'For the car');
+      await tester.pump();
+      // The library behind the sheet has these titles too.
+      Finder inPicker(String title) =>
+          find.descendant(of: find.byType(CheckboxListTile), matching: find.text(title));
+      await tester.tap(inPicker('Hype Boy'));
+      await tester.tap(inPicker('Dynamite'));
+      await tester.pump();
+      expect(find.text('Add songs (2 selected)'), findsOneWidget);
+
+      // The Playlists tab will list it once the list is refetched.
+      music.onPlaylists = () async => [
+        Playlist(id: 'new1', name: 'Road trip', tracks: [hype, dynamite]),
+      ];
+      await tester.tap(find.text('Create playlist'));
+      await settle(tester);
+
+      expect(
+        music.calls,
+        containsAllInOrder([
+          'create Road trip | For the car | public=true',
+          'add new1 3',
+          'add new1 1',
+        ]),
+      );
+      expect(find.text('New playlist'), findsNothing);
+      expect(find.text('Road trip'), findsOneWidget);
+      expect(find.text('Playlist • 2 songs'), findsOneWidget);
+    });
+
+    screenTest('a server error stays on the sheet and says why', (tester) async {
+      setUpFakes();
+      music.onMutation = (call) async {
+        if (call == 'create') {
+          throw ApiException(message: 'Name already taken', kind: ApiErrorKind.server);
+        }
+      };
+      await pump(tester, const PlaylistScreen());
+      await openCreate(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Dup');
+      await tester.enterText(find.widgetWithText(TextField, 'Description'), 'x');
+      await tester.tap(find.text('Create playlist'));
+      await settle(tester);
+
+      expect(find.text('Name already taken'), findsOneWidget);
+      expect(find.text('New playlist'), findsOneWidget);
+    });
+  });
+
+  group('playlist detail', () {
+    Future<void> openFaves(WidgetTester tester) async {
+      await tester.tap(find.text('Playlists').first);
+      await settle(tester);
+      await tester.tap(find.text('Faves'));
+      await settle(tester);
+    }
+
+    screenTest('shows the cover details and the songs in order', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+
+      expect(find.text('Faves'), findsOneWidget);
+      expect(find.text('My favourites'), findsOneWidget);
+      expect(find.text('2 songs • 6:03'), findsOneWidget);
+      expect(find.text('Dynamite'), findsOneWidget);
+      expect(find.text('Butter'), findsOneWidget);
+      expect(find.text('Add songs'), findsOneWidget);
+    });
+
+    screenTest('Play starts it from the top, naming the playlist', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+
+      await tester.tap(find.text('Play'));
+      await tester.pump();
+      await tester.pump();
+
+      final state = containerOf(tester).read(playerProvider);
+      expect(state.currentTrack, dynamite);
+      expect(state.activePlaylistName, 'Faves');
+      expect(state.activePlaylistId, 'p1');
+      expect([for (final t in state.queue) t.id], ['2']);
+    });
+
+    screenTest('Shuffle plays everything with shuffle on', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+
+      await tester.tap(find.byIcon(PhosphorIconsBold.shuffle));
+      await tester.pump();
+      await tester.pump();
+
+      final state = containerOf(tester).read(playerProvider);
+      expect(state.isShuffled, isTrue);
+      expect(state.currentTrack, isNotNull);
+      expect(state.queue, hasLength(1));
+    });
+
+    screenTest('Remove from Playlist drops the row, then tells the server', (tester) async {
+      setUpFakes();
+      // The server forgets the song once it's been asked to.
+      var removed = false;
+      music
+        ..onMutation = ((call) async => call == 'remove' ? removed = true : null)
+        ..onPlaylist = ((id) async => Playlist(
+          id: id,
+          name: 'Faves',
+          description: 'My favourites',
+          tracks: removed ? [dynamite] : [dynamite, butter],
+        ));
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+
+      await tester.tap(find.byTooltip('More options for Butter'));
+      await openSheet(tester);
+      await tester.tap(find.text('Remove from Playlist'));
+      await settle(tester);
+
+      expect(music.calls, contains('remove p1 2'));
+      expect(find.text('Butter'), findsNothing);
+    });
+
+    screenTest('a failed remove puts the song back and says why', (tester) async {
+      setUpFakes();
+      music.onMutation = (call) async {
+        if (call == 'remove') {
+          throw ApiException(message: 'Could not remove', kind: ApiErrorKind.server);
+        }
+      };
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+
+      await tester.tap(find.byTooltip('More options for Butter'));
+      await openSheet(tester);
+      await tester.tap(find.text('Remove from Playlist'));
+      await settle(tester);
+
+      expect(find.text('Butter'), findsOneWidget);
+      expect(find.text('Could not remove'), findsOneWidget);
+    });
+
+    screenTest('Delete asks first, then deletes and goes back', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+
+      await tester.tap(find.byTooltip('Playlist options').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Delete Playlist'));
+      await openSheet(tester);
+      expect(find.textContaining('Are you sure you want to delete "Faves"'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(music.calls.where((c) => c.startsWith('delete')), isEmpty);
+
+      await tester.tap(find.byTooltip('Playlist options').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Delete Playlist'));
+      await openSheet(tester);
+      music.onPlaylists = () async => const [];
+      await tester.tap(find.text('Delete'));
+      await settle(tester);
+
+      expect(music.calls, contains('delete p1'));
+      expect(find.text('Your Library'), findsOneWidget);
+      expect(find.text('Faves'), findsNothing);
+    });
+
+    screenTest('deleting the playlist that is playing stops it', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+      await tester.tap(find.text('Play'));
+      await tester.pump();
+      await tester.pump();
+      expect(containerOf(tester).read(playerProvider).activePlaylistId, 'p1');
+
+      await tester.tap(find.byTooltip('Playlist options').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Delete Playlist'));
+      await openSheet(tester);
+      await tester.tap(find.text('Delete'));
+      await settle(tester);
+
+      final state = containerOf(tester).read(playerProvider);
+      expect(state.currentTrack, isNull);
+      expect(state.queue, isEmpty);
+    });
+
+    screenTest('Add songs lists the library, marks what is already in, and adds the rest', (
+      tester,
+    ) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+
+      await tester.tap(find.text('Add songs'));
+      await openSheet(tester);
+      expect(find.text('Already in playlist'), findsNWidgets(2));
+      expect(find.text('Add'), findsOneWidget);
+
+      await tester.tap(find.text('Hype Boy'));
+      await tester.pump();
+      await tester.tap(find.text('Add 1'));
+      await settle(tester);
+
+      expect(music.calls, contains('add p1 3'));
+      expect(music.calls.where((c) => c.startsWith('add p1 1')), isEmpty);
+    });
+
+    screenTest('Edit changes the name and description', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+
+      await tester.tap(find.byTooltip('Playlist options').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Edit Playlist'));
+      await openSheet(tester);
+      expect(find.text('Edit playlist'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Best of');
+      await tester.tap(find.text('Save'));
+      await settle(tester);
+
+      expect(music.calls, contains('update p1 Best of | My favourites'));
+      expect(find.text('Edit playlist'), findsNothing);
+    });
+
+    screenTest('an empty playlist says so, and Play does nothing', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      await tester.tap(find.text('Playlists').first);
+      await settle(tester);
+      await tester.tap(find.text('Empty'));
+      await settle(tester);
+
+      expect(find.text('This playlist is empty'), findsOneWidget);
+      await tester.tap(find.text('Play'));
+      await tester.pump();
+      expect(containerOf(tester).read(playerProvider).currentTrack, isNull);
+    });
+
+    screenTest('a playlist that will not load can be retried', (tester) async {
+      setUpFakes();
+      var failing = true;
+      music.onPlaylist = (id) async {
+        if (failing) throw ApiException(message: 'Server is down', kind: ApiErrorKind.server);
+        return Playlist(id: id, name: 'Faves', tracks: [dynamite]);
+      };
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+      expect(find.text('Server is down'), findsOneWidget);
+
+      failing = false;
+      await tester.tap(find.text('Retry'));
+      await settle(tester);
+      expect(find.text('Dynamite'), findsOneWidget);
+    });
+  });
+
+  group('liked songs', () {
+    screenTest('lists what you liked, newest first, and refreshes on open', (tester) async {
+      setUpFakes();
+      music.onLiked = () async => [butter, dynamite];
+      await pump(tester, const PlaylistScreen());
+
+      await tester.tap(find.text('Liked Songs').first);
+      await settle(tester);
+
+      expect(music.calls.where((c) => c == 'liked'), isNotEmpty);
+      expect(find.text('2 songs • 6:03'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Butter')).dy,
+        lessThan(tester.getTopLeft(find.text('Dynamite')).dy),
+      );
+    });
+
+    screenTest('Unlike all asks, then empties the list', (tester) async {
+      setUpFakes();
+      music.onLiked = () async => [butter, dynamite];
+      await pump(tester, const PlaylistScreen());
+      await tester.tap(find.text('Liked Songs').first);
+      await settle(tester);
+
+      await tester.tap(find.byTooltip('Liked Songs options').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Unlike all songs'));
+      await openSheet(tester);
+      await tester.tap(find.text('Unlike all'));
+      await settle(tester);
+
+      expect(containerOf(tester).read(likedSongsProvider), isEmpty);
+      expect(music.calls, containsAll(['toggleLike 1', 'toggleLike 2']));
+      expect(find.text('Songs you like will show up here'), findsOneWidget);
+    });
+
+    screenTest('a like that the server refuses is put back', (tester) async {
+      setUpFakes();
+      music.onLiked = () async => [dynamite];
+      await pump(tester, const PlaylistScreen());
+      await tester.pump();
+      final container = containerOf(tester);
+      await container.read(likedSongsProvider.notifier).refresh();
+      expect(container.read(likedIdsProvider), {'1'});
+
+      music.onToggleLike = (_, _) async =>
+          throw ApiException(message: 'no', kind: ApiErrorKind.server);
+      final stillLiked = await container.read(likedSongsProvider.notifier).toggle(dynamite);
+
+      expect(stillLiked, isTrue);
+      expect(container.read(likedIdsProvider), {'1'});
+    });
+
+    screenTest('the server has the last word on whether a song is liked', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      final container = containerOf(tester);
+      await container.read(likedSongsProvider.notifier).refresh();
+
+      // We tap like; the server says it was already liked, so it toggles to unliked.
+      music.onToggleLike = (_, _) async => false;
+      final liked = await container.read(likedSongsProvider.notifier).toggle(butter);
+
+      expect(liked, isFalse);
+      expect(container.read(likedIdsProvider), isEmpty);
+    });
+  });
+
+  group('track options', () {
+    screenTest('Play Next and Add to Queue change the queue', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      final container = containerOf(tester);
+      container.read(playerProvider.notifier).setTrack(hype);
+      await tester.pump();
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('More options for Dynamite').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Play Next'));
+      await settle(tester);
+      expect([for (final t in container.read(playerProvider).queue) t.id], ['1']);
+
+      await tester.tap(find.byTooltip('More options for Dynamite').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Add to Queue'));
+      await settle(tester);
+      expect([for (final t in container.read(playerProvider).queue) t.id], ['1', '1']);
+    });
+
+    screenTest('Add to Playlist picks one of yours', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+
+      await tester.tap(find.byTooltip('More options for Dynamite').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Add to Playlist'));
+      await openSheet(tester);
+      expect(find.text('Add "Dynamite" to'), findsOneWidget);
+
+      await tester.tap(find.text('Empty').last);
+      await settle(tester);
+      expect(music.calls, contains('add p2 1'));
+      expect(find.text('Added to Empty'), findsOneWidget);
+    });
+
+    screenTest('Add to Liked Songs likes it', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+
+      await tester.tap(find.byTooltip('More options for Dynamite').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Add to Liked Songs'));
+      await settle(tester);
+
+      expect(music.calls, contains('toggleLike 1'));
+      expect(containerOf(tester).read(likedIdsProvider), contains('1'));
+    });
+  });
+}

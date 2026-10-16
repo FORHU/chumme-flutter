@@ -159,6 +159,17 @@ abstract final class ChummePalette {
   static const red450 = Color(0xFFEF4444);
   static const red500 = Color(0xFFFF4B2B);
   static const rose500 = Color(0xFFFF416C);
+
+  /// Stand-in grounds for cover art that has no image (RN `AlbumArt`). A
+  /// song keeps the same one, picked from its title.
+  static const artworkTints = [
+    Color(0xFF8B2252),
+    Color(0xFF6B3FA0),
+    Color(0xFF2E5090),
+    Color(0xFF1A6B5A),
+    Color(0xFF7B4B2A),
+    Color(0xFF5A3D7A),
+  ];
 }
 
 // ── Semantic colors ──────────────────────────────────────────────────────────
