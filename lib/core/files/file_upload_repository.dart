@@ -45,29 +45,49 @@ class FileUploadRepository {
     required String contentType,
     required String filename,
   }) async {
+    final length = await _length(file);
+    // The presign signs the length, and S3 holds the upload to exactly it.
+    final target = await _uploadUrl('/api/v1/files/get-upload-url', {
+      'category': category,
+      'contentType': contentType,
+      'contentLength': length,
+    });
+    await _put(target.url, file, contentType: contentType, length: length);
+    return _register('/api/v1/files', key: target.key, filename: filename);
+  }
+
+  /// Uploads a sung take to the music library and registers it there, which
+  /// is where the studio looks up the id an `audio_chunk` names. A take filed
+  /// through [upload] lands in the general file table instead, and the studio
+  /// can't merge it. [prefix] is the song id, as RN `uploadRecording` passes
+  /// it (`isMusic` in `utils/s3util.ts`).
+  Future<UploadedFile> uploadMusic(
+    File file, {
+    required String contentType,
+    required String filename,
+    String? prefix,
+  }) async {
+    final length = await _length(file);
+    final target = await _uploadUrl('/api/v1/music-library/get-upload-url', {
+      'contentType': contentType,
+      'contentLength': length,
+      'prefix': ?prefix,
+    });
+    await _put(target.url, file, contentType: contentType, length: length);
+    return _register('/api/v1/music-library', key: target.key, filename: filename);
+  }
+
+  Future<int> _length(File file) async {
     final length = await file.length();
     if (length == 0) {
       throw ApiException(message: 'Could not read the file to upload', kind: ApiErrorKind.unknown);
     }
-
-    // The presign signs the length, and S3 holds the upload to exactly it.
-    final target = await _uploadUrl(category: category, contentType: contentType, length: length);
-    await _put(target.url, file, contentType: contentType, length: length);
-    return _register(key: target.key, filename: filename);
+    return length;
   }
 
-  /// `POST /api/v1/files/get-upload-url` → `{ message, data: <url>, key }`.
-  Future<({String url, String key})> _uploadUrl({
-    required String category,
-    required String contentType,
-    required int length,
-  }) async {
-    final res = await guardApi(
-      () => _dio.post<Object?>(
-        '/api/v1/files/get-upload-url',
-        data: {'category': category, 'contentType': contentType, 'contentLength': length},
-      ),
-    );
+  /// `POST <path>` → `{ message, data: <url>, key }`.
+  Future<({String url, String key})> _uploadUrl(String path, Json body) async {
+    final res = await guardApi(() => _dio.post<Object?>(path, data: body));
     return parseUploadUrl(res.data);
   }
 
@@ -92,11 +112,15 @@ class FileUploadRepository {
     );
   }
 
-  /// `POST /api/v1/files`, so the API knows the object and hands back an id.
-  Future<UploadedFile> _register({required String key, required String filename}) async {
+  /// `POST <path>`, so the API knows the object and hands back an id.
+  Future<UploadedFile> _register(
+    String path, {
+    required String key,
+    required String filename,
+  }) async {
     final fileUrl = cdnUrlFor(key);
     final res = await guardApi(
-      () => _dio.post<Object?>('/api/v1/files', data: {'fileUrl': fileUrl, 'filename': filename}),
+      () => _dio.post<Object?>(path, data: {'fileUrl': fileUrl, 'filename': filename}),
     );
     final saved = parseSavedFile(res.data);
     final id = saved.id;

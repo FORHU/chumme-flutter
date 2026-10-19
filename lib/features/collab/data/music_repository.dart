@@ -2,7 +2,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/api/api_exception.dart';
 import '../../../core/api/json.dart';
+import 'lyrics_models.dart';
 import 'music_models.dart';
 
 final musicRepositoryProvider = Provider((ref) => MusicRepository(ref.watch(dioProvider)));
@@ -40,6 +42,24 @@ class MusicRepository {
       ),
     );
     return _tracks(unwrapList(res.data), allowKaraoke: allowKaraoke);
+  }
+
+  /// `GET /api/v1/music/:id`, read for the karaoke screen: the audio file and
+  /// the lyrics. RN `getMusicById`, which hands back null for a song it can't
+  /// load; this throws [KaraokeLoadException] with the reason instead, for the
+  /// screen's error view.
+  Future<KaraokeSong> karaokeSong(String id) async {
+    final Object? body;
+    try {
+      body = (await guardApi(() => _dio.get<Object?>('/api/v1/music/$id'))).data;
+    } on ApiException catch (e) {
+      throw KaraokeLoadException(e.message);
+    }
+    final data = unwrapData(body);
+    if (data is! Map<String, dynamic> || !isMusicRecord(data)) {
+      throw const KaraokeLoadException('Song not found');
+    }
+    return parseKaraokeSong(data);
   }
 
   /// `GET /api/v1/music/trending`.

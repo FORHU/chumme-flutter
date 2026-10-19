@@ -62,6 +62,20 @@ class FakeStudioRepository extends StudioRepository {
     return Studio(id: 'new1', name: name, ownerId: 'me', keyPassword: keyPassword);
   }
 
+  /// Thrown by [join] when set.
+  Object? joinFailure;
+
+  /// Holds [join] open until completed, to see the loading cover.
+  Completer<void>? joinGate;
+
+  @override
+  Future<Studio> join(String studioId, {String? keyPassword}) async {
+    calls.add('join $studioId ${keyPassword ?? '-'}');
+    await joinGate?.future;
+    if (joinFailure != null) throw joinFailure!;
+    return Studio(id: studioId, name: 'Room', ownerId: 'x', keyPassword: keyPassword);
+  }
+
   @override
   Future<void> leave(String studioId) async => calls.add('leave $studioId');
 
@@ -128,6 +142,18 @@ void main() {
           ),
         ),
         GoRoute(
+          path: Routes.lyricsRecording,
+          builder: (_, s) {
+            final q = s.uri.queryParameters;
+            return Scaffold(
+              body: Text(
+                'karaoke ${q['studioId']} ${q['songId'] ?? '-'} ${q['keyPassword'] ?? '-'} '
+                '${q['queueSongIds'] ?? '-'}',
+              ),
+            );
+          },
+        ),
+        GoRoute(
           path: Routes.collabPlaylist,
           builder: (_, _) => const Scaffold(body: Text('library')),
         ),
@@ -154,6 +180,10 @@ void main() {
         GoRoute(
           path: Routes.collab,
           builder: (_, _) => const Scaffold(body: Text('collab hub')),
+        ),
+        GoRoute(
+          path: Routes.myRecordings,
+          builder: (_, _) => const Scaffold(body: Text('my recordings')),
         ),
       ],
     );
@@ -275,29 +305,31 @@ void main() {
       expect(find.text('Dynamite'), findsOneWidget);
     });
 
-    screenTest('with a room, Done tells the room the first pick and opens the lobby', (
-      tester,
-    ) async {
-      setUpFakes();
-      await pumpScreen(
-        tester,
-        const SongListScreen(roomId: 'room-9', inviteCode: 'ABC123'),
-        overrides: withSongs(),
-      );
-      await tester.pump();
-      expect(find.text('ABC123'), findsOneWidget);
+    screenTest(
+      'with a room, Done tells the room the first pick and opens the karaoke screen as host',
+      (tester) async {
+        setUpFakes();
+        await pumpScreen(
+          tester,
+          const SongListScreen(roomId: 'room-9', inviteCode: 'ABC123'),
+          overrides: withSongs(),
+        );
+        await tester.pump();
+        expect(find.text('ABC123'), findsOneWidget);
 
-      await tester.tap(find.text('Butter'));
-      await tester.tap(find.text('Dynamite'));
-      await tester.pump();
-      await tester.tap(find.text('Done (2 Songs)'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
+        await tester.tap(find.text('Butter'));
+        await tester.tap(find.text('Dynamite'));
+        await tester.pump();
+        await tester.tap(find.text('Done (2 Songs)'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
 
-      expect(socket.emitted.single.$1, 'select_song');
-      expect(socket.emitted.single.$2, {'studioId': 'room-9', 'musicId': '2'});
-      expect(find.text('lobby Butter room-9'), findsOneWidget);
-    });
+        expect(socket.emitted.single.$1, 'select_song');
+        expect(socket.emitted.single.$2, {'studioId': 'room-9', 'musicId': '2'});
+        // The first pick is the song; the second is queued behind it.
+        expect(find.text('karaoke room-9 2 ABC123 1'), findsOneWidget);
+      },
+    );
 
     screenTest('without a room, Done just confirms the picks', (tester) async {
       setUpFakes();
@@ -758,13 +790,19 @@ void main() {
       expect(find.text('library'), findsOneWidget);
     });
 
-    screenTest('Find a room opens the room browser; Recordings says it is coming', (tester) async {
+    screenTest('My Recordings opens your recordings', (tester) async {
       setUpFakes();
       await pumpScreen(tester, const CollabScreen());
 
       await tester.tap(find.text('My Recordings'));
       await tester.pump();
-      expect(find.text('My Recordings is coming soon.'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('my recordings'), findsOneWidget);
+    });
+
+    screenTest('Find a room opens the room browser', (tester) async {
+      setUpFakes();
+      await pumpScreen(tester, const CollabScreen());
 
       await tester.tap(find.text('Find a room'));
       await tester.pump();
@@ -887,16 +925,46 @@ void main() {
       expect(socket.listenerCount('studio_closed'), 0);
     });
 
-    screenTest('a public room is joined straight away (for now, with a note)', (tester) async {
+    screenTest('a public room is joined straight away and opens the karaoke screen', (
+      tester,
+    ) async {
       setUpFakes();
       studios.rooms = [room('a', 'Night Owls')];
       await open(tester);
 
       await tester.tap(find.text('Join Room'));
       await settle(tester);
-      expect(find.text('Joining “Night Owls” is coming soon.'), findsOneWidget);
-      // Joining isn't possible yet, so nothing was sent.
-      expect(studios.calls, isNot(contains('join a')));
+      // No code for a public room, and no song: the room's is waiting there.
+      expect(studios.calls, contains('join a -'));
+      expect(find.text('karaoke a - - -'), findsOneWidget);
+    });
+
+    screenTest('the "one moment" cover shows while joining', (tester) async {
+      setUpFakes();
+      studios.rooms = [room('a', 'Night Owls')];
+      studios.joinGate = Completer<void>();
+      await open(tester);
+
+      await tester.tap(find.text('Join Room'));
+      await tester.pump();
+      expect(find.byType(CollabLoadingSplash), findsOneWidget);
+
+      studios.joinGate!.complete();
+      await settle(tester);
+      expect(find.text('karaoke a - - -'), findsOneWidget);
+    });
+
+    screenTest('a failed join says why and stays on the list', (tester) async {
+      setUpFakes();
+      studios.rooms = [room('a', 'Night Owls')];
+      studios.joinFailure = ApiException(message: 'Room is full', kind: ApiErrorKind.server);
+      await open(tester);
+
+      await tester.tap(find.text('Join Room'));
+      await settle(tester);
+      expect(find.text('Room is full'), findsOneWidget);
+      expect(find.byType(CollabLoadingSplash), findsNothing);
+      expect(find.textContaining('karaoke'), findsNothing);
     });
 
     screenTest('a guest needs all six characters of a private room code', (tester) async {
@@ -922,7 +990,9 @@ void main() {
       await tester.tap(find.text('Join'));
       await settle(tester);
       expect(find.text('Enter Room Code'), findsNothing);
-      expect(find.text('Joining “Secret Stage” is coming soon.'), findsOneWidget);
+      // The code the guest typed is the key.
+      expect(studios.calls, contains('join a AB12CD'));
+      expect(find.text('karaoke a - AB12CD -'), findsOneWidget);
     });
 
     screenTest('Cancel leaves the code dialog without joining', (tester) async {
@@ -935,7 +1005,7 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await settle(tester);
       expect(find.text('Enter Room Code'), findsNothing);
-      expect(find.textContaining('coming soon'), findsNothing);
+      expect(studios.calls.where((c) => c.startsWith('join')), isEmpty);
     });
 
     screenTest('the host of a private room does not need the code', (tester) async {
@@ -946,7 +1016,9 @@ void main() {
       await tester.tap(find.text('Enter Code to Join'));
       await settle(tester);
       expect(find.text('Enter Room Code'), findsNothing);
-      expect(find.text('Joining “My Private” is coming soon.'), findsOneWidget);
+      // Their own room's code goes in for them.
+      expect(studios.calls, contains('join a ABC123'));
+      expect(find.text('karaoke a - ABC123 -'), findsOneWidget);
     });
 
     screenTest('only the host can delete, after confirming, and the list refreshes', (
@@ -1143,6 +1215,24 @@ void main() {
       Routes.collabLobbyLocation(songTitle: 'S', artist: 'A'),
       allOf(contains('roomType=public'), contains('userRole=admin'), isNot(contains('roomId'))),
     );
+  });
+
+  test('the karaoke route carries the room, the song and the key, and drops what is empty', () {
+    expect(
+      Routes.lyricsRecordingLocation(
+        studioId: 'r1',
+        songId: 's1',
+        keyPassword: 'ABC123',
+        queueSongIds: ['s2', 's3'],
+      ),
+      '/lyrics-recording?studioId=r1&songId=s1&keyPassword=ABC123&queueSongIds=s2%2Cs3',
+    );
+    // A joiner has no song.
+    expect(
+      Routes.lyricsRecordingLocation(studioId: 'r1', keyPassword: ''),
+      '/lyrics-recording?studioId=r1',
+    );
+    expect(Routes.lyricsRecordingLocation(), Routes.lyricsRecording);
   });
 }
 

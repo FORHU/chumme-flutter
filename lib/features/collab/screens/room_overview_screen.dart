@@ -197,9 +197,7 @@ class _RoomOverviewScreenState extends ConsumerState<RoomOverviewScreen> {
                               inviteCode: widget.inviteCode,
                             ),
                           ),
-                          onRecordings: () => ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Recordings are coming soon.')),
-                          ),
+                          onRecordings: () => context.push(Routes.myRecordings),
                           onShare: _share,
                         )
                       else

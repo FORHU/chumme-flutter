@@ -15,6 +15,9 @@ abstract interface class RoomSocket {
   void on(String event, SocketHandler handler);
   void off(String event, SocketHandler handler);
   void emit(String event, Object? data);
+
+  /// Emits [event] and calls [ack] with the server's reply to it.
+  void emitWithAck(String event, Object? data, void Function(dynamic response) ack);
 }
 
 class IoRoomSocket implements RoomSocket {
@@ -33,6 +36,10 @@ class IoRoomSocket implements RoomSocket {
 
   @override
   void emit(String event, Object? data) => _socket.emit(event, data);
+
+  @override
+  void emitWithAck(String event, Object? data, void Function(dynamic response) ack) =>
+      _socket.emitWithAck(event, data, ack: ack);
 }
 
 /// The shared socket, wrapped. Returns without waiting for the handshake; see
