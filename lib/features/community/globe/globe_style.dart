@@ -1,0 +1,102 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/painting.dart' show Color;
+
+import '../../../ds/tokens.dart';
+
+/// Camera, layer and colour constants for the Circles globe. Values match RN
+/// `components/globe/globeConfig.ts` and `StaticLayers.tsx` so both apps look
+/// the same.
+abstract final class GlobeConfig {
+  static const sourceId = 'communities';
+  static const heatSourceId = 'communities-heat';
+  static const selectedSourceId = 'community-selected';
+  static const cloudSourceId = 'clouds';
+
+  static const heatLayerId = 'community-heat';
+  static const clusterHitLayerId = 'community-cluster-hit';
+  static const pointHitLayerId = 'community-point-hit';
+  static const dotLayerId = 'community-dot';
+  static const labelLayerId = 'community-label';
+  static const selectedLayerId = 'community-selected-ring';
+  static const cloudLayerId = 'clouds-raster';
+
+  static const defaultLng = 122.0;
+  static const defaultLat = 12.0;
+  static const defaultZoom = 1.6;
+  static const maxZoom = 11.0;
+
+  /// Zoom a tap on a lone Circle flies to (RN `FOCUS_ZOOM`).
+  static const focusZoom = 8.0;
+  static const flyMs = 1200;
+
+  static const clusterMaxZoom = 7.0;
+  static const clusterRadius = 40.0;
+
+  /// Heat fades out over [heatFadeStart]→[heatFadeEnd] while the dots fade in.
+  static const heatFadeStart = clusterMaxZoom;
+  static const heatFadeEnd = clusterMaxZoom + 1;
+  static const markerSolidZoom = heatFadeStart + 0.5;
+
+  /// Invisible hit circle around unclustered Circles, so they can be tapped
+  /// under the heat before their dot appears (RN `DOT_TAP_RADIUS`).
+  static const dotTapRadius = 22.0;
+}
+
+/// RN `utils/heatRamp.ts`: density 0 must stay transparent or the whole
+/// globe gets painted with the coldest colour.
+const List<Object> heatRamp = [
+  0, 'rgba(0,0,0,0)',
+  0.12, 'rgba(0, 220, 255, 0.55)', // cyan aura
+  0.28, 'rgba(46, 213, 115, 0.85)', // lime
+  0.48, '#FFD32A', // electric yellow
+  0.68, '#FF6B35', // coral
+  0.88, '#FF3838', // scarlet
+  1.0, '#FF1744', // crimson core
+];
+
+/// RN `BASEMAP`: dark-v11's land and water recoloured.
+const _basemapLand = 'hsl(140, 28%, 29%)';
+const _basemapWater = 'hsl(205, 55%, 20%)';
+const _basemapPark = 'hsl(140, 30%, 33%)';
+
+String _rgb(Color c) =>
+    'rgb(${(c.r * 255).round()}, ${(c.g * 255).round()}, ${(c.b * 255).round()})';
+
+/// dark-v11 with the globe projection, the night atmosphere and the Chumme
+/// land/water palette baked in.
+///
+/// The Flutter plugin has no typed setter for the atmosphere (RN's
+/// `<Atmosphere>`), and recolouring layers after load flashes the stock
+/// palette first, so both go into the style JSON before it is loaded.
+Future<String> loadGlobeStyleJson(String accessToken) async {
+  final res = await Dio().get<Map<String, dynamic>>(
+    'https://api.mapbox.com/styles/v1/mapbox/dark-v11',
+    queryParameters: {'access_token': accessToken},
+  );
+  final style = res.data!;
+
+  style['projection'] = {'name': 'globe'};
+  style['fog'] = {
+    'color': _rgb(ChummePalette.globeFog),
+    'high-color': _rgb(ChummePalette.globeHorizon),
+    'space-color': _rgb(ChummePalette.globeSpace),
+    'star-intensity': 0.1,
+  };
+
+  const recolor = <String, (String, String)>{
+    'land': ('background-color', _basemapLand),
+    'national-park': ('fill-color', _basemapPark),
+    'landuse': ('fill-color', _basemapPark),
+    'water': ('fill-color', _basemapWater),
+    'waterway': ('line-color', _basemapWater),
+  };
+  for (final layer in (style['layers'] as List).cast<Map<String, dynamic>>()) {
+    final change = recolor[layer['id']];
+    if (change == null) continue;
+    (layer['paint'] ??= <String, dynamic>{})[change.$1] = change.$2;
+  }
+
+  return jsonEncode(style);
+}

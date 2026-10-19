@@ -19,6 +19,14 @@ abstract final class Env {
   /// over the song.
   static const String elevenLabsApiKey = String.fromEnvironment('ELEVENLABS_API_KEY');
 
+  /// Mapbox public token (`pk.…`) for the Circles globe (RN
+  /// `EXPO_PUBLIC_MAPBOX_TOKEN`). Empty shows the Circles list instead.
+  static const String mapboxToken = String.fromEnvironment('MAPBOX_TOKEN');
+
+  /// OpenWeatherMap key for the live cloud layer on the globe (RN
+  /// `EXPO_PUBLIC_OWM_API_KEY`). Empty skips the clouds.
+  static const String owmApiKey = String.fromEnvironment('OWM_API_KEY');
+
   /// `development` or `production`; used to tag Sentry events.
   static const String appEnv = String.fromEnvironment('APP_ENV', defaultValue: 'development');
 
