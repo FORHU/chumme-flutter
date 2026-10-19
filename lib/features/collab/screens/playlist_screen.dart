@@ -49,8 +49,8 @@ enum SongSort {
 /// docked below. Port of RN `app/(tabs)/collaboration/playlist.tsx` +
 /// `PlaylistScreen`.
 ///
-/// Not ported: library search (RN `SearchOverlay`), the coach-mark tutorial,
-/// and Upload Song from the + menu. Detail views are routes here, not overlays
+/// Not ported: library search (RN `SearchOverlay`) and the coach-mark
+/// tutorial. Detail views are routes here, not overlays
 /// (see `router.dart`).
 class PlaylistScreen extends ConsumerStatefulWidget {
   const PlaylistScreen({super.key, this.initialTab = LibraryTab.all});
@@ -101,6 +101,35 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
     final created = await showCreatePlaylistSheet(context);
     if (created != null && mounted) {
       setState(() => _tab = LibraryTab.playlists);
+    }
+  }
+
+  /// RN's + menu: Create Playlist or Upload Song.
+  void _add() => showOptionsSheet(
+    context,
+    title: 'Add to your library',
+    actions: [
+      SheetAction(
+        icon: PhosphorIconsRegular.playlist,
+        label: 'Create Playlist',
+        onPressed: _create,
+      ),
+      SheetAction(
+        icon: PhosphorIconsRegular.cloudArrowUp,
+        label: 'Upload Song',
+        onPressed: _uploadSong,
+      ),
+    ],
+  );
+
+  /// The new song shows on the Songs tab, newest first.
+  Future<void> _uploadSong() async {
+    final track = await context.push<Track>(Routes.collabUploadSong);
+    if (track != null && mounted) {
+      setState(() {
+        _tab = LibraryTab.songs;
+        _sort = SongSort.recent;
+      });
     }
   }
 
@@ -236,8 +265,13 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
           ],
         ),
         const SectionTitleRow(title: 'Songs'),
+        // Trending is empty until songs get plays; RN then shows nothing here.
+        // Fall back to the library so the section isn't blank.
         _TrackList(
-          tracks: trending,
+          tracks: switch (trending) {
+            AsyncData(value: []) => library,
+            _ => trending,
+          },
           take: 5,
           onPlay: (track, queue) => ref.read(playerProvider.notifier).setTrack(track, queue: queue),
         ),
@@ -360,8 +394,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                     ChummeIconButton(
                       size: 38,
                       tone: ChummeIconButtonTone.brand,
-                      semanticLabel: 'Create playlist',
-                      onPressed: _create,
+                      semanticLabel: 'Create playlist or upload song',
+                      onPressed: _add,
                       icon: const Icon(PhosphorIconsBold.plus),
                     ),
                   ],

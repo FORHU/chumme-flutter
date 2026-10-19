@@ -20,8 +20,11 @@ final songListProvider = FutureProvider.autoDispose<List<Track>>(
 
 /// The Playlist screen's data, loaded separately so one failing doesn't blank
 /// the others. RN `useMusicLibrary`.
+///
+/// Every song on the server, not RN's first 100. Karaoke tracks are left out,
+/// as RN's `filterMusicOnly` does: they belong to Crowdsinging, not the player.
 final libraryTracksProvider = FutureProvider.autoDispose<List<Track>>(
-  (ref) => ref.watch(musicRepositoryProvider).musics(limit: 100),
+  (ref) => ref.watch(musicRepositoryProvider).allMusics(allowKaraoke: false),
   retry: _noRetry,
 );
 
@@ -30,10 +33,16 @@ final trendingTracksProvider = FutureProvider.autoDispose<List<Track>>(
   retry: _noRetry,
 );
 
-final artistsProvider = FutureProvider.autoDispose<List<ArtistGroup>>(
-  (ref) => ref.watch(musicRepositoryProvider).artistsWithMusic(),
-  retry: _noRetry,
-);
+/// The server's artists, plus the ones only named in song titles ("Artist -
+/// Song"), which have no record to list. If the library fails, the server's
+/// list still shows; its banner says why.
+final artistsProvider = FutureProvider.autoDispose<List<ArtistGroup>>((ref) async {
+  final library = ref
+      .watch(libraryTracksProvider.future)
+      .then<List<Track>?>((t) => t, onError: (Object _) => null);
+  final server = await ref.watch(musicRepositoryProvider).artistsWithMusic();
+  return withTitleArtists(server, await library ?? const []);
+}, retry: _noRetry);
 
 final playlistsProvider = FutureProvider.autoDispose<List<Playlist>>(
   (ref) => ref.watch(musicRepositoryProvider).playlists(),
