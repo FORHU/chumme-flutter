@@ -14,6 +14,7 @@ import '../features/auth/screens/verify_email_screen.dart';
 import '../features/auth/screens/verify_otp_screen.dart';
 import '../features/collab/screens/collab_screen.dart';
 import '../features/collab/screens/collection_screens.dart';
+import '../features/collab/screens/edit_lyrics_screen.dart';
 import '../features/collab/providers/karaoke_state.dart';
 import '../features/collab/screens/lobby_screen.dart';
 import '../features/collab/screens/lyrics_recording_screen.dart';
@@ -76,6 +77,7 @@ abstract final class Routes {
   static const collabArtist = '/collab/playlist/artist'; // ?artistId=&name=
   static const collabAlbum = '/collab/playlist/album'; // ?albumId=
   static const collabUploadSong = '/collab/playlist/upload'; // pops with the new Track
+  static const collabEditLyrics = '/collab/playlist/edit-lyrics'; // ?musicId=&title=
   static const collabRoomBrowser = '/collab/room-browser'; // "Find a room"
   static const collabSongList = '/collab/song-list'; // ?roomId=&inviteCode=
   static const collabSongDetails = '/collab/song-details'; // the full-screen player
@@ -115,6 +117,9 @@ abstract final class Routes {
       withQuery(collabArtist, {'artistId': artistId, 'name': name});
 
   static String collabAlbumLocation(String albumId) => withQuery(collabAlbum, {'albumId': albumId});
+
+  static String collabEditLyricsLocation(String musicId, String title) =>
+      withQuery(collabEditLyrics, {'musicId': musicId, 'title': title});
 
   /// Params that are null or empty are left out, and with none left there's
   /// no trailing `?`.
@@ -412,6 +417,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ),
                   GoRoute(path: 'liked', builder: (_, _) => const LikedSongsScreen()),
                   GoRoute(path: 'upload', builder: (_, _) => const UploadSongScreen()),
+                  GoRoute(
+                    path: 'edit-lyrics',
+                    builder: (_, state) => EditLyricsScreen(
+                      musicId: state.uri.queryParameters['musicId'] ?? '',
+                      title: state.uri.queryParameters['title'],
+                    ),
+                  ),
                   GoRoute(
                     path: 'artist',
                     builder: (_, state) => ArtistDetailScreen(

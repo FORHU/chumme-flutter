@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
+import '../data/lyrics_alignment.dart';
 import '../data/music_models.dart';
 import '../data/music_repository.dart';
 import '../providers/library_providers.dart';
@@ -17,7 +23,8 @@ import 'options_sheet.dart';
 ///
 /// [queue] is what plays after the song when Play is chosen; [playlistId] and
 /// [playlistName] label it in the player. [onRemoveFromPlaylist] adds a
-/// "Remove from playlist" row.
+/// "Remove from playlist" row. Songs you uploaded also get Edit Lyrics and
+/// Delete Song, which RN doesn't have.
 Future<void> showTrackOptions(
   BuildContext context,
   WidgetRef ref,
@@ -32,6 +39,8 @@ Future<void> showTrackOptions(
   final isCurrent = state.currentTrack?.id == track.id;
   final isLiked = ref.read(likedIdsProvider).contains(track.id);
   final messenger = ScaffoldMessenger.of(context);
+  final me = ref.read(currentUserProvider)?.id;
+  final isMine = me != null && me.isNotEmpty && track.ownerId == me;
 
   return showOptionsSheet(
     context,
@@ -80,6 +89,12 @@ Future<void> showTrackOptions(
         label: 'Add to Playlist',
         onPressed: () => showPlaylistPicker(context, ref, track),
       ),
+      if (isMine)
+        SheetAction(
+          icon: PhosphorIconsRegular.textAa,
+          label: 'Edit Lyrics',
+          onPressed: () => context.push(Routes.collabEditLyricsLocation(track.id, track.title)),
+        ),
       if (onRemoveFromPlaylist != null)
         SheetAction(
           icon: PhosphorIconsRegular.trash,
@@ -87,8 +102,60 @@ Future<void> showTrackOptions(
           destructive: true,
           onPressed: () => onRemoveFromPlaylist(track),
         ),
+      if (isMine)
+        SheetAction(
+          icon: PhosphorIconsRegular.trash,
+          label: 'Delete Song',
+          destructive: true,
+          onPressed: () => confirmDeleteSong(context, ref, track),
+        ),
     ],
   );
+}
+
+/// Asks, then deletes [track] from the catalogue for everyone. It leaves the
+/// player, the queue and every list that showed it.
+Future<void> confirmDeleteSong(BuildContext context, WidgetRef ref, Track track) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Delete Song'),
+      content: Text(
+        'Delete "${track.title}"? It will be removed for everyone, including from '
+        'playlists. This cannot be undone.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: const Text('Delete', style: TextStyle(color: ChummePalette.coral400)),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return;
+
+  try {
+    await ref.read(musicRepositoryProvider).deleteMusic(track.id);
+  } on ApiException catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    return;
+  }
+  ref.read(playerProvider.notifier).forget(track.id);
+  ref
+    ..invalidate(libraryTracksProvider)
+    ..invalidate(songListProvider)
+    ..invalidate(trendingTracksProvider)
+    ..invalidate(artistsProvider)
+    ..invalidate(playlistsProvider)
+    ..invalidate(playlistProvider);
+  unawaited(ref.read(likedSongsProvider.notifier).refresh().catchError((Object _) {}));
+  unawaited(LyricsAligner.forget(track.id));
+  messenger.showSnackBar(SnackBar(content: Text('"${track.title}" deleted')));
 }
 
 /// Pick a playlist to put [track] in.

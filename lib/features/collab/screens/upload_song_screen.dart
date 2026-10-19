@@ -18,6 +18,7 @@ import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
 import '../data/music_repository.dart';
 import '../providers/library_providers.dart';
+import '../widgets/lyrics_editor.dart';
 
 /// An audio file picked from the device, copied to local disk if the picker
 /// only gave a `content://` URI.
@@ -109,6 +110,11 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
   final _artist = TextEditingController();
   final _lyrics = TextEditingController();
   PickedAudio? _file;
+
+  /// The picked file's length, read once it's picked so typed times can be
+  /// checked against it. Null until read, or if it can't be.
+  Future<double?>? _probe;
+  double? _duration;
   bool _busy = false;
   String? _status;
   String? _failure;
@@ -121,7 +127,11 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
     super.dispose();
   }
 
-  bool get _ready => _file != null && _title.text.trim().isNotEmpty && !_busy;
+  bool get _ready =>
+      _file != null &&
+      _title.text.trim().isNotEmpty &&
+      checkLyrics(_lyrics.text, songSeconds: _duration).error == null &&
+      !_busy;
 
   Future<void> _pick() async {
     final PickedAudio? file;
@@ -133,11 +143,19 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
       return;
     }
     if (file == null || !mounted) return;
+    final probe = ref.read(songUploadDeviceProvider).duration(file.file);
     setState(() {
       _file = file;
+      _probe = probe;
+      _duration = null;
       _failure = null;
       _status = null;
     });
+    unawaited(
+      probe.then((d) {
+        if (mounted && _probe == probe) setState(() => _duration = d);
+      }),
+    );
     // Fill the blanks from the file name, "Artist - Song.mp3" included.
     if (_title.text.trim().isEmpty) {
       final base = cleanUploadTitle(file.name.replaceFirst(RegExp(r'\.[^.]+$'), ''));
@@ -160,8 +178,7 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
       _status = 'Uploading song...';
     });
     try {
-      final device = ref.read(songUploadDeviceProvider);
-      final duration = await device.duration(file.file);
+      final duration = await (_probe ?? ref.read(songUploadDeviceProvider).duration(file.file));
       final uploaded = await ref
           .read(fileUploadRepositoryProvider)
           .uploadMusic(
@@ -332,30 +349,11 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
                     ),
                     const SizedBox(height: ChummeSpace.s4),
                     label('Lyrics (optional)'),
-                    TextField(
+                    LyricsEditor(
                       controller: _lyrics,
                       enabled: !_busy,
-                      minLines: 6,
-                      maxLines: 10,
-                      keyboardType: TextInputType.multiline,
-                      decoration: const InputDecoration(
-                        hintText: 'Paste song lyrics here...\nEach line will be displayed during playback',
-                      ),
-                    ),
-                    const SizedBox(height: ChummeSpace.s3),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: ChummeSpace.s2,
-                      children: [
-                        Icon(PhosphorIconsRegular.info, size: 20, color: c.brandPrimary),
-                        Expanded(
-                          child: Text(
-                            'Each line of the lyrics scrolls during karaoke playback, '
-                            'spread evenly across the song.',
-                            style: t.bodySmall?.copyWith(color: c.textMuted),
-                          ),
-                        ),
-                      ],
+                      songSeconds: _duration,
+                      onChanged: (_) => setState(() {}),
                     ),
                     if (_status != null || _failure != null) ...[
                       const SizedBox(height: ChummeSpace.s4),

@@ -117,6 +117,17 @@ class LyricsAligner {
 
   static const _cachePrefix = '@lyric_timings:v1:';
 
+  /// Drops the timings worked out for [songId], once its lyrics change or it
+  /// is deleted: they were aligned from the old text. Static, as a build
+  /// without the key may still hold timings from one that had it.
+  static Future<void> forget(String songId) async {
+    try {
+      await (await SharedPreferences.getInstance()).remove('$_cachePrefix$songId');
+    } on Object {
+      // Nothing cached, or nowhere to cache: nothing to drop.
+    }
+  }
+
   Future<List<AlignedSegment>?> cached(String songId) async {
     try {
       final raw = (await SharedPreferences.getInstance()).getString('$_cachePrefix$songId');

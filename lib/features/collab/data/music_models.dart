@@ -51,6 +51,7 @@ class Track {
     this.bpm,
     this.createdAt,
     this.order,
+    this.ownerId,
   });
 
   final String id;
@@ -73,6 +74,9 @@ class Track {
 
   /// Position within a playlist, when returned nested under one.
   final int? order;
+
+  /// The user who uploaded it: the only one offered Edit Lyrics and Delete.
+  final String? ownerId;
 
   String get artistLabel => artistName ?? '';
   SongDifficulty get difficulty => difficultyFromBpm(bpm);
@@ -128,6 +132,7 @@ class Track {
       bpm: json['bpm'] is num ? json['bpm'] as num : null,
       createdAt: DateTime.tryParse(_str(json['createdAt']) ?? ''),
       order: json['order'] is num ? (json['order'] as num).toInt() : null,
+      ownerId: _str(json['ownerId']),
     );
   }
 
