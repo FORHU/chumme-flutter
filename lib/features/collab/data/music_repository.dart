@@ -98,8 +98,13 @@ class MusicRepository {
 
   /// `POST /api/v1/music/create`: registers an uploaded audio file as a song.
   /// [musicFileId] is what `FileUploadRepository.uploadMusic` handed back.
-  /// [lyrics] are stored as the transcription the karaoke screen scrolls. RN
-  /// `uploadMusicWithLyrics`.
+  /// [lyrics] are stored as the transcription the karaoke screen scrolls. With
+  /// timestamps typed in ("(0:09) Going back…") they go up as timed
+  /// `segments`, so karaoke follows them on every device; without, as plain
+  /// text, spread evenly. RN `uploadMusicWithLyrics`, which only sends text.
+  ///
+  /// Throws [FormatException] if the times go backwards; check with
+  /// [parseTimedLyrics] first.
   Future<Track> createMusic({
     required String musicFileId,
     required String title,
@@ -114,19 +119,101 @@ class MusicRepository {
           'musicFileId': musicFileId,
           'title': title,
           'release_date': DateTime.now().toUtc().toIso8601String(),
-          'meta_data': {
-            if (text.isNotEmpty) 'transcription': {'text': text},
-          },
-          if (text.isNotEmpty) 'hasWordTiming': false,
+          if (text.isEmpty) 'meta_data': const <String, Object>{} else ..._lyricsFields(text),
           if (durationSeconds != null && durationSeconds > 0) 'duration': durationSeconds.round(),
         },
       ),
     );
-    final failure = errorEnvelopeMessage(res.data);
-    if (failure != null) {
-      throw ApiException(message: failure, kind: ApiErrorKind.server, data: res.data);
-    }
+    _throwIfErrorEnvelope(res.data);
     return Track.fromJson(unwrapObject(res.data));
+  }
+
+  /// A song's lyrics as the editor shows them (see [editableLyrics]), and its
+  /// length, to check typed times against. `GET /api/v1/music/:id`.
+  Future<({String lyrics, double? durationSeconds})> lyricsForEditing(String id) async {
+    final record = await _record(id);
+    final duration = record['duration'];
+    return (
+      lyrics: editableLyrics(_transcriptionOf(record)),
+      durationSeconds: duration is num && duration > 0 ? duration.toDouble() : null,
+    );
+  }
+
+  /// `PATCH /api/v1/music/update/:id` with new lyrics, in the shape
+  /// [createMusic] sends them; empty clears them. The update's reply doesn't
+  /// say what was stored, so the song is read back, and an [ApiException]
+  /// thrown if the lyrics didn't take.
+  ///
+  /// Throws [FormatException] if the times go backwards.
+  Future<void> updateLyrics(String id, String lyrics) async {
+    final text = lyrics.trim();
+    final fields = text.isEmpty
+        ? {
+            'meta_data': {
+              'transcription': {'text': ''},
+            },
+            'hasWordTiming': false,
+          }
+        : _lyricsFields(text);
+    final res = await guardApi(() => _dio.patch<Object?>('/api/v1/music/update/$id', data: fields));
+    _throwIfErrorEnvelope(res.data);
+
+    final sent = ((fields['meta_data'] as Map)['transcription'] as Map)['text'] as String;
+    final stored = _transcriptionOf(await _record(id))?['text'];
+    if ((stored is String ? stored.trim() : '') != sent.trim()) {
+      throw ApiException(
+        message: "The server didn't save the lyrics. Please try again.",
+        kind: ApiErrorKind.server,
+      );
+    }
+  }
+
+  /// `DELETE /api/v1/music/delete/:id`: the song is gone for everyone.
+  Future<void> deleteMusic(String id) async {
+    final res = await guardApi(() => _dio.delete<Object?>('/api/v1/music/delete/$id'));
+    _throwIfErrorEnvelope(res.data);
+  }
+
+  /// `meta_data.transcription` and `hasWordTiming` for [text]: timed
+  /// `segments` when it carries timestamps ("(0:09) Going back…"), so karaoke
+  /// follows them on every device, else plain text, spread evenly.
+  /// `hasWordTiming` is what the server's own timed songs carry.
+  static Json _lyricsFields(String text) {
+    final timed = parseTimedLyrics(text);
+    return {
+      'meta_data': {
+        'transcription': timed?.toTranscription() ?? {'text': text},
+      },
+      'hasWordTiming': timed != null,
+    };
+  }
+
+  /// The song record. `GET /api/v1/music/:id`.
+  Future<Json> _record(String id) async {
+    final res = await guardApi(() => _dio.get<Object?>('/api/v1/music/$id'));
+    return unwrapObject(res.data);
+  }
+
+  /// The transcription, on the audio file's metadata where `/music/create`
+  /// puts it, or copied to the record's root as `GET /music/:id` also has it.
+  static Json? _transcriptionOf(Json record) {
+    final file = record['musicFile'];
+    final meta = file is Map
+        ? [
+            file['metaData'],
+            file['metadata'],
+            file['meta_data'],
+          ].whereType<Map<String, dynamic>>().firstOrNull
+        : null;
+    final transcription = meta?['transcription'] ?? record['transcription'];
+    return transcription is Map<String, dynamic> ? transcription : null;
+  }
+
+  static void _throwIfErrorEnvelope(Object? body) {
+    final failure = errorEnvelopeMessage(body);
+    if (failure != null) {
+      throw ApiException(message: failure, kind: ApiErrorKind.server, data: body);
+    }
   }
 
   /// `GET /api/v1/music/trending`.

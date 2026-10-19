@@ -297,6 +297,19 @@ class PlayerController extends Notifier<MusicPlayerState> {
     }
   }
 
+  /// A song that no longer exists (deleted): unloaded if it's the one playing,
+  /// and taken out of the queue and history either way.
+  void forget(String trackId) {
+    if (state.currentTrack?.id == trackId) {
+      clearTrack(removeId: trackId);
+      return;
+    }
+    state = state.copyWith(
+      queue: [...state.queue.where((t) => t.id != trackId)],
+      history: [...state.history.where((t) => t.id != trackId)],
+    );
+  }
+
   void removeFromQueue(int index) {
     if (index < 0 || index >= state.queue.length) return;
     state = state.copyWith(queue: [...state.queue]..removeAt(index));

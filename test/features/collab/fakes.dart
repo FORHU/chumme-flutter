@@ -112,6 +112,33 @@ class FakeMusicRepository extends MusicRepository {
     return Track.fromJson({'id': 'new-${created.length}', 'title': title});
   }
 
+  /// What Edit Lyrics loads, and what each [updateLyrics] saved.
+  Future<({String lyrics, double? durationSeconds})> Function(String id) onLyricsForEditing = (
+    _,
+  ) async => (lyrics: '', durationSeconds: null);
+  final savedLyrics = <({String id, String lyrics})>[];
+  final deleted = <String>[];
+
+  @override
+  Future<({String lyrics, double? durationSeconds})> lyricsForEditing(String id) {
+    calls.add('lyricsForEditing');
+    return onLyricsForEditing(id);
+  }
+
+  @override
+  Future<void> updateLyrics(String id, String lyrics) async {
+    calls.add('updateLyrics');
+    await onMutation('updateLyrics');
+    savedLyrics.add((id: id, lyrics: lyrics));
+  }
+
+  @override
+  Future<void> deleteMusic(String id) async {
+    calls.add('deleteMusic');
+    await onMutation('deleteMusic');
+    deleted.add(id);
+  }
+
   @override
   Future<List<Track>> liked({int limit = 50}) {
     calls.add('liked');

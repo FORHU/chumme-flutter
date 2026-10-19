@@ -13,6 +13,7 @@ import 'package:chumme/features/collab/data/music_repository.dart';
 import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/collab/providers/player_controller.dart';
 import 'package:chumme/features/collab/screens/collection_screens.dart';
+import 'package:chumme/features/collab/screens/edit_lyrics_screen.dart';
 import 'package:chumme/features/collab/screens/playlist_screen.dart';
 import 'package:chumme/features/collab/screens/upload_song_screen.dart';
 import 'package:chumme/features/collab/widgets/mini_player_bar.dart';
@@ -72,6 +73,8 @@ void main() {
     durationSeconds: 179,
     createdAt: DateTime(2024, 2, 1),
     fileUrl: 'https://cdn.test/3.mp3',
+    // Uploaded by [me]: the one song offered Edit Lyrics and Delete.
+    ownerId: 'me',
   );
 
   late FakeAudioEngine engine;
@@ -130,6 +133,13 @@ void main() {
         ),
         GoRoute(path: Routes.collabLiked, builder: (_, _) => const LikedSongsScreen()),
         GoRoute(path: Routes.collabUploadSong, builder: (_, _) => const UploadSongScreen()),
+        GoRoute(
+          path: Routes.collabEditLyrics,
+          builder: (_, s) => EditLyricsScreen(
+            musicId: s.uri.queryParameters['musicId'] ?? '',
+            title: s.uri.queryParameters['title'],
+          ),
+        ),
         GoRoute(
           path: Routes.collabArtist,
           builder: (_, s) => ArtistDetailScreen(
@@ -688,6 +698,146 @@ void main() {
   });
 
   group('track options', () {
+    screenTest('only songs you uploaded can have their lyrics edited, or be deleted', (
+      tester,
+    ) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+
+      await tester.tap(find.byTooltip('More options for Dynamite').first);
+      await openSheet(tester);
+      expect(find.text('Play Next'), findsOneWidget);
+      expect(find.text('Edit Lyrics'), findsNothing);
+      expect(find.text('Delete Song'), findsNothing);
+      Navigator.of(tester.element(find.text('Play Next'))).pop();
+      await settle(tester);
+
+      await tester.tap(find.byTooltip('More options for Hype Boy').first);
+      await openSheet(tester);
+      expect(find.text('Edit Lyrics'), findsOneWidget);
+      expect(find.text('Delete Song'), findsOneWidget);
+    });
+
+    screenTest('Delete Song asks, then drops it from the server, the player and the lists', (
+      tester,
+    ) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      final container = containerOf(tester);
+      container.read(playerProvider.notifier).setTrack(hype, queue: [hype, dynamite]);
+      await tester.pump();
+      final loads = music.calls.where((c) => c == 'allMusics').length;
+
+      await tester.tap(find.byTooltip('More options for Hype Boy').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Delete Song'));
+      await settle(tester);
+      expect(find.textContaining('It will be removed for everyone'), findsOneWidget);
+
+      // Cancel leaves it alone.
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(music.deleted, isEmpty);
+
+      await tester.tap(find.byTooltip('More options for Hype Boy').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Delete Song'));
+      await settle(tester);
+      await tester.tap(find.text('Delete'));
+      await settle(tester);
+
+      expect(music.deleted, ['3']);
+      expect(container.read(playerProvider).currentTrack, isNull);
+      expect(container.read(playerProvider).queue.map((t) => t.id), isNot(contains('3')));
+      expect(music.calls.where((c) => c == 'allMusics').length, greaterThan(loads));
+      expect(find.text('"Hype Boy" deleted'), findsOneWidget);
+    });
+
+    screenTest('Edit Lyrics loads them, checks them as you type, and saves', (tester) async {
+      setUpFakes();
+      music.onLyricsForEditing = (id) async => (lyrics: '(0:05) Hey', durationSeconds: 179.0);
+      await pump(tester, const PlaylistScreen());
+
+      await tester.tap(find.byTooltip('More options for Hype Boy').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Edit Lyrics'));
+      await settle(tester);
+
+      expect(find.byType(EditLyricsScreen), findsOneWidget);
+      expect(find.widgetWithText(TextField, '(0:05) Hey'), findsOneWidget);
+      expect(find.text('Synced: 1 line, 0:05 to 0:05'), findsOneWidget);
+      Finder save() => find.widgetWithText(ChummeButton, 'Save Lyrics');
+      // Nothing changed yet.
+      expect(tester.widget<ChummeButton>(save()).onPressed, isNull);
+
+      // Past the song's 2:59: not saved.
+      await tester.enterText(find.byType(TextField), '(0:05) Hey (3:30) Bye');
+      await tester.pump();
+      expect(find.text('3:30 is after the song ends (2:59).'), findsOneWidget);
+      expect(tester.widget<ChummeButton>(save()).onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField), '(0:05) Hey (0:09) Boy (0:12)');
+      await tester.pump();
+      expect(find.text('Synced: 2 lines, 0:05 to 0:12'), findsOneWidget);
+      await tester.tap(save());
+      await settle(tester);
+
+      expect(music.savedLyrics.single, (id: '3', lyrics: '(0:05) Hey (0:09) Boy (0:12)'));
+      expect(find.byType(EditLyricsScreen), findsNothing);
+      expect(find.text('Lyrics saved'), findsOneWidget);
+    });
+
+    screenTest('Edit Lyrics asks before throwing away unsaved changes', (tester) async {
+      setUpFakes();
+      music.onLyricsForEditing = (id) async => (lyrics: 'Old words', durationSeconds: null);
+      await pump(tester, const PlaylistScreen());
+      await tester.tap(find.byTooltip('More options for Hype Boy').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Edit Lyrics'));
+      await settle(tester);
+
+      await tester.enterText(find.byType(TextField), 'New words');
+      await tester.pump();
+      await tester.tap(find.byIcon(PhosphorIconsBold.x));
+      await settle(tester);
+      expect(find.text('Discard changes?'), findsOneWidget);
+
+      await tester.tap(find.text('Keep editing'));
+      await settle(tester);
+      expect(find.byType(EditLyricsScreen), findsOneWidget);
+
+      await tester.tap(find.byIcon(PhosphorIconsBold.x));
+      await settle(tester);
+      await tester.tap(find.text('Discard'));
+      await settle(tester);
+      expect(find.byType(EditLyricsScreen), findsNothing);
+      expect(music.savedLyrics, isEmpty);
+    });
+
+    screenTest('a save the server refuses says why and stays', (tester) async {
+      setUpFakes();
+      music
+        ..onLyricsForEditing = ((id) async => (lyrics: 'Old', durationSeconds: null))
+        ..onMutation = ((call) async {
+          if (call == 'updateLyrics') {
+            throw ApiException(message: 'Not your song', kind: ApiErrorKind.server);
+          }
+        });
+      await pump(tester, const PlaylistScreen());
+      await tester.tap(find.byTooltip('More options for Hype Boy').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Edit Lyrics'));
+      await settle(tester);
+
+      await tester.enterText(find.byType(TextField), 'New');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ChummeButton, 'Save Lyrics'));
+      await settle(tester);
+
+      expect(find.text('Not your song'), findsOneWidget);
+      expect(find.byType(EditLyricsScreen), findsOneWidget);
+    });
+
     screenTest('Play Next and Add to Queue change the queue', (tester) async {
       setUpFakes();
       await pump(tester, const PlaylistScreen());
@@ -799,6 +949,54 @@ void main() {
       expect(find.byType(UploadSongScreen), findsNothing);
       expect(find.text('Recently Added'), findsOneWidget);
       expect(find.text('"Incomplete" uploaded'), findsOneWidget);
+    });
+
+    screenTest('timed lyrics show what was understood and go up as typed', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen(), overrides: uploadOverrides());
+      await openUpload(tester);
+      await tester.tap(find.text('Tap to select audio file'));
+      await settle(tester);
+
+      const typed =
+          '(0:09) Going back to the corner (0:14) Gonna camp (0:19) Got some words (0:33)';
+      await tester.enterText(find.byType(TextField).last, typed);
+      await tester.pump();
+
+      expect(find.text('Synced: 3 lines, 0:09 to 0:33'), findsOneWidget);
+      expect(find.text('Going back to the corner'), findsOneWidget);
+      expect(find.text('+ 1 more'), findsOneWidget);
+
+      await tester.tap(uploadButton());
+      await settle(tester);
+      expect(music.created.single.lyrics, typed);
+    });
+
+    screenTest('times that go backwards, or past the song, block the upload', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen(), overrides: uploadOverrides());
+      await openUpload(tester);
+      await tester.tap(find.text('Tap to select audio file'));
+      await settle(tester);
+
+      await tester.enterText(find.byType(TextField).last, '(0:14) A (0:09) B');
+      await tester.pump();
+      expect(find.text('(0:09) comes after (0:14). Times have to go forward.'), findsOneWidget);
+      expect(tester.widget<ChummeButton>(uploadButton()).onPressed, isNull);
+
+      // The fake song is 4:34 long.
+      await tester.enterText(find.byType(TextField).last, '(0:14) A (5:00) B');
+      await tester.pump();
+      expect(find.text('5:00 is after the song ends (4:34).'), findsOneWidget);
+      expect(tester.widget<ChummeButton>(uploadButton()).onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField).last, 'Just words');
+      await tester.pump();
+      expect(
+        find.text('No times found, so the lines will be spread evenly across the song.'),
+        findsOneWidget,
+      );
+      expect(tester.widget<ChummeButton>(uploadButton()).onPressed, isNotNull);
     });
 
     screenTest('a refused upload says why and stays, ready to retry', (tester) async {
