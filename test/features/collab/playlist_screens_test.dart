@@ -1,16 +1,20 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:chumme/app/router.dart';
 import 'package:chumme/core/api/api_exception.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
+import 'package:chumme/core/files/file_upload_repository.dart';
 import 'package:chumme/ds/chumme_theme.dart';
+import 'package:chumme/ds/widgets/widgets.dart';
 import 'package:chumme/features/collab/data/music_models.dart';
 import 'package:chumme/features/collab/data/music_repository.dart';
 import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/collab/providers/player_controller.dart';
 import 'package:chumme/features/collab/screens/collection_screens.dart';
 import 'package:chumme/features/collab/screens/playlist_screen.dart';
+import 'package:chumme/features/collab/screens/upload_song_screen.dart';
 import 'package:chumme/features/collab/widgets/mini_player_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../community/fake_voice_recorder.dart';
 import 'fakes.dart';
 
 /// [testWidgets] on a screen wide enough for the library's tab pills. The test
@@ -124,6 +129,7 @@ void main() {
               PlaylistDetailScreen(playlistId: s.uri.queryParameters['playlistId'] ?? ''),
         ),
         GoRoute(path: Routes.collabLiked, builder: (_, _) => const LikedSongsScreen()),
+        GoRoute(path: Routes.collabUploadSong, builder: (_, _) => const UploadSongScreen()),
         GoRoute(
           path: Routes.collabArtist,
           builder: (_, s) => ArtistDetailScreen(
@@ -314,6 +320,8 @@ void main() {
   group('create playlist', () {
     Future<void> openCreate(WidgetTester tester) async {
       await tester.tap(find.byIcon(PhosphorIconsBold.plus));
+      await openSheet(tester);
+      await tester.tap(find.text('Create Playlist'));
       await openSheet(tester);
     }
 
@@ -730,4 +738,98 @@ void main() {
       expect(containerOf(tester).read(likedIdsProvider), contains('1'));
     });
   });
+
+  group('upload song', () {
+    late FakeFileUploadRepository uploads;
+    late _FakeUploadDevice device;
+
+    List<Override> uploadOverrides() {
+      uploads = FakeFileUploadRepository();
+      device = _FakeUploadDevice();
+      return [
+        fileUploadRepositoryProvider.overrideWithValue(uploads),
+        songUploadDeviceProvider.overrideWithValue(device),
+      ];
+    }
+
+    Future<void> openUpload(WidgetTester tester) async {
+      await tester.tap(find.byIcon(PhosphorIconsBold.plus));
+      await openSheet(tester);
+      await tester.tap(find.text('Upload Song'));
+      await settle(tester);
+    }
+
+    Finder uploadButton() => find.widgetWithText(ChummeButton, 'Upload Song');
+
+    screenTest('the + menu opens it; Upload waits for a file and a title', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen(), overrides: uploadOverrides());
+      await openUpload(tester);
+
+      expect(find.text('Tap to select audio file'), findsOneWidget);
+      expect(tester.widget<ChummeButton>(uploadButton()).onPressed, isNull);
+    });
+
+    screenTest('fills title and artist from the file name, uploads, and lands on Songs', (
+      tester,
+    ) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen(), overrides: uploadOverrides());
+      await openUpload(tester);
+
+      await tester.tap(find.text('Tap to select audio file'));
+      await settle(tester);
+      expect(find.text('Sisqo - Incomplete (SPOTISAVER)_065420.mp3'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Incomplete'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Sisqo'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).last, 'Line one\nLine two');
+      await tester.tap(uploadButton());
+      await settle(tester);
+
+      expect(uploads.uploads.single.contentType, 'audio/mpeg');
+      expect(uploads.uploads.single.category, 'music');
+      final sent = music.created.single;
+      expect(sent.musicFileId, 'file-1');
+      expect(sent.title, 'Sisqo - Incomplete');
+      expect(sent.lyrics, 'Line one\nLine two');
+      expect(sent.duration, 274);
+
+      // Back on the library, Songs tab, reloaded.
+      expect(find.byType(UploadSongScreen), findsNothing);
+      expect(find.text('Recently Added'), findsOneWidget);
+      expect(find.text('"Incomplete" uploaded'), findsOneWidget);
+    });
+
+    screenTest('a refused upload says why and stays, ready to retry', (tester) async {
+      setUpFakes();
+      final overrides = uploadOverrides();
+      uploads.answer = () async =>
+          throw ApiException(message: 'File too large', kind: ApiErrorKind.server);
+      await pump(tester, const PlaylistScreen(), overrides: overrides);
+      await openUpload(tester);
+      await tester.tap(find.text('Tap to select audio file'));
+      await settle(tester);
+
+      await tester.tap(uploadButton());
+      await settle(tester);
+
+      expect(find.text('File too large'), findsOneWidget);
+      expect(music.created, isEmpty);
+      expect(find.byType(UploadSongScreen), findsOneWidget);
+      expect(tester.widget<ChummeButton>(uploadButton()).onPressed, isNotNull);
+    });
+  });
+}
+
+class _FakeUploadDevice extends SongUploadDevice {
+  @override
+  Future<PickedAudio?> pick() async => PickedAudio(
+    file: File('song.mp3'),
+    name: 'Sisqo - Incomplete (SPOTISAVER)_065420.mp3',
+    size: 3 * 1024 * 1024,
+  );
+
+  @override
+  Future<double?> duration(File file) async => 274;
 }

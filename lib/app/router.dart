@@ -23,6 +23,7 @@ import '../features/collab/screens/room_browser_screen.dart';
 import '../features/collab/screens/room_overview_screen.dart';
 import '../features/collab/screens/song_details_screen.dart';
 import '../features/collab/screens/song_list_screen.dart';
+import '../features/collab/screens/upload_song_screen.dart';
 import '../features/community/screens/chat_room_screen.dart';
 import '../features/community/screens/circles_screen.dart';
 import '../features/community/screens/subcategory_screen.dart';
@@ -74,6 +75,7 @@ abstract final class Routes {
   static const collabLiked = '/collab/playlist/liked';
   static const collabArtist = '/collab/playlist/artist'; // ?artistId=&name=
   static const collabAlbum = '/collab/playlist/album'; // ?albumId=
+  static const collabUploadSong = '/collab/playlist/upload'; // pops with the new Track
   static const collabRoomBrowser = '/collab/room-browser'; // "Find a room"
   static const collabSongList = '/collab/song-list'; // ?roomId=&inviteCode=
   static const collabSongDetails = '/collab/song-details'; // the full-screen player
@@ -409,6 +411,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ),
                   ),
                   GoRoute(path: 'liked', builder: (_, _) => const LikedSongsScreen()),
+                  GoRoute(path: 'upload', builder: (_, _) => const UploadSongScreen()),
                   GoRoute(
                     path: 'artist',
                     builder: (_, state) => ArtistDetailScreen(

@@ -105,13 +105,20 @@ class Track {
       json['url'],
     ].whereType<String>().where((s) => s.trim().isNotEmpty).firstOrNull;
 
-    final artistName = _str(artist?['name']) ?? _str(json['artist']);
+    final title = cleanUploadTitle(_str(json['title']) ?? '');
+    final recordArtist = [
+      _str(artist?['name']),
+      _str(json['artist']),
+    ].nonNulls.map((s) => s.trim()).where((s) => s.isNotEmpty).firstOrNull;
+
+    // Most uploads have no artist record, only "Artist - Song" as the title.
+    final fromTitle = recordArtist == null ? splitArtistTitle(title) : null;
 
     return Track(
       id: _str(json['id']) ?? '',
-      title: _str(json['title']) ?? 'Unknown',
-      artistId: _str(artist?['id']),
-      artistName: artistName != null && artistName.isNotEmpty ? artistName : null,
+      title: fromTitle?.title ?? (title.isEmpty ? 'Unknown' : title),
+      artistId: _str(artist?['id']) ?? (fromTitle == null ? null : titleArtistId(fromTitle.artist)),
+      artistName: recordArtist ?? fromTitle?.artist,
       albumId: _str(album?['id']),
       albumName: _str(album?['album']),
       albumGenre: _str(album?['genre']),
@@ -129,6 +136,57 @@ class Track {
 
   @override
   int get hashCode => id.hashCode;
+}
+
+/// A title as uploaded, without what the download tool and the uploader
+/// tacked on: "Sisqo - Incomplete (SPOTISAVER)_065420" → "Sisqo - Incomplete".
+String cleanUploadTitle(String raw) => raw
+    .replaceAll(RegExp(r'\s*\(SPOTISAVER\)', caseSensitive: false), '')
+    .replaceFirst(RegExp(r'_\d{4,}$'), '')
+    .replaceAll(RegExp(r'\s{2,}'), ' ')
+    .trim();
+
+/// "Sisqo - Incomplete" → artist Sisqo, title Incomplete. Splits at the first
+/// spaced dash (`-`, `–` or `—`); null when there's none, or either side would
+/// be empty. Unspaced dashes ("Jay-Z", "Spider-Man") are left alone.
+({String artist, String title})? splitArtistTitle(String title) {
+  final match = RegExp(r'\s+[-–—]\s+').firstMatch(title);
+  if (match == null) return null;
+  final artist = title.substring(0, match.start).trim();
+  final song = title.substring(match.end).trim();
+  if (artist.isEmpty || song.isEmpty) return null;
+  return (artist: artist, title: song);
+}
+
+/// The id an artist taken from a title goes by, so its songs group together
+/// (Artists tab, artist page) without a server record. Same name, same id.
+String titleArtistId(String name) => 'title:${name.trim().toLowerCase()}';
+
+/// Artists from [tracks] whose artist came from the title, for the ones
+/// [server] doesn't already list by name. Most-songs first, then A-Z.
+List<ArtistGroup> withTitleArtists(List<ArtistGroup> server, Iterable<Track> tracks) {
+  final known = {for (final a in server) a.name.trim().toLowerCase()};
+  final byId = <String, List<Track>>{};
+  for (final t in tracks) {
+    final id = t.artistId;
+    if (id == null || !id.startsWith('title:') || t.artistName == null) continue;
+    if (known.contains(t.artistName!.trim().toLowerCase())) continue;
+    byId.putIfAbsent(id, () => []).add(t);
+  }
+  final derived =
+      [
+        for (final MapEntry(key: id, value: list) in byId.entries)
+          ArtistGroup(
+            id: id,
+            name: list.first.artistName!,
+            imageUrl: list.map((t) => t.coverUrl).nonNulls.firstOrNull,
+            songCount: list.length,
+          ),
+      ]..sort((a, b) {
+        final byCount = b.songCount.compareTo(a.songCount);
+        return byCount != 0 ? byCount : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+  return [...server, ...derived];
 }
 
 /// Whether a payload is a song rather than some other file (an avatar). Records

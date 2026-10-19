@@ -86,6 +86,33 @@ class FakeMusicRepository extends MusicRepository {
   }
 
   @override
+  Future<List<Track>> allMusics({bool allowKaraoke = true, int pageSize = 100, int maxPages = 50}) {
+    calls.add('allMusics');
+    return onMusics();
+  }
+
+  /// What [createMusic] was sent, in order.
+  final created = <({String musicFileId, String title, String? lyrics, double? duration})>[];
+
+  @override
+  Future<Track> createMusic({
+    required String musicFileId,
+    required String title,
+    String? lyrics,
+    double? durationSeconds,
+  }) async {
+    calls.add('createMusic');
+    await onMutation('createMusic');
+    created.add((
+      musicFileId: musicFileId,
+      title: title,
+      lyrics: lyrics,
+      duration: durationSeconds,
+    ));
+    return Track.fromJson({'id': 'new-${created.length}', 'title': title});
+  }
+
+  @override
   Future<List<Track>> liked({int limit = 50}) {
     calls.add('liked');
     return onLiked();

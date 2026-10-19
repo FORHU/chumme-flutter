@@ -22,6 +22,42 @@ void main() {
       expect(t.difficulty, SongDifficulty.medium);
     });
 
+    test('takes the artist from an "Artist - Song" title when there is no record', () {
+      final t = Track.fromJson({'id': 's1', 'title': 'Sisqo - Incomplete (SPOTISAVER)_065420'});
+      expect(t.artistName, 'Sisqo');
+      expect(t.title, 'Incomplete');
+      expect(t.artistId, titleArtistId('sisqo'));
+
+      // A real artist record wins, and the title is kept whole.
+      final withRecord = Track.fromJson({
+        'id': 's2',
+        'title': 'AC - DC',
+        'musicArtist': {'id': 'a1', 'name': 'Band'},
+      });
+      expect(withRecord.artistName, 'Band');
+      expect(withRecord.title, 'AC - DC');
+    });
+
+    test('leaves titles without a spaced dash whole', () {
+      final t = Track.fromJson({'id': 's1', 'title': 'GRANRODEO  Punky Funky Love'});
+      expect(t.artistName, isNull);
+      expect(t.title, 'GRANRODEO Punky Funky Love');
+      expect(splitArtistTitle('Jay-Z Song'), isNull);
+      expect(splitArtistTitle(' - Song'), isNull);
+      expect(splitArtistTitle('A – B - C'), (artist: 'A', title: 'B - C'));
+    });
+
+    test('withTitleArtists adds title artists the server does not list', () {
+      final tracks = [
+        Track.fromJson({'id': '1', 'title': 'Kiyo - Ikaw Lang_072054'}),
+        Track.fromJson({'id': '2', 'title': 'kiyo - Other'}),
+        Track.fromJson({'id': '3', 'title': 'BTS - Dynamite'}),
+      ];
+      final artists = withTitleArtists(const [ArtistGroup(id: 'a1', name: 'BTS')], tracks);
+      expect([for (final a in artists) a.name], ['BTS', 'Kiyo']);
+      expect(artists.last.songCount, 2);
+    });
+
     test('finds the file under whichever key the endpoint used', () {
       expect(
         Track.fromJson({'id': '1', 'file_url': 'cdn.test/a.mp3'}).fileUrl,
