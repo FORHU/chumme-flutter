@@ -35,14 +35,14 @@ class _StubAdapter implements HttpClientAdapter {
 }
 
 /// `GET /music/:id` as the server answers it, lyrics on the audio file.
-Map<String, Object?> _song({Object? transcription, Object? duration = 241}) => {
+Map<String, Object?> _song({Object? transcription, Object? duration = 241, String? cover}) => {
   'data': {
     'id': 'm9',
     'title': 'The Script - The Man Who Cant Be Moved',
     'duration': duration,
     'musicFile': {
       'fileUrl': 'cdn.test/song.mp3',
-      'metaData': {'transcription': ?transcription},
+      'metaData': {'transcription': ?transcription, 'coverUrl': ?cover},
     },
   },
 };
@@ -101,6 +101,23 @@ void main() {
       expect(sent('POST')['meta_data'], isEmpty);
       expect(sent('POST').containsKey('hasWordTiming'), isFalse);
     });
+
+    test('the cover goes in meta_data, with lyrics or without', () async {
+      await repo.createMusic(musicFileId: 'file-1', title: 'T', coverUrl: 'https://cdn.test/c.jpg');
+      expect(sent('POST')['meta_data'], {'coverUrl': 'https://cdn.test/c.jpg'});
+
+      api.requests.clear();
+      await repo.createMusic(
+        musicFileId: 'file-1',
+        title: 'T',
+        lyrics: 'Line one',
+        coverUrl: 'https://cdn.test/c.jpg',
+      );
+      expect(sent('POST')['meta_data'], {
+        'transcription': {'text': 'Line one'},
+        'coverUrl': 'https://cdn.test/c.jpg',
+      });
+    });
   });
 
   group('lyricsForEditing', () {
@@ -142,12 +159,38 @@ void main() {
 
       await repo.updateLyrics('m9', '(0:05) A (0:10) B');
 
-      expect(only('PATCH').path, '/api/v1/music/update/m9');
+      expect(api.requests.map((r) => '${r.method} ${r.path}'), [
+        'GET /api/v1/music/m9',
+        'PATCH /api/v1/music/update/m9',
+        'GET /api/v1/music/m9',
+      ]);
       expect(sent('PATCH'), {
         'meta_data': {'transcription': timed.toTranscription()},
         'hasWordTiming': true,
       });
-      expect(only('GET').path, '/api/v1/music/m9');
+    });
+
+    test('keeps the cover the song has', () async {
+      serve(
+        (o) => o.method == 'PATCH'
+            ? {'message': 'Music updated'}
+            : _song(transcription: {'text': 'New lyrics'}, cover: 'https://cdn.test/c.jpg'),
+      );
+
+      await repo.updateLyrics('m9', 'New lyrics');
+      expect(sent('PATCH')['meta_data'], {
+        'transcription': {'text': 'New lyrics'},
+        'coverUrl': 'https://cdn.test/c.jpg',
+      });
+
+      serve(
+        (o) => o.method == 'PATCH' ? {'message': 'ok'} : _song(cover: 'https://cdn.test/c.jpg'),
+      );
+      await repo.updateLyrics('m9', '');
+      expect(sent('PATCH')['meta_data'], {
+        'transcription': {'text': ''},
+        'coverUrl': 'https://cdn.test/c.jpg',
+      });
     });
 
     test('says so when the server did not keep them', () async {
@@ -189,7 +232,40 @@ void main() {
         repo.updateLyrics('m9', 'A'),
         throwsA(isA<ApiException>().having((e) => e.message, 'message', 'Not your song')),
       );
-      expect(api.requests.where((r) => r.method == 'GET'), isEmpty);
+      // Read for the cover, but not read back.
+      expect(api.requests.map((r) => r.method), ['GET', 'PATCH']);
+    });
+  });
+
+  group('playlist cover', () {
+    setUp(
+      () => serve(
+        (_) => {
+          'data': {'id': 'p1', 'name': 'Faves'},
+        },
+      ),
+    );
+
+    test('create sends it as imageUrl, and leaves out an empty one', () async {
+      await repo.createPlaylist(name: 'Faves', imageUrl: 'https://cdn.test/p.jpg');
+      expect(sent('POST')['imageUrl'], 'https://cdn.test/p.jpg');
+
+      api.requests.clear();
+      await repo.createPlaylist(name: 'Faves', imageUrl: '');
+      expect(sent('POST').containsKey('imageUrl'), isFalse);
+    });
+
+    test('update sends a new one, an empty one to take it off, or none', () async {
+      await repo.updatePlaylist('p1', imageUrl: 'https://cdn.test/p.jpg');
+      expect(sent('PATCH'), {'imageUrl': 'https://cdn.test/p.jpg'});
+
+      api.requests.clear();
+      await repo.updatePlaylist('p1', imageUrl: '');
+      expect(sent('PATCH'), {'imageUrl': ''});
+
+      api.requests.clear();
+      await repo.updatePlaylist('p1', name: 'Best of');
+      expect(sent('PATCH'), {'name': 'Best of'});
     });
   });
 

@@ -92,7 +92,8 @@ class FakeMusicRepository extends MusicRepository {
   }
 
   /// What [createMusic] was sent, in order.
-  final created = <({String musicFileId, String title, String? lyrics, double? duration})>[];
+  final created =
+      <({String musicFileId, String title, String? lyrics, double? duration, String? coverUrl})>[];
 
   @override
   Future<Track> createMusic({
@@ -100,6 +101,7 @@ class FakeMusicRepository extends MusicRepository {
     required String title,
     String? lyrics,
     double? durationSeconds,
+    String? coverUrl,
   }) async {
     calls.add('createMusic');
     await onMutation('createMusic');
@@ -108,6 +110,7 @@ class FakeMusicRepository extends MusicRepository {
       title: title,
       lyrics: lyrics,
       duration: durationSeconds,
+      coverUrl: coverUrl,
     ));
     return Track.fromJson({'id': 'new-${created.length}', 'title': title});
   }
@@ -183,17 +186,26 @@ class FakeMusicRepository extends MusicRepository {
     required String name,
     String? description,
     bool? isPublic,
+    String? imageUrl,
   }) async {
-    calls.add('create $name | $description | public=$isPublic');
+    calls.add('create $name | $description | public=$isPublic${_image(imageUrl)}');
     await onMutation('create');
     return Playlist(id: 'new${++_created}', name: name, description: description ?? '');
   }
 
   @override
-  Future<void> updatePlaylist(String id, {String? name, String? description}) async {
-    calls.add('update $id $name | $description');
+  Future<void> updatePlaylist(
+    String id, {
+    String? name,
+    String? description,
+    String? imageUrl,
+  }) async {
+    calls.add('update $id $name | $description${_image(imageUrl)}');
     await onMutation('update');
   }
+
+  /// A cover in a call's line, left out when there's none.
+  static String _image(String? imageUrl) => imageUrl == null ? '' : ' | image=$imageUrl';
 
   @override
   Future<void> deletePlaylist(String id) async {

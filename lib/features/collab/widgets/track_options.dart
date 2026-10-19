@@ -7,7 +7,6 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
-import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../data/lyrics_alignment.dart';
@@ -23,8 +22,9 @@ import 'options_sheet.dart';
 ///
 /// [queue] is what plays after the song when Play is chosen; [playlistId] and
 /// [playlistName] label it in the player. [onRemoveFromPlaylist] adds a
-/// "Remove from playlist" row. Songs you uploaded also get Edit Lyrics and
-/// Delete Song, which RN doesn't have.
+/// "Remove from playlist" row. Every song also gets Edit Lyrics and Delete
+/// Song, which RN doesn't have; the server has the last word on whose songs
+/// those go through for, and a refusal shows its message.
 Future<void> showTrackOptions(
   BuildContext context,
   WidgetRef ref,
@@ -39,8 +39,6 @@ Future<void> showTrackOptions(
   final isCurrent = state.currentTrack?.id == track.id;
   final isLiked = ref.read(likedIdsProvider).contains(track.id);
   final messenger = ScaffoldMessenger.of(context);
-  final me = ref.read(currentUserProvider)?.id;
-  final isMine = me != null && me.isNotEmpty && track.ownerId == me;
 
   return showOptionsSheet(
     context,
@@ -89,12 +87,11 @@ Future<void> showTrackOptions(
         label: 'Add to Playlist',
         onPressed: () => showPlaylistPicker(context, ref, track),
       ),
-      if (isMine)
-        SheetAction(
-          icon: PhosphorIconsRegular.textAa,
-          label: 'Edit Lyrics',
-          onPressed: () => context.push(Routes.collabEditLyricsLocation(track.id, track.title)),
-        ),
+      SheetAction(
+        icon: PhosphorIconsRegular.textAa,
+        label: 'Edit Lyrics',
+        onPressed: () => context.push(Routes.collabEditLyricsLocation(track.id, track.title)),
+      ),
       if (onRemoveFromPlaylist != null)
         SheetAction(
           icon: PhosphorIconsRegular.trash,
@@ -102,13 +99,12 @@ Future<void> showTrackOptions(
           destructive: true,
           onPressed: () => onRemoveFromPlaylist(track),
         ),
-      if (isMine)
-        SheetAction(
-          icon: PhosphorIconsRegular.trash,
-          label: 'Delete Song',
-          destructive: true,
-          onPressed: () => confirmDeleteSong(context, ref, track),
-        ),
+      SheetAction(
+        icon: PhosphorIconsRegular.trash,
+        label: 'Delete Song',
+        destructive: true,
+        onPressed: () => confirmDeleteSong(context, ref, track),
+      ),
     ],
   );
 }

@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/files/device_files.dart';
+import '../../../core/files/file_upload_repository.dart';
+import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
@@ -42,7 +47,7 @@ Future<Playlist?> showCreatePlaylistSheet(
   builder: (_) => _PlaylistForm(initialTracks: initialTracks),
 );
 
-/// Rename / re-describe. Returns true once saved.
+/// Rename, re-describe, change the cover. Returns true once saved.
 Future<bool?> showEditPlaylistSheet(BuildContext context, Playlist playlist) =>
     showModalBottomSheet<bool>(
       context: context,
@@ -85,13 +90,62 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
   bool _saving = false;
   String? _failure;
 
+  /// A new cover, picked but not uploaded yet.
+  PickedImage? _cover;
+
+  /// The playlist's cover is to come off.
+  bool _coverRemoved = false;
+
   bool get _isEdit => widget.editing != null;
+  String? get _savedCoverUrl => _coverRemoved ? null : widget.editing?.coverUrl;
+  bool get _hasCover => _cover != null || _savedCoverUrl != null;
 
   @override
   void dispose() {
     _name.dispose();
     _description.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickCover() async {
+    final PickedImage? image;
+    try {
+      image = await ref.read(imagePickerDeviceProvider).pick();
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _failure = e.message);
+      return;
+    } on Object catch (e) {
+      Log.warn('[Playlist] Cover pick failed: $e');
+      if (mounted) setState(() => _failure = 'Could not open that image.');
+      return;
+    }
+    if (image == null || !mounted) return;
+    setState(() {
+      _cover = image;
+      _coverRemoved = false;
+      _failure = null;
+    });
+  }
+
+  void _removeCover() => setState(() {
+    _cover = null;
+    _coverRemoved = true;
+  });
+
+  /// What to send as `imageUrl`: the new cover's URL once it's uploaded, ''
+  /// to take the cover off, or null to leave it.
+  Future<String?> _coverUrlToSave() async {
+    final cover = _cover;
+    if (cover == null) return _coverRemoved ? '' : null;
+    final uploaded = await ref
+        .read(fileUploadRepositoryProvider)
+        .upload(
+          cover.file,
+          category: 'images',
+          contentType: cover.contentType,
+          filename: 'playlist_cover.${cover.extension}',
+        );
+    return uploaded.fileUrl;
   }
 
   Future<void> _submit() async {
@@ -108,12 +162,14 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
     final repo = ref.read(musicRepositoryProvider);
     final navigator = Navigator.of(context);
     try {
+      final imageUrl = await _coverUrlToSave();
       if (_isEdit) {
         final id = widget.editing!.id;
         await repo.updatePlaylist(
           id,
           name: _name.text.trim(),
           description: _description.text.trim(),
+          imageUrl: imageUrl,
         );
         ref
           ..invalidate(playlistsProvider)
@@ -124,6 +180,7 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
           name: _name.text.trim(),
           description: _description.text.trim(),
           isPublic: _public,
+          imageUrl: imageUrl,
         );
         // One at a time: the server numbers them in the order they arrive.
         for (final track in _picked.values) {
@@ -138,7 +195,39 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
         _saving = false;
         _failure = e.message;
       });
+    } on FileSystemException catch (e) {
+      Log.warn('[Playlist] Could not read the cover: $e');
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _failure = 'Could not read that image. Please choose it again.';
+      });
     }
+  }
+
+  /// The cover as it will be: the one just picked, the saved one, or a tile.
+  Widget _coverPreview(BuildContext context) {
+    const size = 88.0;
+    final placeholder = Artwork(
+      imageUrl: _savedCoverUrl,
+      size: size,
+      radius: 10,
+      fallbackKey: widget.editing?.name ?? '',
+      icon: PhosphorIconsRegular.image,
+    );
+    final cover = _cover;
+    if (cover == null) return placeholder;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Image.file(
+        cover.file,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+        errorBuilder: (_, _, _) => placeholder,
+      ),
+    );
   }
 
   @override
@@ -156,6 +245,52 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
           spacing: ChummeSpace.s3,
           children: [
             Text(_isEdit ? 'Edit playlist' : 'New playlist', style: t.titleLarge),
+            Row(
+              spacing: ChummeSpace.s4,
+              children: [
+                // The buttons beside it say the same to a screen reader.
+                ExcludeSemantics(
+                  child: GestureDetector(
+                    onTap: _saving ? null : _pickCover,
+                    child: _coverPreview(context),
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: ChummeSpace.s2,
+                    children: [
+                      Text('Cover', style: t.titleSmall),
+                      Text(
+                        _hasCover
+                            ? 'Shown on the playlist and in your library.'
+                            : "Optional. Without one, the first song's cover shows.",
+                        style: t.bodySmall?.copyWith(color: c.textMuted),
+                      ),
+                      Wrap(
+                        spacing: ChummeSpace.s2,
+                        runSpacing: ChummeSpace.s2,
+                        children: [
+                          ChummeButton(
+                            label: _hasCover ? 'Change cover' : 'Choose image',
+                            size: ChummeButtonSize.sm,
+                            variant: ChummeButtonVariant.secondary,
+                            onPressed: _saving ? null : _pickCover,
+                          ),
+                          if (_hasCover)
+                            ChummeButton(
+                              label: 'Remove',
+                              size: ChummeButtonSize.sm,
+                              variant: ChummeButtonVariant.ghost,
+                              onPressed: _saving ? null : _removeCover,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
             TextField(
               controller: _name,
               textInputAction: TextInputAction.next,
