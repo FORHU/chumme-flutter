@@ -22,6 +22,18 @@ void main() {
       expect(t.difficulty, SongDifficulty.medium);
     });
 
+    test("an upload's own cover, kept on its file, comes before the album's", () {
+      final t = Track.fromJson({
+        'id': 's1',
+        'title': 'Dynamite',
+        'musicAlbum': {'id': 'al1', 'imageUrl': 'cdn.test/album.jpg'},
+        'musicFile': {
+          'metaData': {'coverUrl': 'cdn.test/own.jpg'},
+        },
+      });
+      expect(t.coverUrl, 'https://cdn.test/own.jpg');
+    });
+
     test('takes the artist from an "Artist - Song" title when there is no record', () {
       final t = Track.fromJson({'id': 's1', 'title': 'Sisqo - Incomplete (SPOTISAVER)_065420'});
       expect(t.artistName, 'Sisqo');
@@ -132,17 +144,27 @@ void main() {
         'id': 'p1',
         'name': 'Faves',
         'description': 'Mine',
-        'coverImageUrl': '',
-        'imageUrl': 'cdn.test/p.jpg',
+        'imageUrl': '',
+        'coverImageUrl': 'cdn.test/p.jpg',
         'MusicSubPlaylist': [
           {'id': 'b', 'title': 'B', 'order': 1},
           {'id': 'a', 'title': 'A', 'order': 0},
         ],
       });
       expect([for (final t in p.tracks) t.id], ['a', 'b']);
-      // The empty cover doesn't shadow the image.
+      // The empty image doesn't shadow the cover.
       expect(p.coverUrl, 'https://cdn.test/p.jpg');
       expect(p.trackCount, 2);
+    });
+
+    test('imageUrl, the one create and edit write, wins over coverImageUrl', () {
+      final p = Playlist.fromJson({
+        'id': 'p1',
+        'name': 'Faves',
+        'imageUrl': 'cdn.test/mine.jpg',
+        'coverImageUrl': 'cdn.test/other.jpg',
+      });
+      expect(p.coverUrl, 'https://cdn.test/mine.jpg');
     });
 
     test('artwork falls back to the first track with a cover', () {
