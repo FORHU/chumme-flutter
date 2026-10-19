@@ -103,6 +103,138 @@ void main() {
     });
   });
 
+  group('parseTimedLyrics', () {
+    const pasted =
+        '(0:09) Going back to the corner where I first saw you '
+        "(0:14) Gonna camp in my sleeping bag, I'm not gonna move "
+        '(0:19) Got some words on cardboard, got your picture in my head '
+        '(0:24) Saying, if you see this girl, can you tell her where I am? '
+        "(0:29) Some try to hand me money, they don't understand (0:33)";
+
+    List<double> starts(TimedLyrics t) => [for (final s in t.segments) s.start];
+    List<String> texts(TimedLyrics t) => [for (final s in t.segments) s.text];
+
+    test('reads times inline; a last time with no words is where singing stops', () {
+      final t = parseTimedLyrics(pasted)!;
+      expect(starts(t), [9, 14, 19, 24, 29, 33]);
+      expect([for (final s in t.segments) s.end], [14, 19, 24, 29, 33, null]);
+      expect(texts(t).first, 'Going back to the corner where I first saw you');
+      expect(texts(t)[3], 'Saying, if you see this girl, can you tell her where I am?');
+      expect(texts(t).last, lyricBreakText);
+      expect(t.lineCount, 5);
+      expect(t.lastTime, 33);
+      expect(t.toText().split('\n'), hasLength(6));
+    });
+
+    test('a code fence pasted along with the lyrics is not a line', () {
+      final t = parseTimedLyrics('```(0:09) Going back (0:14) Gonna camp\n```')!;
+      expect(texts(t), ['Going back', 'Gonna camp']);
+      expect(starts(t), [9, 14]);
+    });
+
+    test('reads one per line, LRC brackets, fractions and hours', () {
+      final t = parseTimedLyrics('[00:09.50] First\n[0:12] Second\n(1:02:03) Third')!;
+      expect(starts(t), [9.5, 12, 3723]);
+      expect(texts(t), ['First', 'Second', 'Third']);
+    });
+
+    test('lines without a time share the gap to the next one', () {
+      final t = parseTimedLyrics('(0:10) A\nB\n(0:20) C\nD')!;
+      expect(starts(t), [10, 15, 20, 23]);
+    });
+
+    test('words before the first time start at 0:00', () {
+      expect(starts(parseTimedLyrics('Intro\n(0:05) A')!), [0, 5]);
+    });
+
+    test('a time with no words mid-song is an instrumental break', () {
+      final t = parseTimedLyrics('(0:05) A (0:10) (0:20) B')!;
+      expect(texts(t), ['A', lyricBreakText, 'B']);
+      expect(starts(t), [5, 10, 20]);
+      expect(t.segments[1].end, 20);
+    });
+
+    test('plain lyrics, and brackets that are not times, are not timed', () {
+      expect(parseTimedLyrics('Going back to the corner\nGonna camp'), isNull);
+      expect(parseTimedLyrics('(Chorus) [x2] (0:75)'), isNull);
+      expect(parseTimedLyrics(''), isNull);
+      expect(parseTimedLyrics('(0:09) (0:14)'), isNull);
+    });
+
+    test('a time that goes backwards says which', () {
+      expect(
+        () => parseTimedLyrics('(0:14) A (0:09) B'),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            '(0:09) comes after (0:14). Times have to go forward.',
+          ),
+        ),
+      );
+    });
+
+    test('goes up in the shape of the server’s own timed songs', () {
+      final json = parseTimedLyrics('(0:05) A (0:10) B (0:12)')!.toTranscription();
+      expect(json, {
+        // The times stay in the text too, in case only the text is kept.
+        'text': '(0:05) A\n(0:10) B\n(0:12)',
+        'segments': [
+          {'id': 0, 'start': 5.0, 'end': 10.0, 'text': 'A'},
+          {'id': 1, 'start': 10.0, 'end': 12.0, 'text': 'B'},
+          {'id': 2, 'start': 12.0, 'text': lyricBreakText},
+        ],
+      });
+    });
+
+    test('back to text reads back the same', () {
+      final t = parseTimedLyrics(
+        '[00:09.50] First (0:14) Second\nSecond and a half (0:20) (1:02:03) Last',
+      )!;
+      final again = parseTimedLyrics(t.toText())!;
+      expect(starts(again), starts(t));
+      expect(texts(again), texts(t));
+      expect(t.toText().split('\n').first, '(0:09.5) First');
+    });
+
+    test('formatLyricTime writes m:ss, with hundredths only when there are some', () {
+      expect(formatLyricTime(9), '0:09');
+      expect(formatLyricTime(62.5), '1:02.5');
+      expect(formatLyricTime(15.25), '0:15.25');
+      expect(formatLyricTime(14.999999), '0:15');
+      expect(formatLyricTime(3723), '62:03');
+      expect(formatLyricTime(-1), '0:00');
+    });
+
+    test('editableLyrics shows timed segments with their times, else the text', () {
+      expect(
+        editableLyrics({
+          'text': 'A\nB',
+          'segments': [
+            {'id': 0, 'start': 5.6, 'end': 8.7, 'text': 'A'},
+            {'id': 1, 'start': 8.7, 'end': 11.7, 'text': 'B'},
+          ],
+        }),
+        '(0:05.6) A\n(0:08.7) B',
+      );
+      expect(editableLyrics({'text': ' Line one\nLine two '}), 'Line one\nLine two');
+      expect(editableLyrics(null), '');
+    });
+
+    test('karaoke follows times typed into plain text, with nothing to align', () {
+      final song = parseKaraokeSong(record(text: pasted));
+      expect([for (final l in song.lyrics) l.time], [9, 14, 19, 24, 29, 33]);
+      expect(song.lyrics.last.text, lyricBreakText);
+      expect(song.lyricsText, isNull);
+      expect(song.needsTiming, isFalse);
+    });
+
+    test('karaoke spreads text with out-of-order times evenly, as plain lyrics', () {
+      final song = parseKaraokeSong(record(text: '(0:14) A\n(0:09) B', duration: 100));
+      expect([for (final l in song.lyrics) l.time], [0, 50]);
+    });
+  });
+
   group('currentLyricIndex', () {
     const lines = [
       LyricLine(time: 5, text: 'a'),
