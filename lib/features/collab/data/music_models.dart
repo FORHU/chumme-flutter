@@ -27,6 +27,19 @@ String? resolveImageUrl(Object? field) {
   return url.startsWith('http') ? url : 'https://$url';
 }
 
+/// What `/music/create` stored from the `meta_data` it was sent (the lyrics,
+/// the cover): on the song's audio file, under whichever spelling the endpoint
+/// answers with.
+Json? songFileMetaData(Json record) {
+  final file = record['musicFile'];
+  if (file is! Map) return null;
+  return [file['metaData'], file['metadata'], file['meta_data']].whereType<Json>().firstOrNull;
+}
+
+/// Where in [songFileMetaData] an upload keeps the picture embedded in its
+/// audio file. Songs have no cover field of their own on the API.
+const songCoverKey = 'coverUrl';
+
 /// `125.4` → `2:05`. Empty when the length is unknown, as in RN `formatSeconds`.
 String formatSeconds(num? seconds) {
   if (seconds == null || seconds.isNaN || seconds.isInfinite || seconds < 0) return '';
@@ -75,7 +88,7 @@ class Track {
   /// Position within a playlist, when returned nested under one.
   final int? order;
 
-  /// The user who uploaded it: the only one offered Edit Lyrics and Delete.
+  /// The user who uploaded it.
   final String? ownerId;
 
   String get artistLabel => artistName ?? '';
@@ -87,8 +100,10 @@ class Track {
     final file = _map(json['musicFile']);
 
     // First candidate that resolves, not `??`: the API sends '' for a missing
-    // image, and `??` would let it shadow a usable one.
+    // image, and `??` would let it shadow a usable one. The song's own
+    // picture, from its uploaded file, comes before its album's.
     final cover = [
+      songFileMetaData(json)?[songCoverKey],
       album?['imageUrl'],
       album?['coverImageUrl'],
       _map(album?['musicArtist'])?['imageUrl'],
@@ -264,7 +279,8 @@ class Playlist {
       id: _str(json['id']) ?? '',
       name: _str(json['name']) ?? 'Playlist',
       description: _str(json['description']) ?? '',
-      coverUrl: resolveImageUrl(json['coverImageUrl']) ?? resolveImageUrl(json['imageUrl']),
+      // `imageUrl` first: it's the one create and edit write.
+      coverUrl: resolveImageUrl(json['imageUrl']) ?? resolveImageUrl(json['coverImageUrl']),
       tracks: tracks,
     );
   }

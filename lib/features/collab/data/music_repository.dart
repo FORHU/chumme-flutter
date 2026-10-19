@@ -103,6 +103,10 @@ class MusicRepository {
   /// `segments`, so karaoke follows them on every device; without, as plain
   /// text, spread evenly. RN `uploadMusicWithLyrics`, which only sends text.
   ///
+  /// [coverUrl] is the picture that was embedded in the audio file, uploaded
+  /// as an image. Songs have no cover field, so it goes in `meta_data` next to
+  /// the lyrics, where [Track.fromJson] reads it back.
+  ///
   /// Throws [FormatException] if the times go backwards; check with
   /// [parseTimedLyrics] first.
   Future<Track> createMusic({
@@ -110,6 +114,7 @@ class MusicRepository {
     required String title,
     String? lyrics,
     double? durationSeconds,
+    String? coverUrl,
   }) async {
     final text = lyrics?.trim() ?? '';
     final res = await guardApi(
@@ -119,7 +124,10 @@ class MusicRepository {
           'musicFileId': musicFileId,
           'title': title,
           'release_date': DateTime.now().toUtc().toIso8601String(),
-          if (text.isEmpty) 'meta_data': const <String, Object>{} else ..._lyricsFields(text),
+          if (text.isEmpty)
+            'meta_data': {songCoverKey: ?coverUrl}
+          else
+            ..._lyricsFields(text, coverUrl: coverUrl),
           if (durationSeconds != null && durationSeconds > 0) 'duration': durationSeconds.round(),
         },
       ),
@@ -144,17 +152,23 @@ class MusicRepository {
   /// say what was stored, so the song is read back, and an [ApiException]
   /// thrown if the lyrics didn't take.
   ///
+  /// The `meta_data` sent can replace the file's metadata whole, so the
+  /// song's cover is read first and sent again with the lyrics.
+  ///
   /// Throws [FormatException] if the times go backwards.
   Future<void> updateLyrics(String id, String lyrics) async {
     final text = lyrics.trim();
+    final cover = songFileMetaData(await _record(id))?[songCoverKey];
+    final coverUrl = cover is String && cover.isNotEmpty ? cover : null;
     final fields = text.isEmpty
         ? {
             'meta_data': {
               'transcription': {'text': ''},
+              songCoverKey: ?coverUrl,
             },
             'hasWordTiming': false,
           }
-        : _lyricsFields(text);
+        : _lyricsFields(text, coverUrl: coverUrl);
     final res = await guardApi(() => _dio.patch<Object?>('/api/v1/music/update/$id', data: fields));
     _throwIfErrorEnvelope(res.data);
 
@@ -178,11 +192,12 @@ class MusicRepository {
   /// `segments` when it carries timestamps ("(0:09) Going back…"), so karaoke
   /// follows them on every device, else plain text, spread evenly.
   /// `hasWordTiming` is what the server's own timed songs carry.
-  static Json _lyricsFields(String text) {
+  static Json _lyricsFields(String text, {String? coverUrl}) {
     final timed = parseTimedLyrics(text);
     return {
       'meta_data': {
         'transcription': timed?.toTranscription() ?? {'text': text},
+        songCoverKey: ?coverUrl,
       },
       'hasWordTiming': timed != null,
     };
@@ -197,15 +212,7 @@ class MusicRepository {
   /// The transcription, on the audio file's metadata where `/music/create`
   /// puts it, or copied to the record's root as `GET /music/:id` also has it.
   static Json? _transcriptionOf(Json record) {
-    final file = record['musicFile'];
-    final meta = file is Map
-        ? [
-            file['metaData'],
-            file['metadata'],
-            file['meta_data'],
-          ].whereType<Map<String, dynamic>>().firstOrNull
-        : null;
-    final transcription = meta?['transcription'] ?? record['transcription'];
+    final transcription = songFileMetaData(record)?['transcription'] ?? record['transcription'];
     return transcription is Map<String, dynamic> ? transcription : null;
   }
 
@@ -243,11 +250,13 @@ class MusicRepository {
     return Playlist.fromJson(unwrapObject(res.data));
   }
 
-  /// `POST /api/v1/playlists/create`. Blank fields are left out.
+  /// `POST /api/v1/playlists/create`. Blank fields are left out. [imageUrl]
+  /// is the cover, an uploaded image.
   Future<Playlist> createPlaylist({
     required String name,
     String? description,
     bool? isPublic,
+    String? imageUrl,
   }) async {
     final res = await guardApi(
       () => _dio.post<Object?>(
@@ -256,18 +265,25 @@ class MusicRepository {
           'name': name,
           if (description != null && description.trim().isNotEmpty) 'description': description,
           'isPublic': ?isPublic,
+          if (imageUrl != null && imageUrl.isNotEmpty) 'imageUrl': imageUrl,
         },
       ),
     );
     return Playlist.fromJson(unwrapObject(res.data));
   }
 
-  /// `PATCH /api/v1/playlists/:id`.
-  Future<void> updatePlaylist(String id, {String? name, String? description}) async {
+  /// `PATCH /api/v1/playlists/:id`. Null leaves a field as it is; an empty
+  /// [imageUrl] takes the cover off, and the first song's shows instead.
+  Future<void> updatePlaylist(
+    String id, {
+    String? name,
+    String? description,
+    String? imageUrl,
+  }) async {
     await guardApi(
       () => _dio.patch<Object?>(
         '/api/v1/playlists/$id',
-        data: {'name': ?name, 'description': ?description},
+        data: {'name': ?name, 'description': ?description, 'imageUrl': ?imageUrl},
       ),
     );
   }
