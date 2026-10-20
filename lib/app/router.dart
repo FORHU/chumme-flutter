@@ -90,6 +90,10 @@ abstract final class Routes {
   static const collabLobby = '/collab/lobby'; // see [collabLobbyLocation]
   static const profile = '/profile';
   static const blockedAccounts = '/profile/blocked-accounts';
+  // Your own collections, opened from Profile. The same screens as under
+  // Collab, kept in this tab's stack so opening one doesn't switch tabs.
+  static const profileLiked = '/profile/liked';
+  static const profilePlaylist = '/profile/playlist'; // ?playlistId=
   static const settings = '/profile/settings'; // RN app/settings.tsx
   static const securityLogin = '/profile/settings/security';
   static const notificationSettings = '/profile/settings/notifications';
@@ -117,6 +121,9 @@ abstract final class Routes {
 
   static String collabPlaylistLocation(String playlistId) =>
       withQuery(collabPlaylistDetail, {'playlistId': playlistId});
+
+  static String profilePlaylistLocation(String playlistId) =>
+      withQuery(profilePlaylist, {'playlistId': playlistId});
 
   static String collabArtistLocation(String artistId, String name) =>
       withQuery(collabArtist, {'artistId': artistId, 'name': name});
@@ -515,6 +522,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             const ProfileScreen(),
             routes: [
               GoRoute(path: 'blocked-accounts', builder: (_, _) => const BlockedAccountsScreen()),
+              GoRoute(path: 'liked', builder: (_, _) => const LikedSongsScreen()),
+              GoRoute(
+                path: 'playlist',
+                builder: (_, state) =>
+                    PlaylistDetailScreen(playlistId: state.uri.queryParameters['playlistId'] ?? ''),
+              ),
               GoRoute(
                 path: 'settings',
                 builder: (_, _) => const SettingsScreen(),

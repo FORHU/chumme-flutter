@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,11 @@ import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
+import '../../collab/data/music_models.dart';
+import '../../collab/providers/library_providers.dart';
+import '../../collab/providers/liked_songs.dart';
+import '../../collab/widgets/artwork.dart';
+import '../../collab/widgets/playlist_sheets.dart';
 import '../../moderation/providers/blocked_users_provider.dart';
 import '../providers/user_level_provider.dart';
 import '../widgets/edit_profile_sheet.dart';
@@ -18,11 +25,15 @@ import '../widgets/level_card.dart';
 /// The Profile tab. Port of RN `app/(tabs)/profile.tsx`, limited to what the
 /// Flutter app can back with real screens so far.
 ///
-/// Not ported yet, each waiting on its feature: My Recordings, Liked Songs,
-/// Collabs and Playlists (Collab), and the first-visit coach marks. The
-/// library search goes with them; it only filtered those rows.
+/// Not ported yet: the first-visit coach marks, and the library search that
+/// filtered the rows and playlists.
 ///
 /// Changes from RN:
+/// - Liked Songs and playlists open in this tab's stack, so the back button
+///   comes back here. RN rendered Liked Songs in place but sent playlists over
+///   to the Collab tab.
+/// - "New playlist" makes one right here. RN's + jumped to the Collab
+///   library's Playlists tab.
 /// - Edit profile has a button as well as the tap on your photo, which was
 ///   RN's only way in and gave no sign it could be tapped.
 /// - The level card's numbers are still RN's fixed placeholder tally (no
@@ -56,6 +67,23 @@ class ProfileScreen extends ConsumerWidget {
     if (ok ?? false) await ref.read(authSessionProvider.notifier).signOut();
   }
 
+  /// Your account, plus the liked songs and playlists listed under it.
+  Future<void> _refresh(WidgetRef ref) async {
+    ref.invalidate(playlistsProvider);
+    await Future.wait([
+      ref.read(authSessionProvider.notifier).refreshUser(),
+      ref.read(likedSongsProvider.notifier).refresh().catchError((Object _) {}),
+      ref.read(playlistsProvider.future).then<void>((_) {}, onError: (_) {}),
+    ]);
+  }
+
+  Future<void> _newPlaylist(BuildContext context) async {
+    final created = await showCreatePlaylistSheet(context);
+    if (created != null && context.mounted) {
+      unawaited(context.push(Routes.profilePlaylistLocation(created.id)));
+    }
+  }
+
   Future<void> _editProfile(BuildContext context) async {
     final saved = await showEditProfileSheet(context);
     if ((saved ?? false) && context.mounted) {
@@ -67,6 +95,8 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
     final blocked = ref.watch(blockedUsersProvider).value;
+    final likedCount = ref.watch(likedSongsProvider).length;
+    final playlists = ref.watch(playlistsProvider);
     final error = Theme.of(context).colorScheme.error;
 
     // Signing out swaps the route a frame later; draw nothing meanwhile.
@@ -82,7 +112,7 @@ class ProfileScreen extends ConsumerWidget {
     return Scaffold(
       body: ChummeAmbientBackground(
         child: RefreshIndicator(
-          onRefresh: () => ref.read(authSessionProvider.notifier).refreshUser(),
+          onRefresh: () => _refresh(ref),
           child: BackdropGroup(
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -119,10 +149,42 @@ class ProfileScreen extends ConsumerWidget {
                 ),
                 const _SectionLabel('Your stuff'),
                 ChummeListCard(
+                  icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.microphone), size: 40),
+                  title: 'My Recordings',
+                  subtitle: 'Your karaoke takes',
+                  onPressed: () => context.push(Routes.myRecordings),
+                ),
+                const SizedBox(height: ChummeSpace.s3),
+                ChummeListCard(
+                  icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.heart), size: 40),
+                  title: 'Liked Songs',
+                  subtitle: switch (likedCount) {
+                    0 => 'Songs you like show up here',
+                    1 => '1 song',
+                    final n => '$n songs',
+                  },
+                  onPressed: () => context.push(Routes.profileLiked),
+                ),
+                const SizedBox(height: ChummeSpace.s3),
+                ChummeListCard(
                   icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.globe), size: 40),
                   title: 'My Circles',
                   subtitle: 'Your communities and chat rooms',
                   onPressed: () => context.go(Routes.community),
+                ),
+                const SizedBox(height: ChummeSpace.s3),
+                ChummeListCard(
+                  icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.usersThree), size: 40),
+                  title: 'Collabs',
+                  subtitle: 'Sing together in karaoke rooms',
+                  onPressed: () => context.go(Routes.collab),
+                ),
+                const _SectionLabel('Playlists'),
+                ..._playlistRows(context, ref, playlists),
+                ChummeListCard(
+                  icon: const ChummeIconTile(icon: Icon(PhosphorIconsBold.plus), size: 40),
+                  title: 'New playlist',
+                  onPressed: () => _newPlaylist(context),
                 ),
                 const _SectionLabel('Privacy & safety'),
                 ChummeListCard(
@@ -175,6 +237,35 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 }
+
+/// One card per playlist, each followed by a gap for the New playlist card
+/// below. Nothing while they first load; a failed load says so and retries on
+/// tap. A refresh keeps the old rows up until the new ones arrive.
+List<Widget> _playlistRows(
+  BuildContext context,
+  WidgetRef ref,
+  AsyncValue<List<Playlist>> playlists,
+) => [
+  if (playlists.value case final items?)
+    for (final p in items) ...[
+      ChummeListCard(
+        icon: Artwork(imageUrl: p.artworkUrl, size: 40, fallbackKey: p.id),
+        title: p.name,
+        subtitle: p.trackCount == 1 ? '1 song' : '${p.trackCount} songs',
+        onPressed: () => context.push(Routes.profilePlaylistLocation(p.id)),
+      ),
+      const SizedBox(height: ChummeSpace.s3),
+    ]
+  else if (playlists.hasError) ...[
+    ChummeListCard(
+      icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.warningCircle), size: 40),
+      title: 'Couldn’t load your playlists',
+      subtitle: 'Tap to try again',
+      onPressed: () => ref.invalidate(playlistsProvider),
+    ),
+    const SizedBox(height: ChummeSpace.s3),
+  ],
+];
 
 /// Photo, name and handle, centred. RN `ProfileIdentityHeader` without the
 /// level card. Tapping the photo edits the profile, as in RN.
