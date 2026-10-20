@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show Widget;
+import 'package:flutter/widgets.dart' show ValueKey, Widget;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -16,12 +16,14 @@ import '../features/collab/screens/collab_screen.dart';
 import '../features/collab/screens/collection_screens.dart';
 import '../features/collab/screens/edit_lyrics_screen.dart';
 import '../features/collab/providers/karaoke_state.dart';
+import '../features/collab/screens/join_room_link_screen.dart';
 import '../features/collab/screens/lobby_screen.dart';
 import '../features/collab/screens/lyrics_recording_screen.dart';
 import '../features/collab/screens/my_recordings_screen.dart';
 import '../features/collab/screens/playlist_screen.dart';
 import '../features/collab/screens/room_browser_screen.dart';
 import '../features/collab/screens/room_overview_screen.dart';
+import '../features/collab/screens/shared_song_screen.dart';
 import '../features/collab/screens/song_details_screen.dart';
 import '../features/collab/screens/song_list_screen.dart';
 import '../features/collab/screens/upload_song_screen.dart';
@@ -44,6 +46,7 @@ import '../features/settings/screens/settings_screen.dart';
 import '../features/shell/home_shell.dart';
 import '../features/shell/placeholder_tab.dart';
 import '../features/shell/splash_screen.dart';
+import 'deep_links.dart';
 
 /// Route paths. Add new ones here so links stay in one place.
 abstract final class Routes {
@@ -76,9 +79,11 @@ abstract final class Routes {
   static const collabLiked = '/collab/playlist/liked';
   static const collabArtist = '/collab/playlist/artist'; // ?artistId=&name=
   static const collabAlbum = '/collab/playlist/album'; // ?albumId=
+  static const collabSharedSong = '/collab/playlist/song'; // ?songId=, a shared song link
   static const collabUploadSong = '/collab/playlist/upload'; // pops with the new Track
   static const collabEditLyrics = '/collab/playlist/edit-lyrics'; // ?musicId=&title=
   static const collabRoomBrowser = '/collab/room-browser'; // "Find a room"
+  static const collabJoinRoom = '/collab/room-browser/join'; // ?studioId=&code=, an invite link
   static const collabSongList = '/collab/song-list'; // ?roomId=&inviteCode=
   static const collabSongDetails = '/collab/song-details'; // the full-screen player
   static const collabRoomOverview = '/collab/room-overview'; // ?roomId=&inviteCode=
@@ -118,6 +123,9 @@ abstract final class Routes {
 
   static String collabAlbumLocation(String albumId) => withQuery(collabAlbum, {'albumId': albumId});
 
+  static String collabSharedSongLocation(String songId) =>
+      withQuery(collabSharedSong, {'songId': songId});
+
   static String collabEditLyricsLocation(String musicId, String title) =>
       withQuery(collabEditLyrics, {'musicId': musicId, 'title': title});
 
@@ -136,6 +144,10 @@ abstract final class Routes {
 
   static String collabRoomOverviewLocation({String? roomId, String? inviteCode}) =>
       _compact(collabRoomOverview, {'roomId': roomId, 'inviteCode': inviteCode});
+
+  /// A room invite. Public rooms have no [code].
+  static String collabJoinRoomLocation(String studioId, {String? code}) =>
+      _compact(collabJoinRoom, {'studioId': studioId, 'code': code});
 
   /// RN `lobby.tsx` params. A room with an [inviteCode] is private.
   /// [userRole] is `admin`, `singer` or `listener`.
@@ -269,11 +281,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       final onboarded = (auth as Authenticated).user.onboardingCompleted;
       if (!onboarded) return location == Routes.permissions ? null : Routes.permissions;
 
-      // Signed in and onboarded: leave splash / auth / permissions for the app.
+      // Signed in and onboarded: leave splash / auth / permissions for the app,
+      // or for a shared link that came in meanwhile.
       if (location == Routes.splash ||
           location == Routes.permissions ||
           _publicRoutes.contains(location)) {
-        return homeRoute;
+        return ref.read(pendingDeepLinkProvider).take() ?? homeRoute;
       }
       return null;
     },
@@ -436,9 +449,34 @@ final routerProvider = Provider<GoRouter>((ref) {
                     builder: (_, state) =>
                         AlbumDetailScreen(albumId: state.uri.queryParameters['albumId'] ?? ''),
                   ),
+                  GoRoute(
+                    path: 'song',
+                    builder: (_, state) {
+                      final songId = state.uri.queryParameters['songId'] ?? '';
+                      // Keyed, so a second link loads its own song.
+                      return SharedSongScreen(key: ValueKey(songId), songId: songId);
+                    },
+                  ),
                 ],
               ),
-              GoRoute(path: 'room-browser', builder: (_, _) => const RoomBrowserScreen()),
+              GoRoute(
+                path: 'room-browser',
+                builder: (_, _) => const RoomBrowserScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'join',
+                    builder: (_, state) {
+                      final q = state.uri.queryParameters;
+                      final studioId = q['studioId'] ?? '';
+                      return JoinRoomLinkScreen(
+                        key: ValueKey(studioId),
+                        studioId: studioId,
+                        code: _nonEmpty(q['code']),
+                      );
+                    },
+                  ),
+                ],
+              ),
               GoRoute(
                 path: 'song-list',
                 builder: (_, state) => SongListScreen(

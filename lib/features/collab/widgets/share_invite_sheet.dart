@@ -11,8 +11,8 @@ import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 
 /// The link a friend opens to join [studioId]. Same shape as RN's
-/// (`chumme://collaboration/join-private-room?studioId=…&code=…`), so the RN
-/// app can open it. Public rooms have no code.
+/// (`chumme://collaboration/join-private-room?studioId=…&code=…`), so either
+/// app opens it (see `deepLinkLocation`). Public rooms have no code.
 String studioInviteUrl(String studioId, {String? inviteCode}) => Uri(
   scheme: 'chumme',
   host: 'collaboration',
