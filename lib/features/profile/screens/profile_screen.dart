@@ -41,6 +41,9 @@ import '../widgets/level_card.dart';
 /// - Blocked accounts sits here, one tap away, with its count. RN buries it
 ///   under Settings › Privacy.
 /// - "View public profile" shows your page the way others see it.
+/// - Rows sit in one quiet group per section (outline icons, counts on the
+///   right) instead of a glowing card and icon tile each, so the eye goes to
+///   your stuff rather than the chrome. Pink is kept for New playlist.
 /// - Log out asks first. RN signs out on a single tap of a row at the bottom
 ///   of a scrolling list.
 /// - Pull to refresh re-reads your account.
@@ -98,15 +101,15 @@ class ProfileScreen extends ConsumerWidget {
     final likedCount = ref.watch(likedSongsProvider).length;
     final playlists = ref.watch(playlistsProvider);
     final error = Theme.of(context).colorScheme.error;
+    final brand = context.chumme.colors.brandPrimary;
 
     // Signing out swaps the route a frame later; draw nothing meanwhile.
     if (user == null) return const Scaffold();
 
+    // Only a count worth seeing; an empty list says nothing.
     final blockedCount = switch (blocked?.length) {
-      null => null,
-      0 => 'None',
-      1 => '1 account',
-      final n => '$n accounts',
+      null || 0 => null,
+      final n => '$n',
     };
 
     return Scaffold(
@@ -148,72 +151,74 @@ class ProfileScreen extends ConsumerWidget {
                   ],
                 ),
                 const _SectionLabel('Your stuff'),
-                ChummeListCard(
-                  icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.microphone), size: 40),
-                  title: 'My Recordings',
-                  subtitle: 'Your karaoke takes',
-                  onPressed: () => context.push(Routes.myRecordings),
-                ),
-                const SizedBox(height: ChummeSpace.s3),
-                ChummeListCard(
-                  icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.heart), size: 40),
-                  title: 'Liked Songs',
-                  subtitle: switch (likedCount) {
-                    0 => 'Songs you like show up here',
-                    1 => '1 song',
-                    final n => '$n songs',
-                  },
-                  onPressed: () => context.push(Routes.profileLiked),
-                ),
-                const SizedBox(height: ChummeSpace.s3),
-                ChummeListCard(
-                  icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.globe), size: 40),
-                  title: 'My Circles',
-                  subtitle: 'Your communities and chat rooms',
-                  onPressed: () => context.go(Routes.community),
-                ),
-                const SizedBox(height: ChummeSpace.s3),
-                ChummeListCard(
-                  icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.usersThree), size: 40),
-                  title: 'Collabs',
-                  subtitle: 'Sing together in karaoke rooms',
-                  onPressed: () => context.go(Routes.collab),
+                ChummeListGroup(
+                  children: [
+                    ChummeListRow(
+                      icon: PhosphorIconsRegular.heart,
+                      title: 'Liked Songs',
+                      value: likedCount > 0 ? '$likedCount' : null,
+                      onPressed: () => context.push(Routes.profileLiked),
+                    ),
+                    ChummeListRow(
+                      icon: PhosphorIconsRegular.microphone,
+                      title: 'My Recordings',
+                      onPressed: () => context.push(Routes.myRecordings),
+                    ),
+                    ChummeListRow(
+                      icon: PhosphorIconsRegular.usersThree,
+                      title: 'Collabs',
+                      onPressed: () => context.go(Routes.collab),
+                    ),
+                    ChummeListRow(
+                      icon: PhosphorIconsRegular.globe,
+                      title: 'My Circles',
+                      onPressed: () => context.go(Routes.community),
+                    ),
+                  ],
                 ),
                 const _SectionLabel('Playlists'),
-                ..._playlistRows(context, ref, playlists),
-                ChummeListCard(
-                  icon: const ChummeIconTile(icon: Icon(PhosphorIconsBold.plus), size: 40),
-                  title: 'New playlist',
-                  onPressed: () => _newPlaylist(context),
-                ),
-                const _SectionLabel('Privacy & safety'),
-                ChummeListCard(
-                  icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.prohibit), size: 40),
-                  title: 'Blocked accounts',
-                  subtitle: blockedCount ?? 'People you’ve blocked',
-                  onPressed: () => context.push(Routes.blockedAccounts),
+                ChummeListGroup(
+                  children: [
+                    ..._playlistRows(context, ref, playlists),
+                    ChummeListRow(
+                      icon: PhosphorIconsRegular.plus,
+                      title: 'New playlist',
+                      accent: brand,
+                      onPressed: () => _newPlaylist(context),
+                    ),
+                  ],
                 ),
                 const _SectionLabel('Account'),
-                ChummeListCard(
-                  icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.gear), size: 40),
-                  title: 'Settings',
-                  subtitle: 'Security, notifications, privacy and legal',
-                  onPressed: () => context.push(Routes.settings),
+                ChummeListGroup(
+                  children: [
+                    ChummeListRow(
+                      icon: PhosphorIconsRegular.gear,
+                      title: 'Settings',
+                      onPressed: () => context.push(Routes.settings),
+                    ),
+                    ChummeListRow(
+                      icon: PhosphorIconsRegular.prohibit,
+                      title: 'Blocked accounts',
+                      value: blockedCount,
+                      onPressed: () => context.push(Routes.blockedAccounts),
+                    ),
+                  ],
                 ),
                 if (kDebugMode) ...[
                   const _SectionLabel('Developer'),
-                  ChummeListCard(
-                    icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.wrench), size: 40),
-                    title: 'API check',
-                    subtitle: 'Debug builds only',
-                    onPressed: () => context.push(Routes.apiCheck),
-                  ),
-                  const SizedBox(height: ChummeSpace.s3),
-                  ChummeListCard(
-                    icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.palette), size: 40),
-                    title: 'Design system',
-                    subtitle: 'Debug builds only',
-                    onPressed: () => context.push(Routes.designSystem),
+                  ChummeListGroup(
+                    children: [
+                      ChummeListRow(
+                        icon: PhosphorIconsRegular.wrench,
+                        title: 'API check',
+                        onPressed: () => context.push(Routes.apiCheck),
+                      ),
+                      ChummeListRow(
+                        icon: PhosphorIconsRegular.palette,
+                        title: 'Design system',
+                        onPressed: () => context.push(Routes.designSystem),
+                      ),
+                    ],
                   ),
                 ],
                 const SizedBox(height: ChummeSpace.s7),
@@ -238,33 +243,30 @@ class ProfileScreen extends ConsumerWidget {
   }
 }
 
-/// One card per playlist, each followed by a gap for the New playlist card
-/// below. Nothing while they first load; a failed load says so and retries on
-/// tap. A refresh keeps the old rows up until the new ones arrive.
+/// A row per playlist with its cover and song count. Nothing while they first
+/// load; a failed load says so and retries on tap. A refresh keeps the old
+/// rows up until the new ones arrive.
 List<Widget> _playlistRows(
   BuildContext context,
   WidgetRef ref,
   AsyncValue<List<Playlist>> playlists,
 ) => [
   if (playlists.value case final items?)
-    for (final p in items) ...[
-      ChummeListCard(
-        icon: Artwork(imageUrl: p.artworkUrl, size: 40, fallbackKey: p.id),
+    for (final p in items)
+      ChummeListRow(
+        leading: Artwork(imageUrl: p.artworkUrl, size: 36, radius: 6, fallbackKey: p.id),
         title: p.name,
-        subtitle: p.trackCount == 1 ? '1 song' : '${p.trackCount} songs',
+        value: '${p.trackCount}',
         onPressed: () => context.push(Routes.profilePlaylistLocation(p.id)),
-      ),
-      const SizedBox(height: ChummeSpace.s3),
-    ]
-  else if (playlists.hasError) ...[
-    ChummeListCard(
-      icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.warningCircle), size: 40),
+      )
+  else if (playlists.hasError)
+    ChummeListRow(
+      icon: PhosphorIconsRegular.warningCircle,
       title: 'Couldn’t load your playlists',
-      subtitle: 'Tap to try again',
+      value: 'Retry',
+      accent: Theme.of(context).colorScheme.error,
       onPressed: () => ref.invalidate(playlistsProvider),
     ),
-    const SizedBox(height: ChummeSpace.s3),
-  ],
 ];
 
 /// Photo, name and handle, centred. RN `ProfileIdentityHeader` without the

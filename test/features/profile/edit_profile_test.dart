@@ -304,8 +304,7 @@ void main() {
     });
 
     test('a failed read applies the changes to the cached user', () async {
-      api.answer = () async =>
-          throw ApiException(message: 'offline', kind: ApiErrorKind.network);
+      api.answer = () async => throw ApiException(message: 'offline', kind: ApiErrorKind.network);
       await container.read(authSessionProvider.notifier).applyProfileChanges({
         'username': 'minak',
         'avatar': avatar,

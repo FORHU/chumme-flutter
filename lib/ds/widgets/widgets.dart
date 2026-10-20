@@ -12,6 +12,7 @@ export 'chumme_glass_surface.dart';
 export 'chumme_icon_button.dart';
 export 'chumme_icon_tile.dart';
 export 'chumme_list_card.dart';
+export 'chumme_list_group.dart';
 export 'chumme_pressable.dart';
 export 'chumme_sparkle.dart';
 export 'chumme_waveform.dart';

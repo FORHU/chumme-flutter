@@ -2,6 +2,7 @@ import 'package:chumme/app/router.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/ds/chumme_theme.dart';
+import 'package:chumme/ds/widgets/widgets.dart';
 import 'package:chumme/features/collab/data/music_models.dart';
 import 'package:chumme/features/collab/data/music_repository.dart';
 import 'package:chumme/features/moderation/data/moderation_repository.dart';
@@ -66,9 +67,22 @@ void main() {
   }
 
   Future<void> tapRow(WidgetTester tester, String title) async {
+    // A group builds all its rows at once, so scroll the row itself in.
     await tester.scrollUntilVisible(find.text(title), 200);
+    await tester.ensureVisible(find.text(title));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(title));
     await tester.pumpAndSettle();
+  }
+
+  /// The value on the trailing side of a row, if it has one.
+  String? countOn(String title) {
+    final texts = find
+        .descendant(of: find.widgetWithText(ChummeListRow, title), matching: find.byType(Text))
+        .evaluate()
+        .map((e) => (e.widget as Text).data)
+        .where((d) => d != title);
+    return texts.firstOrNull;
   }
 
   testWidgets('liked count and playlists show; each opens in the Profile tab', (tester) async {
@@ -86,20 +100,18 @@ void main() {
     ];
     await pump(tester);
 
-    await tester.scrollUntilVisible(find.text('2 songs'), 200);
-    expect(find.text('Liked Songs'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Empty one'), 200);
-    expect(find.text('Road trip'), findsOneWidget);
-    expect(find.text('1 song'), findsOneWidget);
-    expect(find.text('0 songs'), findsOneWidget);
+    expect(countOn('Liked Songs'), '2');
+    expect(countOn('Road trip'), '1');
+    expect(countOn('Empty one'), '0');
 
     await tapRow(tester, 'Road trip');
     expect(find.text('at ${Routes.profilePlaylistLocation('p1')}'), findsOneWidget);
   });
 
-  testWidgets('no liked songs yet says where they’ll show', (tester) async {
+  testWidgets('no liked songs shows no count', (tester) async {
     await pump(tester);
-    await tester.scrollUntilVisible(find.text('Songs you like show up here'), 200);
+    expect(countOn('Liked Songs'), isNull);
   });
 
   for (final (row, path) in [
