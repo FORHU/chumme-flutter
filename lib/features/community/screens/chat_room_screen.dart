@@ -24,7 +24,7 @@ import '../widgets/thread_sheet.dart';
 /// messages, translation, voice notes (play and record), reporting, and the
 /// composer. Port of RN `app/(tabs)/community/chat-room.tsx`.
 ///
-/// Not ported yet: leave circle, the YouTube live player, and link previews.
+/// Not ported yet: leave circle and the YouTube live player.
 class ChatRoomScreen extends ConsumerWidget {
   const ChatRoomScreen({super.key, required this.roomId, required this.roomName});
 
