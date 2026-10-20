@@ -4,6 +4,7 @@ import 'package:chumme/app/router.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/ds/chumme_theme.dart';
+import 'package:chumme/ds/widgets/widgets.dart';
 import 'package:chumme/features/moderation/data/moderation_models.dart';
 import 'package:chumme/features/moderation/data/moderation_repository.dart';
 import 'package:chumme/features/moderation/screens/blocked_accounts_screen.dart';
@@ -340,9 +341,14 @@ void main() {
       expect(find.bySemanticsLabel('14 takes, 350 XP'), findsOneWidget);
       expect(find.textContaining('Sample numbers'), findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('Settings'), 200);
-      expect(find.text('Security, notifications, privacy and legal'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('1 account'), -200);
+      await tester.scrollUntilVisible(find.text('Blocked accounts'), 200);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ChummeListRow, 'Blocked accounts'),
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Blocked accounts'));
       await tester.pumpAndSettle();
       expect(find.byType(BlockedAccountsScreen), findsOneWidget);
