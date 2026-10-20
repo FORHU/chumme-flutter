@@ -91,6 +91,14 @@ class FakeMusicRepository extends MusicRepository {
     return onMusics();
   }
 
+  Future<Track> Function(String id) onTrack = (id) async => Track(id: id, title: 'Song $id');
+
+  @override
+  Future<Track> track(String id) {
+    calls.add('track $id');
+    return onTrack(id);
+  }
+
   /// What [createMusic] was sent, in order.
   final created =
       <({String musicFileId, String title, String? lyrics, double? duration, String? coverUrl})>[];

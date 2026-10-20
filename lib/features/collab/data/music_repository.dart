@@ -96,6 +96,16 @@ class MusicRepository {
     return parseKaraokeSong(data);
   }
 
+  /// `GET /api/v1/music/:id`, for a shared song link. RN `getMusicById`.
+  Future<Track> track(String id) async {
+    final record = await _record(id);
+    final track = Track.fromJson(record);
+    if (!isMusicRecord(record) || track.id.isEmpty) {
+      throw ApiException(message: 'Song not found', kind: ApiErrorKind.server, data: record);
+    }
+    return track;
+  }
+
   /// `POST /api/v1/music/create`: registers an uploaded audio file as a song.
   /// [musicFileId] is what `FileUploadRepository.uploadMusic` handed back.
   /// [lyrics] are stored as the transcription the karaoke screen scrolls. With

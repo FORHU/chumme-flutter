@@ -347,7 +347,8 @@ class AlbumDetailScreen extends ConsumerWidget {
       artworkUrl: album?.imageUrl,
       tracks: album?.tracks ?? const [],
       collectionId: 'album-$albumId',
-      emptyLabel: 'This album has no songs',
+      // No such album: a shared link to one that's gone.
+      emptyLabel: album == null ? "This album isn't available" : 'This album has no songs',
     );
   }
 }

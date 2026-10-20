@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../ds/chumme_theme.dart';
+import 'deep_links.dart';
 import 'router.dart';
 
 class ChummeApp extends ConsumerWidget {
@@ -9,6 +10,8 @@ class ChummeApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Listens for shared links from launch on.
+    ref.watch(deepLinksProvider);
     return MaterialApp.router(
       title: 'Chumme',
       debugShowCheckedModeBanner: false,
