@@ -83,11 +83,21 @@ class AccountRepository {
   }
 
   /// `PATCH /api/v1/users/me`.
-  Future<void> updateUsername(String username) async {
-    final res = await guardApi(
-      () => _dio.patch<Object?>('/api/v1/users/me', data: {'username': username}),
-    );
-    _throwIfEnvelope(res, 'Could not update your username');
+  Future<void> updateUsername(String username) =>
+      _patchMe({'username': username}, fallback: 'Could not update your username');
+
+  /// `PATCH /api/v1/users/me` with only the fields given. [avatarFileId] is
+  /// the id of an uploaded file: the API holds `avatar` as a file relation and
+  /// rejects a URL with `"avatar" must be a valid GUID`.
+  Future<void> updateProfile({String? name, String? username, String? avatarFileId}) => _patchMe({
+    'name': ?name,
+    'username': ?username,
+    'avatar': ?avatarFileId,
+  }, fallback: 'Failed to update profile');
+
+  Future<void> _patchMe(Json fields, {required String fallback}) async {
+    final res = await guardApi(() => _dio.patch<Object?>('/api/v1/users/me', data: fields));
+    _throwIfEnvelope(res, fallback);
   }
 
   /// `DELETE /api/v1/users/me`.

@@ -12,17 +12,19 @@ import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../moderation/providers/blocked_users_provider.dart';
 import '../providers/user_level_provider.dart';
+import '../widgets/edit_profile_sheet.dart';
 import '../widgets/level_card.dart';
 
 /// The Profile tab. Port of RN `app/(tabs)/profile.tsx`, limited to what the
 /// Flutter app can back with real screens so far.
 ///
 /// Not ported yet, each waiting on its feature: My Recordings, Liked Songs,
-/// Collabs and Playlists (Collab), Edit Profile, and the first-visit
-/// coach marks. The library search goes with them; it only filtered those
-/// rows.
+/// Collabs and Playlists (Collab), and the first-visit coach marks. The
+/// library search goes with them; it only filtered those rows.
 ///
 /// Changes from RN:
+/// - Edit profile has a button as well as the tap on your photo, which was
+///   RN's only way in and gave no sign it could be tapped.
 /// - The level card's numbers are still RN's fixed placeholder tally (no
 ///   endpoint counts takes, chants or events yet), so the card says so.
 /// - Blocked accounts sits here, one tap away, with its count. RN buries it
@@ -52,6 +54,13 @@ class ProfileScreen extends ConsumerWidget {
     );
     // The router takes it from here once the session is gone.
     if (ok ?? false) await ref.read(authSessionProvider.notifier).signOut();
+  }
+
+  Future<void> _editProfile(BuildContext context) async {
+    final saved = await showEditProfileSheet(context);
+    if ((saved ?? false) && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated')));
+    }
   }
 
   @override
@@ -84,18 +93,29 @@ class ProfileScreen extends ConsumerWidget {
                 ChummeSpace.s7,
               ),
               children: [
-                _IdentityHeader(user: user),
+                _IdentityHeader(user: user, onEdit: () => _editProfile(context)),
                 const SizedBox(height: ChummeSpace.s5),
                 LevelCard(level: ref.watch(userLevelProvider)),
                 const SizedBox(height: ChummeSpace.s4),
-                Center(
-                  child: ChummeButton(
-                    label: 'View public profile',
-                    variant: ChummeButtonVariant.secondary,
-                    size: ChummeButtonSize.sm,
-                    onPressed: () =>
-                        context.push(Routes.userLocation(user.id, username: user.username)),
-                  ),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: ChummeSpace.s2,
+                  runSpacing: ChummeSpace.s2,
+                  children: [
+                    ChummeButton(
+                      label: 'Edit profile',
+                      variant: ChummeButtonVariant.secondary,
+                      size: ChummeButtonSize.sm,
+                      onPressed: () => _editProfile(context),
+                    ),
+                    ChummeButton(
+                      label: 'View public profile',
+                      variant: ChummeButtonVariant.secondary,
+                      size: ChummeButtonSize.sm,
+                      onPressed: () =>
+                          context.push(Routes.userLocation(user.id, username: user.username)),
+                    ),
+                  ],
                 ),
                 const _SectionLabel('Your stuff'),
                 ChummeListCard(
@@ -157,11 +177,12 @@ class ProfileScreen extends ConsumerWidget {
 }
 
 /// Photo, name and handle, centred. RN `ProfileIdentityHeader` without the
-/// level card.
+/// level card. Tapping the photo edits the profile, as in RN.
 class _IdentityHeader extends StatelessWidget {
-  const _IdentityHeader({required this.user});
+  const _IdentityHeader({required this.user, required this.onEdit});
 
   final AppUser user;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -174,12 +195,17 @@ class _IdentityHeader extends StatelessWidget {
 
     return Column(
       children: [
-        ChummeAvatar(
-          src: user.avatarUrl,
-          name: 'Your profile photo',
-          initials: ChummeAvatar.initialsOf(name.isEmpty ? '?' : name),
-          size: 110,
-          ring: true,
+        GestureDetector(
+          onTap: onEdit,
+          // The Edit profile button says the same to a screen reader.
+          excludeFromSemantics: true,
+          child: ChummeAvatar(
+            src: user.avatarUrl,
+            name: 'Your profile photo',
+            initials: ChummeAvatar.initialsOf(name.isEmpty ? '?' : name),
+            size: 110,
+            ring: true,
+          ),
         ),
         const SizedBox(height: 14),
         Semantics(
