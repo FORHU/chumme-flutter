@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:chumme/core/api/api_exception.dart';
+import 'package:chumme/core/api/avatar_url.dart';
 import 'package:chumme/core/api/json.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_api.dart';
@@ -11,7 +12,9 @@ import 'package:chumme/core/storage/token_storage.dart';
 import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/ds/widgets/widgets.dart';
 import 'package:chumme/features/moderation/data/moderation_repository.dart';
+import 'package:chumme/features/profile/data/device_cover.dart';
 import 'package:chumme/features/profile/screens/profile_screen.dart';
+import 'package:chumme/features/profile/widgets/profile_cover.dart';
 import 'package:chumme/features/settings/data/account_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -55,6 +58,14 @@ class _FakeAccountRepository extends AccountRepository {
     calls.add('profile name=$name username=$username avatar=$avatarFileId');
     if (failWith != null) throw failWith!;
   }
+
+  ApiException? coverFailWith;
+
+  @override
+  Future<void> updateCoverPhoto(String fileId) async {
+    calls.add('cover $fileId');
+    if (coverFailWith != null) throw coverFailWith!;
+  }
 }
 
 class _FakeImagePicker extends ImagePickerDevice {
@@ -64,6 +75,23 @@ class _FakeImagePicker extends ImagePickerDevice {
 
   @override
   Future<PickedImage?> pick() => onPick();
+}
+
+/// [DeviceCovers] without the disk: a save "keeps" the file under `kept/`.
+class _MemoryCovers extends DeviceCovers {
+  _MemoryCovers() : super(() async => Directory.systemTemp);
+
+  final saved = <(String userId, String path, String extension)>[];
+  final _current = <String, File>{};
+
+  @override
+  Future<File?> current(String userId) async => _current[userId];
+
+  @override
+  Future<File> save(String userId, File picked, {required String extension}) async {
+    saved.add((userId, picked.path, extension));
+    return _current[userId] = File('kept/${picked.path}');
+  }
 }
 
 class _FakeAuthApi extends AuthApi {
@@ -93,10 +121,12 @@ void main() {
     late _FakeAuthSession session;
     late _FakeAccountRepository account;
     late FakeFileUploadRepository uploads;
+    late _MemoryCovers covers;
 
     Future<void> pump(WidgetTester tester, {ImagePickerDevice? picker}) async {
       session = _FakeAuthSession();
       account = _FakeAccountRepository();
+      covers = _MemoryCovers();
       uploads = FakeFileUploadRepository()
         ..answer = () async =>
             const UploadedFile(id: 'img-1', fileUrl: 'https://cdn.test/images/me.jpg');
@@ -107,6 +137,7 @@ void main() {
             accountRepositoryProvider.overrideWithValue(account),
             fileUploadRepositoryProvider.overrideWithValue(uploads),
             moderationRepositoryProvider.overrideWithValue(FakeModerationRepository()),
+            deviceCoversProvider.overrideWithValue(covers),
             if (picker != null) imagePickerDeviceProvider.overrideWithValue(picker),
           ],
           child: MaterialApp(
@@ -123,8 +154,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    /// Through the menu on the cover.
     Future<void> open(WidgetTester tester) async {
-      await tester.tap(find.widgetWithText(ChummeButton, 'Edit profile'));
+      await tester.tap(
+        find.byWidgetPredicate((w) => w is ChummeIconButton && w.semanticLabel == 'Profile menu'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit profile'));
       await tester.pumpAndSettle();
     }
 
@@ -208,6 +244,58 @@ void main() {
       expect(uploads.uploads, hasLength(1));
       expect(account.calls, hasLength(2));
       expect(session.changes, hasLength(1));
+      expect(find.text('Profile updated'), findsOneWidget);
+    });
+
+    testWidgets('the camera on the cover opens the editor', (tester) async {
+      await pump(tester);
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is ChummeIconButton && w.semanticLabel == 'Change cover photo',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Change cover'), findsOneWidget);
+    });
+
+    testWidgets('a new cover is kept on this phone and shows on the header', (tester) async {
+      await pump(
+        tester,
+        picker: _FakeImagePicker(
+          () async => PickedImage(file: File('beach.jpg'), contentType: 'image/jpeg'),
+        ),
+      );
+      await open(tester);
+
+      await tester.tap(find.text('Change cover'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field('Name'), 'Mina K');
+      await save(tester);
+
+      // The API has no cover field, so nothing goes up for it.
+      expect(uploads.uploads, isEmpty);
+      expect(account.calls, ['profile name=Mina K username=null avatar=null']);
+      expect(covers.saved, [('me', 'beach.jpg', 'jpeg')]);
+      expect(session.changes.single.containsKey(coverPhotoField), isFalse);
+      expect(find.text('Profile updated'), findsOneWidget);
+      expect(tester.widget<ProfileCover>(find.byType(ProfileCover)).file?.path, 'kept/beach.jpg');
+    });
+
+    testWidgets('a cover alone saves without touching the account', (tester) async {
+      await pump(
+        tester,
+        picker: _FakeImagePicker(
+          () async => PickedImage(file: File('beach.png'), contentType: 'image/png'),
+        ),
+      );
+      await open(tester);
+      await tester.tap(find.text('Change cover'));
+      await tester.pumpAndSettle();
+      await save(tester);
+
+      expect(account.calls, isEmpty);
+      expect(session.changes, isEmpty);
+      expect(covers.saved.single.$3, 'png');
       expect(find.text('Profile updated'), findsOneWidget);
     });
 

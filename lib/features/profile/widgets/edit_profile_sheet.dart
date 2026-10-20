@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/avatar_url.dart' show coverPhotoField, coverSavesToServer;
 import '../../../core/auth/app_user.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../core/files/device_files.dart';
@@ -13,8 +14,10 @@ import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../auth/data/auth_validation.dart';
 import '../../settings/data/account_repository.dart';
+import '../data/device_cover.dart';
+import 'profile_cover.dart';
 
-/// Change your photo, name and username. Returns true once saved. Port of RN
+/// Change your cover, photo, name and username. Returns true once saved. Port of RN
 /// `modules/profile/components/EditProfileModal.tsx` with the save from
 /// `app/(tabs)/profile.tsx`.
 ///
@@ -24,7 +27,11 @@ import '../../settings/data/account_repository.dart';
 /// - A username the server refuses shows on the Username field.
 /// - Bio, Instagram and YouTube are left out. RN kept them in screen state
 ///   only and never drew a field for them.
-/// - Saving again after a failure reuses the photo already uploaded.
+/// - Saving again after a failure reuses the photos already uploaded.
+/// - A cover photo, which RN doesn't have. The API can't store one yet, so
+///   it's kept on this phone (see `coverSavesToServer`). Once it goes to the
+///   server it saves before the rest, in its own request, so a refused cover
+///   leaves your name and photo untouched.
 Future<bool?> showEditProfileSheet(BuildContext context) => showModalBottomSheet<bool>(
   context: context,
   isScrollControlled: true,
@@ -51,12 +58,12 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   bool _saving = false;
   String? _failure;
 
-  /// A new photo, picked but not saved yet.
+  /// A new photo and cover, picked but not saved yet, and each once uploaded,
+  /// so a retry after a failed save doesn't send it up again.
   PickedImage? _photo;
-
-  /// [_photo] once uploaded, so a retry after a failed save doesn't send it
-  /// up again.
   UploadedFile? _uploaded;
+  PickedImage? _cover;
+  UploadedFile? _coverUploaded;
 
   @override
   void dispose() {
@@ -68,19 +75,22 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   bool get _nameChanged => _name.text.trim() != (_user?.name ?? '').trim();
   bool get _usernameChanged => _username.text.trim() != (_user?.username ?? '');
 
-  Future<void> _pickPhoto() async {
-    final PickedImage? image;
+  /// Null when the user backs out or the pick fails (which says why).
+  Future<PickedImage?> _pick() async {
     try {
-      image = await ref.read(imagePickerDeviceProvider).pick();
+      return await ref.read(imagePickerDeviceProvider).pick();
     } on FormatException catch (e) {
       if (mounted) setState(() => _failure = e.message);
-      return;
     } on Object catch (e) {
       // Without this a denied photo-library permission looks like a dead button.
       Log.warn('[Profile] Photo pick failed: $e');
       if (mounted) setState(() => _failure = 'Could not open your photo library.');
-      return;
     }
+    return null;
+  }
+
+  Future<void> _pickPhoto() async {
+    final image = await _pick();
     if (image == null || !mounted) return;
     setState(() {
       _photo = image;
@@ -89,20 +99,30 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     });
   }
 
-  Future<UploadedFile> _uploadPhoto(PickedImage photo) async {
-    final done = _uploaded;
-    if (done != null) return done;
-    final uploaded = await ref
-        .read(fileUploadRepositoryProvider)
-        .upload(
-          photo.file,
-          category: 'images',
-          contentType: photo.contentType,
-          filename: 'avatar.${photo.extension}',
-        );
-    _uploaded = uploaded;
-    return uploaded;
+  Future<void> _pickCover() async {
+    final image = await _pick();
+    if (image == null || !mounted) return;
+    setState(() {
+      _cover = image;
+      _coverUploaded = null;
+      _failure = null;
+    });
   }
+
+  Future<UploadedFile> _upload(PickedImage image, String name) => ref
+      .read(fileUploadRepositoryProvider)
+      .upload(
+        image.file,
+        category: 'images',
+        contentType: image.contentType,
+        filename: '$name.${image.extension}',
+      );
+
+  Future<UploadedFile> _uploadPhoto(PickedImage photo) async =>
+      _uploaded ??= await _upload(photo, 'avatar');
+
+  Future<UploadedFile> _uploadCover(PickedImage cover) async =>
+      _coverUploaded ??= await _upload(cover, 'cover');
 
   Future<void> _submit() async {
     final nameError = _nameChanged ? validateName(_name.text) : '';
@@ -118,23 +138,40 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     final name = _nameChanged ? _name.text.trim() : null;
     final username = _usernameChanged ? _username.text.trim() : null;
     final photo = _photo;
-    if (name == null && username == null && photo == null) {
+    final cover = _cover;
+    final profileChanged = name != null || username != null || photo != null;
+    if (!profileChanged && cover == null) {
       navigator.pop(false);
       return;
     }
 
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
+    final account = ref.read(accountRepositoryProvider);
+    var savingCover = false;
     try {
+      UploadedFile? coverFile;
+      if (cover != null && coverSavesToServer) {
+        coverFile = await _uploadCover(cover);
+        savingCover = true;
+        await account.updateCoverPhoto(coverFile.id);
+        savingCover = false;
+      } else if (cover != null) {
+        await ref.read(myDeviceCoverProvider.notifier).save(cover.file, extension: cover.extension);
+      }
       final avatar = photo == null ? null : await _uploadPhoto(photo);
-      await ref
-          .read(accountRepositoryProvider)
-          .updateProfile(name: name, username: username, avatarFileId: avatar?.id);
-      await ref.read(authSessionProvider.notifier).applyProfileChanges({
-        'name': ?name,
-        'username': ?username,
-        if (avatar != null) 'avatar': {'id': avatar.id, 'fileUrl': avatar.fileUrl},
-      });
+      if (profileChanged) {
+        await account.updateProfile(name: name, username: username, avatarFileId: avatar?.id);
+      }
+      if (profileChanged || coverFile != null) {
+        await ref.read(authSessionProvider.notifier).applyProfileChanges({
+          'name': ?name,
+          'username': ?username,
+          if (avatar != null) 'avatar': {'id': avatar.id, 'fileUrl': avatar.fileUrl},
+          if (coverFile != null)
+            coverPhotoField: {'id': coverFile.id, 'fileUrl': coverFile.fileUrl},
+        });
+      }
       // Swiped away while saving: the save still lands, but this navigator
       // now belongs to the screen underneath.
       if (mounted) navigator.pop(true);
@@ -142,7 +179,9 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        if (username != null && e.message.toLowerCase().contains('username')) {
+        if (savingCover) {
+          _failure = 'Couldn’t save your cover photo. ${e.message}';
+        } else if (username != null && e.message.toLowerCase().contains('username')) {
           _usernameError = e.message;
         } else {
           _failure = e.message;
@@ -160,7 +199,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
 
   /// The photo as it will be: the one just picked, or the saved one.
   Widget _photoPreview(BuildContext context) {
-    const size = 96.0;
+    const size = 88.0;
     final name = _user?.displayName ?? '';
     final saved = ChummeAvatar(
       src: _user?.avatarUrl,
@@ -181,6 +220,49 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     );
   }
 
+  /// The header as it will look: cover with the photo on its lower edge, as
+  /// on the Profile tab. Each takes a tap to change it; the buttons below say
+  /// the same to a screen reader.
+  Widget _headerPreview(BuildContext context) {
+    const coverHeight = 120.0;
+    final ground = Theme.of(context).bottomSheetTheme.backgroundColor ?? ChummeColors.surfaceCard;
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: coverHeight + 48,
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: coverHeight,
+              child: GestureDetector(
+                onTap: _saving ? null : _pickCover,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(ChummeRadius.md),
+                  child: ProfileCover(
+                    url: _user?.coverUrl,
+                    file: _cover?.file ?? ref.watch(myDeviceCoverProvider).value,
+                  ),
+                ),
+              ),
+            ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: GestureDetector(
+                onTap: _saving ? null : _pickPhoto,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: ground, shape: BoxShape.circle),
+                  child: Padding(padding: const EdgeInsets.all(4), child: _photoPreview(context)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
@@ -194,25 +276,25 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
           spacing: ChummeSpace.s3,
           children: [
             Text('Edit profile', style: t.titleLarge),
-            Center(
-              child: Column(
-                spacing: ChummeSpace.s2,
-                children: [
-                  // The button under it says the same to a screen reader.
-                  ExcludeSemantics(
-                    child: GestureDetector(
-                      onTap: _saving ? null : _pickPhoto,
-                      child: _photoPreview(context),
-                    ),
-                  ),
-                  ChummeButton(
-                    label: 'Change photo',
-                    size: ChummeButtonSize.sm,
-                    variant: ChummeButtonVariant.secondary,
-                    onPressed: _saving ? null : _pickPhoto,
-                  ),
-                ],
-              ),
+            _headerPreview(context),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: ChummeSpace.s2,
+              runSpacing: ChummeSpace.s2,
+              children: [
+                ChummeButton(
+                  label: 'Change cover',
+                  size: ChummeButtonSize.sm,
+                  variant: ChummeButtonVariant.secondary,
+                  onPressed: _saving ? null : _pickCover,
+                ),
+                ChummeButton(
+                  label: 'Change photo',
+                  size: ChummeButtonSize.sm,
+                  variant: ChummeButtonVariant.secondary,
+                  onPressed: _saving ? null : _pickPhoto,
+                ),
+              ],
             ),
             TextField(
               controller: _name,

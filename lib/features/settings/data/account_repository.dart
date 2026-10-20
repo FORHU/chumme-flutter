@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/avatar_url.dart' show coverPhotoField;
 import '../../../core/api/json.dart';
 import '../../../core/storage/token_storage.dart';
 
@@ -94,6 +95,12 @@ class AccountRepository {
     'username': ?username,
     'avatar': ?avatarFileId,
   }, fallback: 'Failed to update profile');
+
+  /// Sent on its own, so a server that refuses the field can't take a name
+  /// or photo change down with it. Unused while `coverSavesToServer` is off.
+  /// See [coverPhotoField].
+  Future<void> updateCoverPhoto(String fileId) =>
+      _patchMe({coverPhotoField: fileId}, fallback: 'Failed to update cover photo');
 
   Future<void> _patchMe(Json fields, {required String fallback}) async {
     final res = await guardApi(() => _dio.patch<Object?>('/api/v1/users/me', data: fields));

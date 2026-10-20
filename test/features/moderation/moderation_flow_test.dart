@@ -324,6 +324,18 @@ void main() {
   });
 
   group('profile tab', () {
+    /// The page's own scroller, not the playlist shelf's.
+    final page = find.byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    );
+
+    Future<void> openMenu(WidgetTester tester) async {
+      await tester.tap(
+        find.byWidgetPredicate((w) => w is ChummeIconButton && w.semanticLabel == 'Profile menu'),
+      );
+      await tester.pumpAndSettle();
+    }
+
     testWidgets('identity, blocked count, and the way into the list', (tester) async {
       setUpFakes(
         blocked: const [BlockedUser(id: 'u3', username: 'spammy')],
@@ -337,11 +349,14 @@ void main() {
       expect(find.text('Regular'), findsOneWidget);
       expect(find.text('300 / 500 XP'), findsOneWidget);
       expect(find.text('200 XP to Level 6'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('TAKES'), 100);
+      await tester.scrollUntilVisible(find.text('TAKES'), 100, scrollable: page);
       expect(find.bySemanticsLabel('14 takes, 350 XP'), findsOneWidget);
       expect(find.textContaining('Sample numbers'), findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('Blocked accounts'), 200);
+      // Account things live in the menu, not on the page.
+      expect(find.text('Blocked accounts'), findsNothing);
+      expect(find.text('Log out'), findsNothing);
+      await openMenu(tester);
       expect(
         find.descendant(
           of: find.widgetWithText(ChummeListRow, 'Blocked accounts'),
@@ -357,6 +372,7 @@ void main() {
     testWidgets('View public profile opens your user page', (tester) async {
       setUpFakes();
       await pump(tester, Routes.profile);
+      await openMenu(tester);
       await tester.tap(find.text('View public profile'));
       await tester.pumpAndSettle();
       expect(find.text('This is how others see your profile'), findsOneWidget);
@@ -366,7 +382,7 @@ void main() {
       setUpFakes();
       await pump(tester, Routes.profile);
 
-      await tester.scrollUntilVisible(find.text('Log out'), 200);
+      await openMenu(tester);
       await tester.tap(find.text('Log out'));
       await tester.pumpAndSettle();
       expect(find.text('Log out?'), findsOneWidget);
@@ -374,6 +390,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(session.signedOut, isFalse);
 
+      await openMenu(tester);
       await tester.tap(find.text('Log out'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, 'Log out').last);

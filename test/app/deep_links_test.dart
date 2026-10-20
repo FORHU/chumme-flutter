@@ -93,11 +93,17 @@ void main() {
     tearDown(() => links.close());
 
     /// The app, with stand-ins showing the location a link went to.
-    Future<GoRouter> pump(WidgetTester tester, {AuthState auth = const Authenticated(_mina)}) async {
+    Future<GoRouter> pump(
+      WidgetTester tester, {
+      AuthState auth = const Authenticated(_mina),
+    }) async {
       Widget at(GoRouterState s) => Scaffold(body: Text('${s.uri}'));
       final router = GoRouter(
         routes: [
-          GoRoute(path: '/', builder: (_, _) => const Scaffold(body: Text('home'))),
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: Text('home')),
+          ),
           GoRoute(path: Routes.collabAlbum, builder: (_, s) => at(s)),
           GoRoute(path: Routes.collabSharedSong, builder: (_, s) => at(s)),
           GoRoute(path: Routes.collabJoinRoom, builder: (_, s) => at(s)),
@@ -121,7 +127,8 @@ void main() {
     }
 
     PendingDeepLink pendingOf(WidgetTester tester) =>
-        ProviderScope.containerOf(tester.element(find.byType(ChummeApp))).read(pendingDeepLinkProvider);
+        ProviderScope.containerOf(tester.element(find.byType(ChummeApp)))
+            .read(pendingDeepLinkProvider);
 
     testWidgets('opens a link right away in the app', (tester) async {
       await pump(tester);
