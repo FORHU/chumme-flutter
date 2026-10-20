@@ -19,6 +19,7 @@ import 'package:chumme/features/collab/widgets/collab_loading_splash.dart';
 import 'package:chumme/features/collab/widgets/mini_player_bar.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -529,6 +530,7 @@ void main() {
       expect(find.text('XYZ789'), findsOneWidget);
       expect(find.text('Copy Room Code'), findsOneWidget);
       expect(find.text('Copy Invite Link'), findsOneWidget);
+      expect(find.text('Share via Message'), findsOneWidget);
     });
 
     screenTest('a public room offers the link but no code', (tester) async {
@@ -544,6 +546,37 @@ void main() {
       expect(find.text('Share Room Invite'), findsOneWidget);
       expect(find.text('Copy Room Code'), findsNothing);
       expect(find.text('Copy Invite Link'), findsOneWidget);
+      expect(find.text('Share via Message'), findsOneWidget);
+    });
+
+    screenTest('Share via Message sends the code and link to the share sheet', (tester) async {
+      const channel = MethodChannel('dev.fluttercommunity.plus/share');
+      final shared = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        shared.add((call.arguments as Map)['text'] as String);
+        return 'com.example.messages'; // The app the user picked.
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null),
+      );
+      setUpFakes();
+      studios.members_ = [member('me', 'mina', StudioRole.producer)];
+      await pumpScreen(tester, const RoomOverviewScreen(roomId: 'r1', inviteCode: 'XYZ789'));
+      await tester.pump();
+      await tester.pump();
+
+      await tester.tap(find.text('Share Invite'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.ensureVisible(find.text('Share via Message'));
+      await tester.tap(find.text('Share via Message'));
+      await tester.pump();
+
+      expect(shared, [
+        'Join my Crowd Singing collab on Chumme! 🎤\n'
+            'Room code: XYZ789\n'
+            'chumme://collaboration/join-private-room?studioId=r1&code=XYZ789',
+      ]);
     });
 
     screenTest('without a room it shows just you and cannot share', (tester) async {
