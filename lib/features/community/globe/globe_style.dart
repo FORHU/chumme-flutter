@@ -18,7 +18,9 @@ abstract final class GlobeConfig {
   static const clusterHitLayerId = 'community-cluster-hit';
   static const pointHitLayerId = 'community-point-hit';
   static const dotLayerId = 'community-dot';
-  static const labelLayerId = 'community-label';
+  static const focusSourceId = 'community-focus';
+  static const focusGlowLayerId = 'community-focus-glow';
+  static const focusRingLayerId = 'community-focus-ring';
   static const selectedLayerId = 'community-selected-ring';
   static const cloudLayerId = 'clouds-raster';
 
@@ -43,6 +45,33 @@ abstract final class GlobeConfig {
   /// under the heat before their dot appears (RN `DOT_TAP_RADIUS`).
   static const dotTapRadius = 22.0;
 }
+
+/// The community dot's radius by zoom, scaled by [k] (RN `dotRadius`). The
+/// pulse ring uses the same ramp scaled up, so it always leaves from the
+/// dot's edge.
+List<Object> dotRadius(double k) => [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  GlobeConfig.heatFadeStart,
+  [
+    '*',
+    ['get', 'size'],
+    0.3 * k,
+  ],
+  8,
+  [
+    '*',
+    ['get', 'size'],
+    0.45 * k,
+  ],
+  GlobeConfig.maxZoom,
+  [
+    '*',
+    ['get', 'size'],
+    0.55 * k,
+  ],
+];
 
 /// RN `utils/heatRamp.ts`: density 0 must stay transparent or the whole
 /// globe gets painted with the coldest colour.

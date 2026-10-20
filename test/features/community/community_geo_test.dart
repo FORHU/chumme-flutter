@@ -41,10 +41,10 @@ void main() {
 
   test('explicit position wins, and size grows with members', () {
     final points = placeCommunities([
-      RoomCategory(
+      const RoomCategory(
         id: 'p',
         name: 'p',
-        targetCountries: const ['PH'],
+        targetCountries: ['PH'],
         position: (lng: 10, lat: 20),
         membersCount: 100,
       ),

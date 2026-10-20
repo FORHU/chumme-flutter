@@ -3,23 +3,31 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
+import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' hide Size;
 
 import '../../../app/env.dart';
 import '../../../core/logging/logger.dart';
 import '../data/room_category.dart';
+import 'callout_layout.dart';
+import 'callout_plate.dart';
 import 'community_geo.dart';
+import 'globe_panels.dart';
 import 'globe_style.dart';
+import 'pulse_rings.dart';
 
 /// The Circles globe: every Circle on a night-side Mapbox globe, heat at low
 /// zoom handing over to coloured dots past the cluster zoom. Port of RN
-/// `GlobeMapCanvas.tsx`, first pass.
+/// `GlobeMapCanvas.tsx`.
 ///
 /// Ported: globe + night atmosphere + basemap palette, heatmap, clustering
-/// with tap-to-expand, dots and name labels, tap a Circle to select it (ring +
-/// card), live clouds, search filtering.
-/// Not yet: pulse rings, the HUD callout plates and in-view list, long-press
-/// delete, the heat legend, zoom-to-enter.
+/// with tap-to-expand, dots, pulse rings on busy Circles, HUD callout plates
+/// (decluttered), the "in view" list with its focus ring, tap a Circle to
+/// select it (ring + corner card), live clouds, search filtering.
+///
+/// Callout plates are Flutter widgets over the map. The plugin has no view
+/// annotations (RN's `MarkerView`), so which Circles get a plate is decided by
+/// the declutter pass in `callout_layout.dart`, and where each one is drawn
+/// comes from Mapbox's `pixelsForCoordinates` on every camera change.
 class CirclesGlobe extends StatefulWidget {
   const CirclesGlobe({
     super.key,
@@ -38,7 +46,22 @@ class CirclesGlobe extends StatefulWidget {
   State<CirclesGlobe> createState() => _CirclesGlobeState();
 }
 
-class _CirclesGlobeState extends State<CirclesGlobe> {
+/// Inset of the corner panel from the map's edges (RN `OVERLAY_EDGE`).
+const double _overlayEdge = 12;
+
+/// Room kept free on the left for the heat legend (RN
+/// `IN_VIEW_LEGEND_CLEARANCE`), so the panel can't grow over it.
+const double _legendClearance = _overlayEdge + 132 + 8 + _overlayEdge;
+
+/// The declutter pass runs at most this often mid-gesture; plates already
+/// shown keep moving with the map in between.
+const _pickThrottle = Duration(milliseconds: 180);
+
+/// The camera counts as settled after holding still this long, if the map's
+/// own idle event hasn't come first.
+const _settleAfter = Duration(milliseconds: 350);
+
+class _CirclesGlobeState extends State<CirclesGlobe> with SingleTickerProviderStateMixin {
   /// One instance for the widget's life: MapWidget re-applies a viewport that
   /// isn't identical, which would snap the camera back on every rebuild.
   static final _initialViewport = CameraViewportState(
@@ -56,20 +79,82 @@ class _CirclesGlobeState extends State<CirclesGlobe> {
   late List<CommunityPoint> _points = placeCommunities(widget.categories);
   CommunityPoint? _selected;
 
+  late final _pulse = PulseRings(this);
+
+  // ── Camera ────────────────────────────────────────────────────────────────
+  CalloutCamera _camera = (
+    lng: GlobeConfig.defaultLng,
+    lat: GlobeConfig.defaultLat,
+    zoom: GlobeConfig.defaultZoom,
+    bearing: 0,
+  );
+
+  /// Where the camera last came to rest; the "in view" list reads this so
+  /// its rows don't reshuffle under the user's finger mid-pan.
+  late CalloutCamera _settledCamera = _camera;
+  bool _cameraMoving = false;
+  DateTime _lastPickAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _settleTimer;
+
+  /// The map's size, from the last layout.
+  Size _size = Size.zero;
+
+  // ── Callouts ──────────────────────────────────────────────────────────────
+  List<PlacedCallout> _callouts = const [];
+
+  /// Each plate's ring, in map-local logical pixels. Its own notifier so a
+  /// camera frame repositions the plates without rebuilding the screen.
+  final _positions = ValueNotifier<Map<String, Offset>>(const {});
+  bool _positionsInFlight = false;
+  bool _positionsDirty = false;
+
+  // ── "In view" list ────────────────────────────────────────────────────────
+  ({List<CommunityPoint> items, int total}) _inView = (items: const [], total: 0);
+  bool _inViewCollapsed = false;
+
+  /// The row at the top of the list, marked on the map with a ring.
+  String? _focusedId;
+
   Iterable<CommunityPoint> get _visible => _points.where((p) => p.category.matches(widget.query));
+
+  void _syncPulse() => _pulse.update(
+    map: _ready ? _map : null,
+    hasHotCircle: _visible.any((p) => p.category.membersCount >= PulseRings.hotMembers),
+    zoom: _camera.zoom,
+    reducedMotion: MediaQuery.disableAnimationsOf(context),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPulse(); // reduced-motion setting may have changed
+  }
+
+  @override
+  void dispose() {
+    _settleTimer?.cancel();
+    _pulse.dispose();
+    _positions.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(CirclesGlobe old) {
     super.didUpdateWidget(old);
-    if (!identical(old.categories, widget.categories)) {
+    final categoriesChanged = !identical(old.categories, widget.categories);
+    if (categoriesChanged) {
       _points = placeCommunities(widget.categories);
       final selectedId = _selected?.id;
       _selected = selectedId == null ? null : _points.where((p) => p.id == selectedId).firstOrNull;
     }
-    if (!identical(old.categories, widget.categories) || old.query != widget.query) {
+    if (categoriesChanged || old.query != widget.query) {
       _pushData();
+      _computeInView();
+      _repick(rebuild: false);
     }
   }
+
+  // ── Map setup ─────────────────────────────────────────────────────────────
 
   Future<void> _onMapCreated(MapboxMap map) async {
     _map = map;
@@ -96,7 +181,10 @@ class _CirclesGlobeState extends State<CirclesGlobe> {
     if (!_customStyleRequested) return;
     try {
       await _addLayers();
-      if (mounted) setState(() => _ready = true);
+      if (!mounted) return;
+      setState(() => _ready = true);
+      _syncPulse();
+      _settle();
     } catch (e, st) {
       Log.error('[Globe] Adding layers failed', e, st);
     }
@@ -261,35 +349,16 @@ class _CirclesGlobeState extends State<CirclesGlobe> {
       ),
     );
 
+    // Under the dots, so they draw on top of their own ring.
+    await style.addLayer(PulseRings.layer(GlobeConfig.sourceId));
+
     await style.addLayer(
       CircleLayer(
         id: GlobeConfig.dotLayerId,
         sourceId: GlobeConfig.sourceId,
         filter: isCommunity,
         minZoom: GlobeConfig.heatFadeStart,
-        circleRadiusExpression: [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          GlobeConfig.heatFadeStart,
-          [
-            '*',
-            ['get', 'size'],
-            0.3,
-          ],
-          8,
-          [
-            '*',
-            ['get', 'size'],
-            0.45,
-          ],
-          GlobeConfig.maxZoom,
-          [
-            '*',
-            ['get', 'size'],
-            0.55,
-          ],
-        ],
+        circleRadiusExpression: dotRadius(1),
         circleColorExpression: ['get', 'color'],
         circleOpacityExpression: fadeIn,
         circleStrokeColor: Colors.white.toARGB32(),
@@ -321,20 +390,66 @@ class _CirclesGlobeState extends State<CirclesGlobe> {
       ),
     );
 
-    // Stand-in for RN's callout plates until those are ported.
+    // The "in view" list's top row (RN `FocusedCommunityLayer`): a source of
+    // its own, unclustered, so it shows at any zoom.
+    await style.addSource(
+      GeoJsonSource(id: GlobeConfig.focusSourceId, data: selectedGeoJson(null)),
+    );
+    List<Object> focusRadius(double pad0, double pad4, double pad8) => [
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      0,
+      [
+        '+',
+        [
+          '*',
+          ['get', 'size'],
+          0.45,
+        ],
+        pad0,
+      ],
+      4,
+      [
+        '+',
+        [
+          '*',
+          ['get', 'size'],
+          0.6,
+        ],
+        pad4,
+      ],
+      8,
+      [
+        '+',
+        [
+          '*',
+          ['get', 'size'],
+          0.8,
+        ],
+        pad8,
+      ],
+    ];
     await style.addLayer(
-      SymbolLayer(
-        id: GlobeConfig.labelLayerId,
-        sourceId: GlobeConfig.sourceId,
-        filter: isCommunity,
-        minZoom: GlobeConfig.markerSolidZoom,
-        textFieldExpression: ['get', 'name'],
-        textSize: 11,
-        textColor: Colors.white.toARGB32(),
-        textHaloColor: Colors.black.toARGB32(),
-        textHaloWidth: 1.2,
-        textOffset: [0, 1.2],
-        textAnchor: TextAnchor.TOP,
+      CircleLayer(
+        id: GlobeConfig.focusGlowLayerId,
+        sourceId: GlobeConfig.focusSourceId,
+        circleRadiusExpression: focusRadius(18, 20, 22),
+        circleColorExpression: ['get', 'color'],
+        circleOpacity: 0.4,
+        circleBlur: 0.6,
+        circleStrokeWidth: 0,
+      ),
+    );
+    await style.addLayer(
+      CircleLayer(
+        id: GlobeConfig.focusRingLayerId,
+        sourceId: GlobeConfig.focusSourceId,
+        circleRadiusExpression: focusRadius(8, 10, 12),
+        circleOpacity: 0,
+        circleStrokeColorExpression: ['get', 'color'],
+        circleStrokeWidth: 2,
+        circleStrokeOpacity: 0.95,
       ),
     );
   }
@@ -345,12 +460,143 @@ class _CirclesGlobeState extends State<CirclesGlobe> {
     await _setSourceData(GlobeConfig.sourceId, pointsGeoJson(visible));
     await _setSourceData(GlobeConfig.heatSourceId, heatGeoJson(visible));
     await _setSourceData(GlobeConfig.selectedSourceId, selectedGeoJson(_selected));
+    if (mounted) _syncPulse();
   }
 
   Future<void> _setSourceData(String sourceId, String json) async {
+    if (!_ready) return;
     final source = await _map?.style.getSource(sourceId);
     if (source is GeoJsonSource) await source.updateGeoJSON(json);
   }
+
+  // ── Camera tracking ───────────────────────────────────────────────────────
+
+  void _onCameraChanged(CameraChangedEventData event) {
+    final state = event.cameraState;
+    final center = state.center.coordinates;
+    _camera = (
+      lng: center.lng.toDouble(),
+      lat: center.lat.toDouble(),
+      zoom: state.zoom,
+      bearing: state.bearing,
+    );
+    _syncPulse();
+    if (!_ready) return;
+
+    _cameraMoving = true;
+    _settleTimer?.cancel();
+    _settleTimer = Timer(_settleAfter, _settle);
+
+    final now = DateTime.now();
+    if (now.difference(_lastPickAt) >= _pickThrottle) {
+      _lastPickAt = now;
+      _repick();
+    }
+    _refreshPositions();
+  }
+
+  void _onMapIdle(MapIdleEventData _) {
+    _settleTimer?.cancel();
+    _settle();
+  }
+
+  /// The camera came to rest: refresh the "in view" list, re-seat the plates
+  /// frozen during the gesture, and close a selection that scrolled away.
+  void _settle() {
+    if (!mounted || !_ready) return;
+    _cameraMoving = false;
+    _settledCamera = _camera;
+    _computeInView();
+
+    final selected = _selected;
+    if (selected != null && pointsInView([selected], _camera, _size).isEmpty) {
+      unawaited(_select(null, fly: false));
+      return; // _select repicks
+    }
+    _repick();
+  }
+
+  void _computeInView() {
+    final found = pointsInView(_visible, _settledCamera, _size).map((v) => v.point).toList()
+      ..sort(
+        (a, b) => a.category.membersCount != b.category.membersCount
+            ? b.category.membersCount - a.category.membersCount
+            : a.id.compareTo(b.id),
+      );
+    _inView = (items: found.take(inViewMax).toList(), total: found.length);
+  }
+
+  /// Decides which Circles wear a plate, and where.
+  void _repick({bool rebuild = true}) {
+    if (!_ready || _size.isEmpty) return;
+    final selectedId = _selected?.id;
+    // The list's top row gets a plate too, so the list and the map agree;
+    // not while a Circle is open, which owns the naming then.
+    final pinnedFocus = selectedId == null ? _focusedId : null;
+    final minMembers = labelMinMembers(_camera.zoom);
+    final next = pickCallouts(
+      points: _visible.where(
+        (p) => p.category.membersCount >= minMembers || p.id == selectedId || p.id == pinnedFocus,
+      ),
+      camera: _camera,
+      size: _size,
+      selectedId: selectedId,
+      focusId: pinnedFocus,
+      keepIds: {for (final c in _callouts) c.point.id},
+      keepPlacements: {for (final c in _callouts) c.point.id: c.placement},
+      freeze: _cameraMoving,
+    );
+    if (rebuild) {
+      setState(() => _callouts = next);
+    } else {
+      _callouts = next;
+    }
+    _refreshPositions();
+  }
+
+  /// Asks Mapbox where each plate's Circle is on screen. One request at a
+  /// time: a camera frame that arrives mid-request just marks the result
+  /// stale, and the loop asks again with the latest plates.
+  Future<void> _refreshPositions() async {
+    final map = _map;
+    if (map == null || !_ready) return;
+    if (_positionsInFlight) {
+      _positionsDirty = true;
+      return;
+    }
+    _positionsInFlight = true;
+    try {
+      do {
+        _positionsDirty = false;
+        final callouts = _callouts;
+        final project = makeProjector(_camera);
+        if (callouts.isEmpty) {
+          _positions.value = const {};
+          break;
+        }
+        final screen = await map.pixelsForCoordinates([
+          for (final c in callouts) Point(coordinates: Position(c.point.lng, c.point.lat)),
+        ]);
+        if (!mounted) return;
+        final next = <String, Offset>{};
+        for (var i = 0; i < callouts.length && i < screen.length; i++) {
+          final s = screen[i];
+          final p = callouts[i].point;
+          // (-1, -1) is Mapbox for "not on screen"; the projector also drops
+          // Circles sliding round the horizon, whose plates would pile on the limb.
+          if (s == null || (s.x == -1 && s.y == -1) || project(p.lng, p.lat) == null) continue;
+          next[p.id] = Offset(s.x, s.y);
+        }
+        _positions.value = next;
+      } while (_positionsDirty);
+    } catch (e, st) {
+      Log.error('[Globe] Plate positions failed', e, st);
+    } finally {
+      _positionsInFlight = false;
+    }
+  }
+
+  // ── Interaction ───────────────────────────────────────────────────────────
 
   Future<void> _onTap(MapContentGestureContext context) async {
     final map = _map;
@@ -405,10 +651,34 @@ class _CirclesGlobeState extends State<CirclesGlobe> {
     if (_selected != null) await _select(null);
   }
 
-  Future<void> _select(CommunityPoint? point) async {
+  /// A plate or ring: open that Circle, or close it if it's the open one.
+  void _onPlateTap(CommunityPoint point) =>
+      unawaited(_select(point.id == _selected?.id ? null : point));
+
+  void _onInViewSelect(CommunityPoint point) {
+    unawaited(HapticFeedback.mediumImpact());
+    unawaited(_select(point));
+  }
+
+  void _onFocusChange(String? id) {
+    if (id == _focusedId) return;
+    _focusedId = id;
+    final focused = id == null ? null : _points.where((p) => p.id == id).firstOrNull;
+    unawaited(_setSourceData(GlobeConfig.focusSourceId, selectedGeoJson(focused)));
+    _repick();
+  }
+
+  Future<void> _select(CommunityPoint? point, {bool fly = true}) async {
+    // The list gives way to the selection's card, so nothing is focused; the
+    // list reports its top row again when it comes back.
+    if (point != null && _focusedId != null) {
+      _focusedId = null;
+      unawaited(_setSourceData(GlobeConfig.focusSourceId, selectedGeoJson(null)));
+    }
     setState(() => _selected = point);
+    _repick();
     await _setSourceData(GlobeConfig.selectedSourceId, selectedGeoJson(point));
-    if (point == null) return;
+    if (point == null || !fly) return;
 
     unawaited(HapticFeedback.selectionClick());
     final map = _map!;
@@ -422,94 +692,114 @@ class _CirclesGlobeState extends State<CirclesGlobe> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final selected = _selected;
-    return Stack(
-      children: [
-        MapWidget(
-          key: const ValueKey('circles-globe'),
-          styleUri: MapboxStyles.DARK,
-          viewport: _initialViewport,
-          onMapCreated: _onMapCreated,
-          onStyleLoadedListener: _onStyleLoaded,
-        ),
-        // Covers the stock dark-v11 that loads before the Chumme style.
-        IgnorePointer(
-          ignoring: _ready,
-          child: AnimatedOpacity(
-            opacity: _ready ? 0 : 1,
-            duration: const Duration(milliseconds: 400),
-            child: const ColoredBox(
-              color: Color(0xFF08080E),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          ),
-        ),
-        if (selected != null)
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 16,
-            child: _SelectedCard(
-              point: selected,
-              onOpen: () => widget.onOpen(selected.category),
-              onClose: () => _select(null),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _SelectedCard extends StatelessWidget {
-  const _SelectedCard({required this.point, required this.onOpen, required this.onClose});
-
-  final CommunityPoint point;
-  final VoidCallback onOpen;
-  final VoidCallback onClose;
+  // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final cat = point.category;
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(16),
-      elevation: 6,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-        child: Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        if (size != _size) {
+          _size = size;
+          // Picking needs the size; run once the frame that has it is done.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            _computeInView();
+            _repick();
+          });
+        }
+
+        return Stack(
+          clipBehavior: Clip.hardEdge,
           children: [
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: point.color,
-              child: Text(cat.emojiIcon ?? '🌍', style: const TextStyle(fontSize: 18)),
+            MapWidget(
+              key: const ValueKey('circles-globe'),
+              styleUri: MapboxStyles.DARK,
+              viewport: _initialViewport,
+              onMapCreated: _onMapCreated,
+              onStyleLoadedListener: _onStyleLoaded,
+              onCameraChangeListener: _onCameraChanged,
+              onMapIdleListener: _onMapIdle,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    cat.name,
-                    style: t.titleMedium,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    '${cat.membersCount} ${cat.membersCount == 1 ? 'member' : 'members'}',
-                    style: t.bodySmall,
-                  ),
-                ],
+            if (_ready) Positioned.fill(child: _plates()),
+            // Covers the stock dark-v11 that loads before the Chumme style.
+            IgnorePointer(
+              ignoring: _ready,
+              child: AnimatedOpacity(
+                opacity: _ready ? 0 : 1,
+                duration: const Duration(milliseconds: 400),
+                child: const ColoredBox(
+                  color: Color(0xFF08080E),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
               ),
             ),
-            FilledButton(onPressed: onOpen, child: const Text('Open')),
-            IconButton(onPressed: onClose, icon: const Icon(Icons.close), tooltip: 'Close'),
+            Positioned(
+              right: _overlayEdge,
+              bottom: _overlayEdge,
+              child: GlobePanelSwitcher(child: _panel(size)),
+            ),
           ],
-        ),
+        );
+      },
+    );
+  }
+
+  Widget _plates() {
+    final selectedId = _selected?.id;
+    return ValueListenableBuilder<Map<String, Offset>>(
+      valueListenable: _positions,
+      builder: (context, positions, _) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final c in _callouts)
+            if (positions[c.point.id] case final at?)
+              _positionedPlate(c, at, open: c.point.id == selectedId),
+        ],
       ),
+    );
+  }
+
+  Widget _positionedPlate(PlacedCallout c, Offset at, {required bool open}) {
+    final frame = CalloutPlate.frameFor(c.point, c.placement, open: open);
+    return Positioned(
+      key: ValueKey(c.point.id),
+      left: at.dx - frame.ringAt.dx,
+      top: at.dy - frame.ringAt.dy,
+      width: frame.size.width,
+      height: frame.size.height,
+      child: CalloutPlate(
+        point: c.point,
+        placement: c.placement,
+        open: open,
+        onTap: () => _onPlateTap(c.point),
+      ),
+    );
+  }
+
+  Widget? _panel(Size size) {
+    if (!_ready || _points.isEmpty) return null;
+    final selected = _selected;
+    if (selected != null) {
+      return SelectedCirclePanel(
+        key: ValueKey('selected-${selected.id}'),
+        point: selected,
+        width: math.min(panelMaxW, size.width - _overlayEdge * 2),
+        onOpen: () => widget.onOpen(selected.category),
+        onClose: () => _select(null),
+      );
+    }
+    return InViewPanel(
+      key: const ValueKey('in-view'),
+      items: _inView.items,
+      total: _inView.total,
+      searching: widget.query.trim().isNotEmpty,
+      width: math.max(inViewMinW, math.min(inViewW, size.width - _legendClearance)),
+      focusedId: _focusedId,
+      collapsed: _inViewCollapsed,
+      onToggleCollapsed: () => setState(() => _inViewCollapsed = !_inViewCollapsed),
+      onFocusChange: _onFocusChange,
+      onSelect: _onInViewSelect,
     );
   }
 }
