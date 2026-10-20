@@ -26,10 +26,7 @@ const linkScheme = 'chumme';
 /// host (`chumme:///album/1`, which RN can produce) it's the first segment.
 String? deepLinkLocation(Uri uri) {
   if (uri.scheme != linkScheme) return null;
-  final parts = [
-    if (uri.host.isNotEmpty) uri.host,
-    ...uri.pathSegments.where((s) => s.isNotEmpty),
-  ];
+  final parts = [if (uri.host.isNotEmpty) uri.host, ...uri.pathSegments.where((s) => s.isNotEmpty)];
   final q = uri.queryParameters;
   return switch (parts) {
     ['album', final id] => Routes.collabAlbumLocation(id),
@@ -95,11 +92,7 @@ final deepLinksProvider = Provider<DeepLinks>((ref) {
 /// router opens it on the way in. In a room, it waits for the user to leave:
 /// leaving can close the host's room, and the karaoke screen asks first.
 class DeepLinks {
-  DeepLinks({
-    required this._router,
-    required this._pending,
-    required this._canEnterApp,
-  }) {
+  DeepLinks({required this._router, required this._pending, required this._canEnterApp}) {
     _router.routerDelegate.addListener(_onRouteChanged);
   }
 

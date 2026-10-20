@@ -26,6 +26,19 @@ void main() {
     expect(avatarUrlFrom({}), isNull);
   });
 
+  test('reads a cover photo the same ways, under its own field', () {
+    expect(coverUrlFrom({coverPhotoField: 'cdn.x/cover.jpg'}), 'https://cdn.x/cover.jpg');
+    expect(
+      coverUrlFrom({
+        coverPhotoField: {'id': 'f2', 'fileUrl': 'https://cdn.x/c2.jpg'},
+      }),
+      'https://cdn.x/c2.jpg',
+    );
+    expect(coverUrlFrom({'coverPhotoUrl': 'cdn.x/c3.jpg'}), 'https://cdn.x/c3.jpg');
+    expect(coverUrlFrom({coverPhotoField: '0b9a7f8e-1c2d-4e3f-8a9b-0c1d2e3f4a5b'}), isNull);
+    expect(coverUrlFrom({'avatar': 'https://cdn.x/a.jpg'}), isNull, reason: 'not the avatar');
+  });
+
   test('AppUser picks up { fileUrl } avatars', () {
     final user = AppUser.fromJson({
       'id': 'me',
@@ -33,6 +46,7 @@ void main() {
       'avatar': {'id': 'f1', 'fileUrl': 'cdn.x/me.jpg'},
     });
     expect(user.avatarUrl, 'https://cdn.x/me.jpg');
+    expect(user.coverUrl, isNull);
     expect(user.displayName, 'mina', reason: 'no name falls back to the username');
   });
 }
