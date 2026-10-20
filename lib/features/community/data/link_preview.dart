@@ -59,10 +59,19 @@ final _tiktokVideoPatterns = [
   ),
 ];
 
-/// Share links that only redirect to a canonical video URL.
+/// A photo (slideshow) post. The embed player only plays videos, so these get
+/// a card that opens the post in TikTok.
+final _tiktokPhotoPattern = RegExp(
+  '^https?://(?:[\\w-]+\\.)?tiktok\\.com/@[^/?#]+/photo/($_ttId)(?:[?&#/].*)?\$',
+  caseSensitive: false,
+);
+
+/// Share links that only redirect to a canonical post URL. `tt.site` is the
+/// newer share domain the TikTok app hands out (not in RN yet).
 final _tiktokShortPatterns = [
   RegExp(r'^https?://(?:vt|vm)\.tiktok\.com/[A-Za-z0-9]+/?(?:[?#].*)?$', caseSensitive: false),
   RegExp(r'^https?://(?:www\.)?tiktok\.com/t/[A-Za-z0-9]+/?(?:[?#].*)?$', caseSensitive: false),
+  RegExp(r'^https?://(?:www\.)?tt\.site/t/[A-Za-z0-9]+/?(?:[?#].*)?$', caseSensitive: false),
 ];
 
 sealed class MessageSegment {
@@ -94,10 +103,21 @@ class YouTubePreview {
 }
 
 class TikTokPreview {
-  TikTokPreview({required this.url, this.videoId, this.title, this.author, this.thumbnailUrl});
+  TikTokPreview({
+    required this.url,
+    this.videoId,
+    this.isPhoto = false,
+    this.title,
+    this.author,
+    this.thumbnailUrl,
+  });
 
-  /// Null when a short link couldn't be expanded; the card can't play then.
+  /// Null when a short link couldn't be expanded, or for a photo post; the
+  /// card can't play then.
   String? videoId;
+
+  /// A photo post: shown, but opened in TikTok rather than played.
+  bool isPhoto;
   final String url;
   String? title;
   String? author;
@@ -171,10 +191,14 @@ String? parseTikTokId(String url) {
 
 bool isTikTokShortLink(String url) => _tiktokShortPatterns.any((p) => p.hasMatch(url.trim()));
 
+bool isTikTokPhoto(String url) => _tiktokPhotoPattern.hasMatch(url.trim());
+
 /// Which inline preview can handle this URL, if any.
 VideoPlatform? videoPlatformOf(String url) {
   if (parseYouTubeLink(url) != null) return VideoPlatform.youtube;
-  if (parseTikTokId(url) != null || isTikTokShortLink(url)) return VideoPlatform.tiktok;
+  if (parseTikTokId(url) != null || isTikTokShortLink(url) || isTikTokPhoto(url)) {
+    return VideoPlatform.tiktok;
+  }
   return switch (parseMetaLink(url)?.platform) {
     MetaPlatform.instagram => VideoPlatform.instagram,
     MetaPlatform.facebook => VideoPlatform.facebook,
@@ -256,16 +280,27 @@ Future<TikTokPreview> fetchTikTokPreview(String url) {
   final cached = _tiktokCache[url];
   if (cached != null) return Future.value(cached);
   return _tiktokInFlight[url] ??= () async {
-    final result = TikTokPreview(url: url, videoId: parseTikTokId(url));
+    final result = TikTokPreview(
+      url: url,
+      videoId: parseTikTokId(url),
+      isPhoto: isTikTokPhoto(url),
+    );
     var canonicalUrl = url;
     try {
       if (result.videoId == null && isTikTokShortLink(url)) {
         // HEAD keeps the page body off the wire; the redirect is followed.
         final head = await previewDio.head<void>(url);
-        final expanded = head.realUri.toString();
+        // Share tracking (`_r`, `_t`) stays behind.
+        final expanded = head.realUri
+            .replace(query: '')
+            .toString()
+            .replaceFirst(RegExp(r'\?$'), '');
         final id = parseTikTokId(expanded);
         if (id != null) {
           result.videoId = id;
+          canonicalUrl = expanded;
+        } else if (isTikTokPhoto(expanded)) {
+          result.isPhoto = true;
           canonicalUrl = expanded;
         }
       }
@@ -276,10 +311,13 @@ Future<TikTokPreview> fetchTikTokPreview(String url) {
       final json = res.statusCode == 200 ? res.data : null;
       if (json != null) {
         final html = json['html'] is String ? json['html'] as String : '';
-        result
-          ..videoId ??= json['embed_product_id'] is String
+        // A photo post's id isn't something the video player can play.
+        if (!result.isPhoto) {
+          result.videoId ??= json['embed_product_id'] is String
               ? json['embed_product_id'] as String
-              : RegExp(r'data-video-id="(\d+)"').firstMatch(html)?[1]
+              : RegExp(r'data-video-id="(\d+)"').firstMatch(html)?[1];
+        }
+        result
           ..title = json['title'] is String && (json['title'] as String).isNotEmpty
               ? json['title'] as String
               : null
@@ -291,7 +329,8 @@ Future<TikTokPreview> fetchTikTokPreview(String url) {
     } finally {
       _tiktokInFlight.remove(url)?.ignore(); // the future being completed here
     }
-    if (result.videoId != null && (result.title != null || result.thumbnailUrl != null)) {
+    if ((result.videoId != null || result.isPhoto) &&
+        (result.title != null || result.thumbnailUrl != null)) {
       _tiktokCache[url] = result;
     }
     return result;

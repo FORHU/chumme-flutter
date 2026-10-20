@@ -240,7 +240,8 @@ class _TikTokCardState extends ConsumerState<_TikTokCard> {
   @override
   Widget build(BuildContext context) {
     final card = widget.card;
-    final videoId = _preview?.videoId ?? parseTikTokId(card.url);
+    final isPhoto = _preview?.isPhoto ?? isTikTokPhoto(card.url);
+    final videoId = isPhoto ? null : (_preview?.videoId ?? parseTikTokId(card.url));
     final active = ref.watch(inlineVideoProvider) == card.messageId && videoId != null;
     final silenced = ref.watch(inlineVideoSilencedProvider);
     final thumbnail = _thumbnailFailed ? null : _preview?.thumbnailUrl;
@@ -255,10 +256,15 @@ class _TikTokCardState extends ConsumerState<_TikTokCard> {
         if (!_thumbnailFailed) setState(() => _thumbnailFailed = true);
       },
       placeholderIcon: PhosphorIconsFill.tiktokLogo,
+      // A photo post isn't a video: no play promise, and it opens in TikTok.
+      playIcon: isPhoto ? PhosphorIconsRegular.image : PhosphorIconsFill.play,
       // Still expanding a share link: nothing to play yet.
-      loading: _loading && videoId == null,
-      playLabel: title != null ? 'Play $title' : 'Play TikTok video',
-      // A share link that never expanded can't be embedded; hand it to TikTok.
+      loading: _loading && videoId == null && !isPhoto,
+      playLabel: isPhoto
+          ? 'Open TikTok photo post in TikTok'
+          : (title != null ? 'Play $title' : 'Play TikTok video'),
+      // A photo post, or a share link that never expanded, can't be embedded;
+      // hand it to TikTok.
       onPlay: videoId != null
           ? () => ref.read(inlineVideoProvider.notifier).play(card.messageId)
           : () => openExternally(card.url),
@@ -270,7 +276,7 @@ class _TikTokCardState extends ConsumerState<_TikTokCard> {
               onEnded: () => ref.read(inlineVideoProvider.notifier).stop(card.messageId),
             )
           : null,
-      title: title ?? 'TikTok video',
+      title: title ?? (isPhoto ? 'TikTok photo' : 'TikTok video'),
       sourceIcon: PhosphorIconsFill.tiktokLogo,
       sourceIconColor: Colors.white,
       sourceLabel: _preview?.author ?? 'tiktok.com',

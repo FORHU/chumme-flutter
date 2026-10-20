@@ -51,6 +51,15 @@ void main() {
       expect(isTikTokShortLink('https://vt.tiktok.com/ZSabc123/'), isTrue);
       expect(videoPlatformOf('https://vm.tiktok.com/ZMabc/'), VideoPlatform.tiktok);
     });
+
+    test('tt.site share links and photo posts get a card (from the chat screenshot)', () {
+      expect(isTikTokShortLink('https://www.tt.site/t/ZSgS1kEfR/'), isTrue);
+      expect(findPreviewableLink('https://www.tt.site/t/ZSgS1kEfR/'), isNotNull);
+      const photo = 'https://www.tiktok.com/@balita.ngayon2026/photo/7695943040606670088';
+      expect(isTikTokPhoto(photo), isTrue);
+      expect(parseTikTokId(photo), isNull); // not playable inline
+      expect(videoPlatformOf(photo), VideoPlatform.tiktok);
+    });
   });
 
   group('Instagram / Facebook', () {
