@@ -195,6 +195,7 @@ only the emulator.
 | API host | `https://dev.mychumme.com` (same as RN `.env`). The old APK still dials `13.229.18.12:3002`; don't use that. |
 | `minSdk` | **26** (Android 8.0). `sentry_flutter` 10 requires it. RN (Expo) supports 24. |
 | Icons | `phosphor_flutter` (in the plan) is unmaintained and **doesn't compile** on Flutter 3.47. Material icons for now; decide on Day 3. |
+| Offline banner | Not in RN, which only says so in the chat input. `NetworkBanner` (`app/network_banner.dart`, in `MaterialApp.builder`) shows "No internet connection" above every screen once the device has had no network for 1.5s (Wi-Fi ↔ mobile data handovers report none for a moment), then "Back online" for 2s when it returns. It pushes the app down into the status bar's space rather than covering it. It reads `isOnlineProvider` (`connectivity_plus`), which only knows whether there's a network, not whether the internet is reachable: Wi-Fi without internet (a captive portal) counts as online. RN also checks reachability. |
 | Token storage | Secure storage (keystore). RN uses plain AsyncStorage. |
 | Refresh token | RN only stores the new access token after a refresh; Flutter also stores a new refresh token if the API sends one. |
 | Login screen | `features/auth/screens/login_screen.dart` is a minimal working version for testing the core. Rebuild it on Day 4; keep the logic. |
