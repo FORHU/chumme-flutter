@@ -10,6 +10,7 @@ import 'package:chumme/features/collab/data/studio_repository.dart';
 import 'package:chumme/features/collab/providers/library_providers.dart';
 import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/collab/providers/player_controller.dart';
+import 'package:chumme/features/collab/providers/song_durations.dart';
 import 'package:chumme/features/collab/screens/collab_screen.dart';
 import 'package:chumme/features/collab/screens/join_room_link_screen.dart';
 import 'package:chumme/features/collab/screens/lobby_screen.dart';
@@ -110,12 +111,14 @@ void main() {
   const me = AppUser(id: 'me', email: 'me@x.y', username: 'mina', name: 'Mina');
 
   late FakeAudioEngine engine;
+  late FakeDurationProbe probe;
   late FakeMusicRepository music;
   late FakeStudioRepository studios;
   late FakeRoomSocket socket;
 
   void setUpFakes() {
     engine = FakeAudioEngine();
+    probe = FakeDurationProbe();
     music = FakeMusicRepository();
     studios = FakeStudioRepository();
     socket = FakeRoomSocket(connected: true);
@@ -198,6 +201,7 @@ void main() {
           audioEngineProvider.overrideWithValue(engine),
           playerSessionStoreProvider.overrideWithValue(InMemoryPlayerSessionStore()),
           likedSongsStoreProvider.overrideWithValue(InMemoryLikedSongsStore()),
+          durationProbeProvider.overrideWithValue(probe),
           musicRepositoryProvider.overrideWithValue(music),
           studioRepositoryProvider.overrideWithValue(studiosRepo ?? studios),
           studioSocketProvider.overrideWithValue(StudioSocket(() async => socket)),
@@ -244,6 +248,32 @@ void main() {
       // No length on record is not shown as 0:00.
       expect(find.text('--:--'), findsNWidgets(3));
       expect(find.text('Medium'), findsNWidgets(3));
+    });
+
+    screenTest('reads a missing length from the audio file', (tester) async {
+      setUpFakes();
+      probe.lengths['https://cdn.test/2.mp3'] = 185.6;
+      await pumpScreen(
+        tester,
+        const SongListScreen(),
+        overrides: [
+          songListProvider.overrideWith(
+            (ref) async => [
+              track('1', title: 'Dynamite', seconds: 199),
+              track('2', title: 'Butter'),
+              track('3', title: 'Hype Boy'),
+            ],
+          ),
+        ],
+      );
+      await tester.pump();
+
+      expect(find.text('3:19'), findsOneWidget);
+      expect(find.text('3:05'), findsOneWidget);
+      // Its file has no readable length either.
+      expect(find.text('--:--'), findsOneWidget);
+      // The server's length is used as is.
+      expect(probe.probed, ['https://cdn.test/2.mp3', 'https://cdn.test/3.mp3']);
     });
 
     screenTest('picking shows the strip and the Done button; tapping again drops it', (
