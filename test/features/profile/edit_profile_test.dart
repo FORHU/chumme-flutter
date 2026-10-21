@@ -11,6 +11,7 @@ import 'package:chumme/core/files/file_upload_repository.dart';
 import 'package:chumme/core/storage/token_storage.dart';
 import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/ds/widgets/widgets.dart';
+import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/moderation/data/moderation_repository.dart';
 import 'package:chumme/features/profile/data/device_cover.dart';
 import 'package:chumme/features/profile/screens/profile_screen.dart';
@@ -21,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../collab/fakes.dart' show InMemoryLikedSongsStore;
 import '../community/fake_voice_recorder.dart';
 import '../moderation/fakes.dart';
 
@@ -134,6 +136,7 @@ void main() {
         ProviderScope(
           overrides: [
             authSessionProvider.overrideWith(() => session),
+            likedSongsStoreProvider.overrideWithValue(InMemoryLikedSongsStore()),
             accountRepositoryProvider.overrideWithValue(account),
             fileUploadRepositoryProvider.overrideWithValue(uploads),
             moderationRepositoryProvider.overrideWithValue(FakeModerationRepository()),

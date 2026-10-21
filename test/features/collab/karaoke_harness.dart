@@ -6,6 +6,7 @@ import 'package:chumme/features/collab/data/lyrics_models.dart';
 import 'package:chumme/features/collab/data/music_repository.dart';
 import 'package:chumme/features/collab/data/studio_repository.dart';
 import 'package:chumme/features/collab/providers/karaoke_controller.dart';
+import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/collab/providers/player_controller.dart';
 import 'package:chumme/features/community/data/community_socket.dart';
 import 'package:chumme/features/community/providers/voice_recording.dart';
@@ -95,6 +96,7 @@ class KaraokeFakes {
     previewEngineProvider.overrideWithValue(preview),
     audioEngineProvider.overrideWithValue(FakeAudioEngine()),
     playerSessionStoreProvider.overrideWithValue(InMemoryPlayerSessionStore()),
+    likedSongsStoreProvider.overrideWithValue(InMemoryLikedSongsStore()),
     voiceRecorderFactoryProvider.overrideWithValue(() => recorder),
     fileUploadRepositoryProvider.overrideWithValue(uploads),
     studioRepositoryProvider.overrideWithValue(studio),
