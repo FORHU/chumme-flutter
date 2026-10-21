@@ -10,15 +10,18 @@ import 'package:chumme/features/collab/data/studio_repository.dart';
 import 'package:chumme/features/collab/providers/library_providers.dart';
 import 'package:chumme/features/collab/providers/player_controller.dart';
 import 'package:chumme/features/collab/screens/collab_screen.dart';
+import 'package:chumme/features/collab/screens/join_room_link_screen.dart';
 import 'package:chumme/features/collab/screens/lobby_screen.dart';
 import 'package:chumme/features/collab/screens/room_browser_screen.dart';
 import 'package:chumme/features/collab/screens/room_overview_screen.dart';
+import 'package:chumme/features/collab/screens/shared_song_screen.dart';
 import 'package:chumme/features/collab/screens/song_details_screen.dart';
 import 'package:chumme/features/collab/screens/song_list_screen.dart';
 import 'package:chumme/features/collab/widgets/collab_loading_splash.dart';
 import 'package:chumme/features/collab/widgets/mini_player_bar.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -192,6 +195,7 @@ void main() {
       ProviderScope(
         overrides: [
           audioEngineProvider.overrideWithValue(engine),
+          playerSessionStoreProvider.overrideWithValue(InMemoryPlayerSessionStore()),
           musicRepositoryProvider.overrideWithValue(music),
           studioRepositoryProvider.overrideWithValue(studiosRepo ?? studios),
           studioSocketProvider.overrideWithValue(StudioSocket(() async => socket)),
@@ -529,6 +533,7 @@ void main() {
       expect(find.text('XYZ789'), findsOneWidget);
       expect(find.text('Copy Room Code'), findsOneWidget);
       expect(find.text('Copy Invite Link'), findsOneWidget);
+      expect(find.text('Share via Message'), findsOneWidget);
     });
 
     screenTest('a public room offers the link but no code', (tester) async {
@@ -544,6 +549,37 @@ void main() {
       expect(find.text('Share Room Invite'), findsOneWidget);
       expect(find.text('Copy Room Code'), findsNothing);
       expect(find.text('Copy Invite Link'), findsOneWidget);
+      expect(find.text('Share via Message'), findsOneWidget);
+    });
+
+    screenTest('Share via Message sends the code and link to the share sheet', (tester) async {
+      const channel = MethodChannel('dev.fluttercommunity.plus/share');
+      final shared = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        shared.add((call.arguments as Map)['text'] as String);
+        return 'com.example.messages'; // The app the user picked.
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null),
+      );
+      setUpFakes();
+      studios.members_ = [member('me', 'mina', StudioRole.producer)];
+      await pumpScreen(tester, const RoomOverviewScreen(roomId: 'r1', inviteCode: 'XYZ789'));
+      await tester.pump();
+      await tester.pump();
+
+      await tester.tap(find.text('Share Invite'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.ensureVisible(find.text('Share via Message'));
+      await tester.tap(find.text('Share via Message'));
+      await tester.pump();
+
+      expect(shared, [
+        'Join my Crowd Singing collab on Chumme! 🎤\n'
+            'Room code: XYZ789\n'
+            'chumme://collaboration/join-private-room?studioId=r1&code=XYZ789',
+      ]);
     });
 
     screenTest('without a room it shows just you and cannot share', (tester) async {
@@ -1164,6 +1200,73 @@ void main() {
         expect(find.byType(CollabLoadingSplash), findsNothing);
         expect(find.text('Create Collab'), findsOneWidget);
       });
+    });
+  });
+
+  group('shared links', () {
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    screenTest('a shared song loads, plays and shows the player', (tester) async {
+      setUpFakes();
+      music.onTrack = (id) async => track(id, title: 'Dynamite', artist: 'BTS');
+      await pumpScreen(tester, const SharedSongScreen(songId: 's1'));
+      await settle(tester);
+
+      expect(music.calls, contains('track s1'));
+      expect(find.text('Dynamite'), findsOneWidget);
+      expect(find.bySemanticsLabel('Pause Dynamite'), findsOneWidget);
+    });
+
+    screenTest("a song that's gone says so, and Retry tries again", (tester) async {
+      setUpFakes();
+      music.onTrack = (_) async =>
+          throw ApiException(message: 'Song not found', kind: ApiErrorKind.server);
+      await pumpScreen(tester, const SharedSongScreen(songId: 's1'));
+      await settle(tester);
+
+      expect(find.text("This song isn't available"), findsOneWidget);
+      expect(find.text('Song not found'), findsOneWidget);
+
+      music.onTrack = (id) async => track(id, title: 'Dynamite');
+      await tester.tap(find.text('Retry'));
+      await settle(tester);
+      expect(find.text('Dynamite'), findsOneWidget);
+    });
+
+    screenTest('an invite joins the room and opens it in its place', (tester) async {
+      setUpFakes();
+      final router = await pumpScreen(
+        tester,
+        const JoinRoomLinkScreen(studioId: 'r1', code: 'ABC123'),
+      );
+      await settle(tester);
+
+      expect(studios.calls, contains('join r1 ABC123'));
+      expect(find.text('karaoke r1 - ABC123 -'), findsOneWidget);
+
+      // Leaving the room skips the invite.
+      router.pop();
+      await settle(tester);
+      expect(find.text('root'), findsOneWidget);
+    });
+
+    screenTest('an invite that fails says why, and Retry joins again', (tester) async {
+      setUpFakes();
+      studios.joinFailure = ApiException(message: 'Wrong code', kind: ApiErrorKind.server);
+      await pumpScreen(tester, const JoinRoomLinkScreen(studioId: 'r1', code: 'NOPE00'));
+      await settle(tester);
+
+      expect(find.text("Couldn't join the room"), findsOneWidget);
+      expect(find.text('Wrong code'), findsOneWidget);
+      expect(find.textContaining('karaoke'), findsNothing);
+
+      studios.joinFailure = null;
+      await tester.tap(find.text('Retry'));
+      await settle(tester);
+      expect(find.text('karaoke r1 - NOPE00 -'), findsOneWidget);
     });
   });
 

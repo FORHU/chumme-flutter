@@ -27,6 +27,19 @@ String? resolveImageUrl(Object? field) {
   return url.startsWith('http') ? url : 'https://$url';
 }
 
+/// What `/music/create` stored from the `meta_data` it was sent (the lyrics,
+/// the cover): on the song's audio file, under whichever spelling the endpoint
+/// answers with.
+Json? songFileMetaData(Json record) {
+  final file = record['musicFile'];
+  if (file is! Map) return null;
+  return [file['metaData'], file['metadata'], file['meta_data']].whereType<Json>().firstOrNull;
+}
+
+/// Where in [songFileMetaData] an upload keeps the picture embedded in its
+/// audio file. Songs have no cover field of their own on the API.
+const songCoverKey = 'coverUrl';
+
 /// `125.4` → `2:05`. Empty when the length is unknown, as in RN `formatSeconds`.
 String formatSeconds(num? seconds) {
   if (seconds == null || seconds.isNaN || seconds.isInfinite || seconds < 0) return '';
@@ -51,6 +64,7 @@ class Track {
     this.bpm,
     this.createdAt,
     this.order,
+    this.ownerId,
   });
 
   final String id;
@@ -74,6 +88,9 @@ class Track {
   /// Position within a playlist, when returned nested under one.
   final int? order;
 
+  /// The user who uploaded it.
+  final String? ownerId;
+
   String get artistLabel => artistName ?? '';
   SongDifficulty get difficulty => difficultyFromBpm(bpm);
 
@@ -83,8 +100,10 @@ class Track {
     final file = _map(json['musicFile']);
 
     // First candidate that resolves, not `??`: the API sends '' for a missing
-    // image, and `??` would let it shadow a usable one.
+    // image, and `??` would let it shadow a usable one. The song's own
+    // picture, from its uploaded file, comes before its album's.
     final cover = [
+      songFileMetaData(json)?[songCoverKey],
       album?['imageUrl'],
       album?['coverImageUrl'],
       _map(album?['musicArtist'])?['imageUrl'],
@@ -128,8 +147,47 @@ class Track {
       bpm: json['bpm'] is num ? json['bpm'] as num : null,
       createdAt: DateTime.tryParse(_str(json['createdAt']) ?? ''),
       order: json['order'] is num ? (json['order'] as num).toInt() : null,
+      ownerId: _str(json['ownerId']),
     );
   }
+
+  /// The track as the player saves it between runs. Flat, not the API's
+  /// shape: reading it back through [Track.fromJson] would redo the title
+  /// clean-up on a title that's already clean.
+  Json toStoredJson() => {
+    'id': id,
+    'title': title,
+    'artistId': artistId,
+    'artistName': artistName,
+    'albumId': albumId,
+    'albumName': albumName,
+    'albumGenre': albumGenre,
+    'coverUrl': coverUrl,
+    'fileUrl': fileUrl,
+    'durationSeconds': durationSeconds,
+    'bpm': bpm,
+    'createdAt': createdAt?.toIso8601String(),
+    'order': order,
+    'ownerId': ownerId,
+  };
+
+  /// Reads [toStoredJson] back. Throws on anything else.
+  factory Track.fromStoredJson(Json json) => Track(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    artistId: json['artistId'] as String?,
+    artistName: json['artistName'] as String?,
+    albumId: json['albumId'] as String?,
+    albumName: json['albumName'] as String?,
+    albumGenre: json['albumGenre'] as String?,
+    coverUrl: json['coverUrl'] as String?,
+    fileUrl: json['fileUrl'] as String?,
+    durationSeconds: (json['durationSeconds'] as num?)?.toDouble(),
+    bpm: json['bpm'] as num?,
+    createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+    order: (json['order'] as num?)?.toInt(),
+    ownerId: json['ownerId'] as String?,
+  );
 
   @override
   bool operator ==(Object other) => other is Track && other.id == id;
@@ -259,7 +317,8 @@ class Playlist {
       id: _str(json['id']) ?? '',
       name: _str(json['name']) ?? 'Playlist',
       description: _str(json['description']) ?? '',
-      coverUrl: resolveImageUrl(json['coverImageUrl']) ?? resolveImageUrl(json['imageUrl']),
+      // `imageUrl` first: it's the one create and edit write.
+      coverUrl: resolveImageUrl(json['imageUrl']) ?? resolveImageUrl(json['coverImageUrl']),
       tracks: tracks,
     );
   }

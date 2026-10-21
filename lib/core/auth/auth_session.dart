@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../api/api_exception.dart';
+import '../api/json.dart';
 import '../logging/logger.dart';
 import '../socket/socket_service.dart';
 import '../storage/token_storage.dart';
@@ -88,6 +89,29 @@ class AuthSession extends Notifier<AuthState> {
     } on ApiException catch (e) {
       Log.warn('[auth] refreshUser failed: ${e.message}');
     }
+  }
+
+  /// Shows a profile edit the server has accepted. RN `updateUser` in
+  /// `stores/useAuthStore.ts`.
+  ///
+  /// Re-reads the user, since `avatar` goes up as a file id and only comes
+  /// back as `{ id, fileUrl }` from `/users/me`, then lays [changes] on top so
+  /// a stale read can't undo what was just saved. If the read fails,
+  /// [changes] go over the cached user instead; pass `avatar` as
+  /// `{ id, fileUrl }` so the new photo shows either way.
+  Future<void> applyProfileChanges(Json changes) async {
+    if (state is! Authenticated) return;
+    Json fresh = const {};
+    try {
+      fresh = (await _api.me()).toJson();
+    } on ApiException catch (e) {
+      Log.warn('[auth] refresh after profile update failed, using the saved fields: ${e.message}');
+    }
+    final current = state;
+    if (current is! Authenticated) return; // signed out meanwhile
+    final user = AppUser.fromJson({...current.user.toJson(), ...fresh, ...changes});
+    await _storage.writeUser(user.toJson());
+    _setUser(user);
   }
 
   /// Ends onboarding after the mic-permission step (RN `finalizeOnboarding`).

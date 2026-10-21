@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/avatar_url.dart' show coverPhotoField;
 import '../../../core/api/json.dart';
 import '../../../core/storage/token_storage.dart';
 
@@ -83,11 +84,27 @@ class AccountRepository {
   }
 
   /// `PATCH /api/v1/users/me`.
-  Future<void> updateUsername(String username) async {
-    final res = await guardApi(
-      () => _dio.patch<Object?>('/api/v1/users/me', data: {'username': username}),
-    );
-    _throwIfEnvelope(res, 'Could not update your username');
+  Future<void> updateUsername(String username) =>
+      _patchMe({'username': username}, fallback: 'Could not update your username');
+
+  /// `PATCH /api/v1/users/me` with only the fields given. [avatarFileId] is
+  /// the id of an uploaded file: the API holds `avatar` as a file relation and
+  /// rejects a URL with `"avatar" must be a valid GUID`.
+  Future<void> updateProfile({String? name, String? username, String? avatarFileId}) => _patchMe({
+    'name': ?name,
+    'username': ?username,
+    'avatar': ?avatarFileId,
+  }, fallback: 'Failed to update profile');
+
+  /// Sent on its own, so a server that refuses the field can't take a name
+  /// or photo change down with it. Unused while `coverSavesToServer` is off.
+  /// See [coverPhotoField].
+  Future<void> updateCoverPhoto(String fileId) =>
+      _patchMe({coverPhotoField: fileId}, fallback: 'Failed to update cover photo');
+
+  Future<void> _patchMe(Json fields, {required String fallback}) async {
+    final res = await guardApi(() => _dio.patch<Object?>('/api/v1/users/me', data: fields));
+    _throwIfEnvelope(res, fallback);
   }
 
   /// `DELETE /api/v1/users/me`.

@@ -54,6 +54,23 @@ class FakeAudioEngine implements AudioEngine {
   void finish() => _completions.add(null);
 }
 
+/// The player's saved session, kept in [saved]. [writes] counts saves.
+class InMemoryPlayerSessionStore implements PlayerSessionStore {
+  InMemoryPlayerSessionStore([this.saved]);
+
+  String? saved;
+  var writes = 0;
+
+  @override
+  Future<String?> read() async => saved;
+
+  @override
+  Future<void> write(String session) async {
+    writes++;
+    saved = session;
+  }
+}
+
 /// In-memory [MusicRepository]. Each answer can be swapped per test.
 class FakeMusicRepository extends MusicRepository {
   FakeMusicRepository() : super(Dio());
@@ -91,8 +108,17 @@ class FakeMusicRepository extends MusicRepository {
     return onMusics();
   }
 
+  Future<Track> Function(String id) onTrack = (id) async => Track(id: id, title: 'Song $id');
+
+  @override
+  Future<Track> track(String id) {
+    calls.add('track $id');
+    return onTrack(id);
+  }
+
   /// What [createMusic] was sent, in order.
-  final created = <({String musicFileId, String title, String? lyrics, double? duration})>[];
+  final created =
+      <({String musicFileId, String title, String? lyrics, double? duration, String? coverUrl})>[];
 
   @override
   Future<Track> createMusic({
@@ -100,6 +126,7 @@ class FakeMusicRepository extends MusicRepository {
     required String title,
     String? lyrics,
     double? durationSeconds,
+    String? coverUrl,
   }) async {
     calls.add('createMusic');
     await onMutation('createMusic');
@@ -108,8 +135,36 @@ class FakeMusicRepository extends MusicRepository {
       title: title,
       lyrics: lyrics,
       duration: durationSeconds,
+      coverUrl: coverUrl,
     ));
     return Track.fromJson({'id': 'new-${created.length}', 'title': title});
+  }
+
+  /// What Edit Lyrics loads, and what each [updateLyrics] saved.
+  Future<({String lyrics, double? durationSeconds})> Function(String id) onLyricsForEditing = (
+    _,
+  ) async => (lyrics: '', durationSeconds: null);
+  final savedLyrics = <({String id, String lyrics})>[];
+  final deleted = <String>[];
+
+  @override
+  Future<({String lyrics, double? durationSeconds})> lyricsForEditing(String id) {
+    calls.add('lyricsForEditing');
+    return onLyricsForEditing(id);
+  }
+
+  @override
+  Future<void> updateLyrics(String id, String lyrics) async {
+    calls.add('updateLyrics');
+    await onMutation('updateLyrics');
+    savedLyrics.add((id: id, lyrics: lyrics));
+  }
+
+  @override
+  Future<void> deleteMusic(String id) async {
+    calls.add('deleteMusic');
+    await onMutation('deleteMusic');
+    deleted.add(id);
   }
 
   @override
@@ -156,17 +211,26 @@ class FakeMusicRepository extends MusicRepository {
     required String name,
     String? description,
     bool? isPublic,
+    String? imageUrl,
   }) async {
-    calls.add('create $name | $description | public=$isPublic');
+    calls.add('create $name | $description | public=$isPublic${_image(imageUrl)}');
     await onMutation('create');
     return Playlist(id: 'new${++_created}', name: name, description: description ?? '');
   }
 
   @override
-  Future<void> updatePlaylist(String id, {String? name, String? description}) async {
-    calls.add('update $id $name | $description');
+  Future<void> updatePlaylist(
+    String id, {
+    String? name,
+    String? description,
+    String? imageUrl,
+  }) async {
+    calls.add('update $id $name | $description${_image(imageUrl)}');
     await onMutation('update');
   }
+
+  /// A cover in a call's line, left out when there's none.
+  static String _image(String? imageUrl) => imageUrl == null ? '' : ' | image=$imageUrl';
 
   @override
   Future<void> deletePlaylist(String id) async {

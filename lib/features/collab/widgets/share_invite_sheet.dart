@@ -3,14 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 
 /// The link a friend opens to join [studioId]. Same shape as RN's
-/// (`chumme://collaboration/join-private-room?studioId=…&code=…`), so the RN
-/// app can open it. Public rooms have no code.
+/// (`chumme://collaboration/join-private-room?studioId=…&code=…`), so either
+/// app opens it (see `deepLinkLocation`). Public rooms have no code.
 String studioInviteUrl(String studioId, {String? inviteCode}) => Uri(
   scheme: 'chumme',
   host: 'collaboration',
@@ -22,10 +24,8 @@ String studioInviteUrl(String studioId, {String? inviteCode}) => Uri(
 ).toString();
 
 /// Share a room: the code (private rooms only) and the invite link, each one
-/// tap to copy. RN `ShareCodeScreen`.
-///
-/// Not ported: "Share via Message", which needs the system share sheet
-/// (`share_plus`, not a dependency yet).
+/// tap to copy, or both sent through the system share sheet ("Share via
+/// Message"). RN `ShareCodeScreen`.
 Future<void> showShareInviteSheet(
   BuildContext context, {
   required String inviteUrl,
@@ -60,6 +60,31 @@ class _ShareInviteState extends State<_ShareInvite> {
     await Future<void>.delayed(const Duration(seconds: 2));
     if (!mounted) return;
     setState(() => code ? _codeCopied = false : _linkCopied = false);
+  }
+
+  /// RN `handleShareLink`, less the room name RN leads with when it has one:
+  /// the room overview doesn't know it.
+  Future<void> _shareMessage(BuildContext button) async {
+    final box = button.findRenderObject()! as RenderBox;
+    final message = [
+      'Join my Crowd Singing collab on Chumme! 🎤',
+      if (widget.inviteCode.isNotEmpty) 'Room code: ${widget.inviteCode}',
+      widget.inviteUrl,
+    ].join('\n');
+    try {
+      final result = await SharePlus.instance.share(
+        ShareParams(
+          text: message,
+          // Where the sheet pops over on iPad.
+          sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
+        ),
+      );
+      if (result.status == ShareResultStatus.success) unawaited(HapticFeedback.lightImpact());
+    } on Object catch (e) {
+      // Dismissing the sheet doesn't throw, so this is a device that can't
+      // share. Copy Invite Link is right there; RN says nothing either.
+      Log.warn('[ShareInvite] Share sheet failed: $e');
+    }
   }
 
   @override
@@ -147,13 +172,23 @@ class _ShareInviteState extends State<_ShareInvite> {
               label: _codeCopied ? 'Copied to Clipboard!' : 'Copy Room Code',
               onPressed: () => _copy(widget.inviteCode, code: true),
             ),
-          if (widget.inviteUrl.isNotEmpty)
+          if (widget.inviteUrl.isNotEmpty) ...[
             ChummeButton(
               size: ChummeButtonSize.lg,
               variant: hasCode ? ChummeButtonVariant.secondary : ChummeButtonVariant.primary,
               label: _linkCopied ? 'Link Copied!' : 'Copy Invite Link',
               onPressed: () => _copy(widget.inviteUrl, code: false),
             ),
+            // A Builder, so the share sheet knows which button it came from.
+            Builder(
+              builder: (button) => ChummeButton(
+                size: ChummeButtonSize.lg,
+                variant: ChummeButtonVariant.secondary,
+                label: 'Share via Message',
+                onPressed: () => _shareMessage(button),
+              ),
+            ),
+          ],
         ],
       ),
     );

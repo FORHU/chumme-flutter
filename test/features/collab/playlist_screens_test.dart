@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:chumme/app/router.dart';
 import 'package:chumme/core/api/api_exception.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
+import 'package:chumme/core/files/device_files.dart';
 import 'package:chumme/core/files/file_upload_repository.dart';
 import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/ds/widgets/widgets.dart';
@@ -13,6 +15,7 @@ import 'package:chumme/features/collab/data/music_repository.dart';
 import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/collab/providers/player_controller.dart';
 import 'package:chumme/features/collab/screens/collection_screens.dart';
+import 'package:chumme/features/collab/screens/edit_lyrics_screen.dart';
 import 'package:chumme/features/collab/screens/playlist_screen.dart';
 import 'package:chumme/features/collab/screens/upload_song_screen.dart';
 import 'package:chumme/features/collab/widgets/mini_player_bar.dart';
@@ -131,6 +134,13 @@ void main() {
         GoRoute(path: Routes.collabLiked, builder: (_, _) => const LikedSongsScreen()),
         GoRoute(path: Routes.collabUploadSong, builder: (_, _) => const UploadSongScreen()),
         GoRoute(
+          path: Routes.collabEditLyrics,
+          builder: (_, s) => EditLyricsScreen(
+            musicId: s.uri.queryParameters['musicId'] ?? '',
+            title: s.uri.queryParameters['title'],
+          ),
+        ),
+        GoRoute(
           path: Routes.collabArtist,
           builder: (_, s) => ArtistDetailScreen(
             artistId: s.uri.queryParameters['artistId'] ?? '',
@@ -152,6 +162,7 @@ void main() {
       ProviderScope(
         overrides: [
           audioEngineProvider.overrideWithValue(engine),
+          playerSessionStoreProvider.overrideWithValue(InMemoryPlayerSessionStore()),
           musicRepositoryProvider.overrideWithValue(music),
           currentUserProvider.overrideWithValue(me),
           ...overrides,
@@ -401,6 +412,76 @@ void main() {
       expect(find.text('Name already taken'), findsOneWidget);
       expect(find.text('New playlist'), findsOneWidget);
     });
+
+    screenTest('a picked cover goes up with the new playlist', (tester) async {
+      setUpFakes();
+      final uploads = FakeFileUploadRepository()
+        ..answer = () async =>
+            const UploadedFile(id: 'img-1', fileUrl: 'https://cdn.test/images/road.jpg');
+      final picker = _FakeImagePicker(
+        () async => PickedImage(file: File('road.jpg'), contentType: 'image/jpeg'),
+      );
+      await pump(
+        tester,
+        const PlaylistScreen(),
+        overrides: [
+          fileUploadRepositoryProvider.overrideWithValue(uploads),
+          imagePickerDeviceProvider.overrideWithValue(picker),
+        ],
+      );
+      await openCreate(tester);
+      expect(find.text("Optional. Without one, the first song's cover shows."), findsOneWidget);
+
+      await tester.tap(find.text('Choose image'));
+      await settle(tester);
+      expect(find.text('Change cover'), findsOneWidget);
+      expect(find.text('Remove'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Road trip');
+      await tester.enterText(find.widgetWithText(TextField, 'Description'), 'For the car');
+      await tester.tap(find.text('Create playlist'));
+      await settle(tester);
+
+      expect(uploads.uploads.single.category, 'images');
+      expect(uploads.uploads.single.contentType, 'image/jpeg');
+      expect(uploads.uploads.single.filename, 'playlist_cover.jpeg');
+      expect(
+        music.calls,
+        contains(
+          'create Road trip | For the car | public=true | image=https://cdn.test/images/road.jpg',
+        ),
+      );
+    });
+
+    screenTest("an image the upload won't take says so, and nothing goes up", (tester) async {
+      setUpFakes();
+      final uploads = FakeFileUploadRepository();
+      final picker = _FakeImagePicker(
+        () async => throw const FormatException('Choose a JPEG, PNG or WebP image.'),
+      );
+      await pump(
+        tester,
+        const PlaylistScreen(),
+        overrides: [
+          fileUploadRepositoryProvider.overrideWithValue(uploads),
+          imagePickerDeviceProvider.overrideWithValue(picker),
+        ],
+      );
+      await openCreate(tester);
+
+      await tester.tap(find.text('Choose image'));
+      await settle(tester);
+      expect(find.text('Choose a JPEG, PNG or WebP image.'), findsOneWidget);
+      expect(find.text('Change cover'), findsNothing);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Road trip');
+      await tester.enterText(find.widgetWithText(TextField, 'Description'), 'For the car');
+      await tester.ensureVisible(find.text('Create playlist'));
+      await tester.tap(find.text('Create playlist'));
+      await settle(tester);
+      expect(uploads.uploads, isEmpty);
+      expect(music.calls, contains('create Road trip | For the car | public=true'));
+    });
   });
 
   group('playlist detail', () {
@@ -587,6 +668,62 @@ void main() {
       expect(find.text('Edit playlist'), findsNothing);
     });
 
+    screenTest('Edit changes the cover, or takes it off', (tester) async {
+      setUpFakes();
+      music.onPlaylist = (id) async => Playlist(
+        id: 'p1',
+        name: 'Faves',
+        description: 'My favourites',
+        coverUrl: 'https://cdn.test/images/old.jpg',
+        tracks: [dynamite, butter],
+      );
+      final uploads = FakeFileUploadRepository()
+        ..answer = () async =>
+            const UploadedFile(id: 'img-1', fileUrl: 'https://cdn.test/images/new.png');
+      final picker = _FakeImagePicker(
+        () async => PickedImage(file: File('new.png'), contentType: 'image/png'),
+      );
+      await pump(
+        tester,
+        const PlaylistScreen(),
+        overrides: [
+          fileUploadRepositoryProvider.overrideWithValue(uploads),
+          imagePickerDeviceProvider.overrideWithValue(picker),
+        ],
+      );
+      await openFaves(tester);
+
+      Future<void> openEdit() async {
+        await tester.tap(find.byTooltip('Playlist options').first);
+        await openSheet(tester);
+        await tester.tap(find.text('Edit Playlist'));
+        await openSheet(tester);
+      }
+
+      await openEdit();
+      expect(find.text('Shown on the playlist and in your library.'), findsOneWidget);
+      await tester.tap(find.text('Change cover'));
+      await settle(tester);
+      await tester.tap(find.text('Save'));
+      await settle(tester);
+
+      expect(uploads.uploads.single.filename, 'playlist_cover.png');
+      expect(
+        music.calls,
+        contains('update p1 Faves | My favourites | image=https://cdn.test/images/new.png'),
+      );
+
+      await openEdit();
+      await tester.tap(find.text('Remove'));
+      await tester.pump();
+      expect(find.text('Choose image'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await settle(tester);
+
+      expect(music.calls, contains('update p1 Faves | My favourites | image='));
+      expect(uploads.uploads, hasLength(1));
+    });
+
     screenTest('an empty playlist says so, and Play does nothing', (tester) async {
       setUpFakes();
       await pump(tester, const PlaylistScreen());
@@ -688,6 +825,161 @@ void main() {
   });
 
   group('track options', () {
+    screenTest('every song can have its lyrics edited, or be deleted', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+
+      for (final title in ['Dynamite', 'Hype Boy']) {
+        await tester.tap(find.byTooltip('More options for $title').first);
+        await openSheet(tester);
+        expect(find.text('Edit Lyrics'), findsOneWidget);
+        expect(find.text('Delete Song'), findsOneWidget);
+        Navigator.of(tester.element(find.text('Play Next'))).pop();
+        await settle(tester);
+      }
+    });
+
+    screenTest('a delete the server refuses says why and keeps the song', (tester) async {
+      setUpFakes();
+      music.onMutation = (call) async {
+        if (call == 'deleteMusic') {
+          throw ApiException(message: 'Not your song', kind: ApiErrorKind.server);
+        }
+      };
+      await pump(tester, const PlaylistScreen());
+
+      await tester.tap(find.byTooltip('More options for Dynamite').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Delete Song'));
+      await settle(tester);
+      await tester.tap(find.text('Delete'));
+      await settle(tester);
+
+      expect(find.text('Not your song'), findsOneWidget);
+      expect(music.deleted, isEmpty);
+      expect(find.byTooltip('More options for Dynamite'), findsWidgets);
+    });
+
+    screenTest('Delete Song asks, then drops it from the server, the player and the lists', (
+      tester,
+    ) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen());
+      final container = containerOf(tester);
+      container.read(playerProvider.notifier).setTrack(hype, queue: [hype, dynamite]);
+      await tester.pump();
+      final loads = music.calls.where((c) => c == 'allMusics').length;
+
+      await tester.tap(find.byTooltip('More options for Hype Boy').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Delete Song'));
+      await settle(tester);
+      expect(find.textContaining('It will be removed for everyone'), findsOneWidget);
+
+      // Cancel leaves it alone.
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(music.deleted, isEmpty);
+
+      await tester.tap(find.byTooltip('More options for Hype Boy').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Delete Song'));
+      await settle(tester);
+      await tester.tap(find.text('Delete'));
+      await settle(tester);
+
+      expect(music.deleted, ['3']);
+      expect(container.read(playerProvider).currentTrack, isNull);
+      expect(container.read(playerProvider).queue.map((t) => t.id), isNot(contains('3')));
+      expect(music.calls.where((c) => c == 'allMusics').length, greaterThan(loads));
+      expect(find.text('"Hype Boy" deleted'), findsOneWidget);
+    });
+
+    screenTest('Edit Lyrics loads them, checks them as you type, and saves', (tester) async {
+      setUpFakes();
+      music.onLyricsForEditing = (id) async => (lyrics: '(0:05) Hey', durationSeconds: 179.0);
+      await pump(tester, const PlaylistScreen());
+
+      await tester.tap(find.byTooltip('More options for Hype Boy').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Edit Lyrics'));
+      await settle(tester);
+
+      expect(find.byType(EditLyricsScreen), findsOneWidget);
+      expect(find.widgetWithText(TextField, '(0:05) Hey'), findsOneWidget);
+      expect(find.text('Synced: 1 line, 0:05 to 0:05'), findsOneWidget);
+      Finder save() => find.widgetWithText(ChummeButton, 'Save Lyrics');
+      // Nothing changed yet.
+      expect(tester.widget<ChummeButton>(save()).onPressed, isNull);
+
+      // Past the song's 2:59: not saved.
+      await tester.enterText(find.byType(TextField), '(0:05) Hey (3:30) Bye');
+      await tester.pump();
+      expect(find.text('3:30 is after the song ends (2:59).'), findsOneWidget);
+      expect(tester.widget<ChummeButton>(save()).onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField), '(0:05) Hey (0:09) Boy (0:12)');
+      await tester.pump();
+      expect(find.text('Synced: 2 lines, 0:05 to 0:12'), findsOneWidget);
+      await tester.tap(save());
+      await settle(tester);
+
+      expect(music.savedLyrics.single, (id: '3', lyrics: '(0:05) Hey (0:09) Boy (0:12)'));
+      expect(find.byType(EditLyricsScreen), findsNothing);
+      expect(find.text('Lyrics saved'), findsOneWidget);
+    });
+
+    screenTest('Edit Lyrics asks before throwing away unsaved changes', (tester) async {
+      setUpFakes();
+      music.onLyricsForEditing = (id) async => (lyrics: 'Old words', durationSeconds: null);
+      await pump(tester, const PlaylistScreen());
+      await tester.tap(find.byTooltip('More options for Hype Boy').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Edit Lyrics'));
+      await settle(tester);
+
+      await tester.enterText(find.byType(TextField), 'New words');
+      await tester.pump();
+      await tester.tap(find.byIcon(PhosphorIconsBold.x));
+      await settle(tester);
+      expect(find.text('Discard changes?'), findsOneWidget);
+
+      await tester.tap(find.text('Keep editing'));
+      await settle(tester);
+      expect(find.byType(EditLyricsScreen), findsOneWidget);
+
+      await tester.tap(find.byIcon(PhosphorIconsBold.x));
+      await settle(tester);
+      await tester.tap(find.text('Discard'));
+      await settle(tester);
+      expect(find.byType(EditLyricsScreen), findsNothing);
+      expect(music.savedLyrics, isEmpty);
+    });
+
+    screenTest('a save the server refuses says why and stays', (tester) async {
+      setUpFakes();
+      music
+        ..onLyricsForEditing = ((id) async => (lyrics: 'Old', durationSeconds: null))
+        ..onMutation = ((call) async {
+          if (call == 'updateLyrics') {
+            throw ApiException(message: 'Not your song', kind: ApiErrorKind.server);
+          }
+        });
+      await pump(tester, const PlaylistScreen());
+      await tester.tap(find.byTooltip('More options for Hype Boy').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Edit Lyrics'));
+      await settle(tester);
+
+      await tester.enterText(find.byType(TextField), 'New');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ChummeButton, 'Save Lyrics'));
+      await settle(tester);
+
+      expect(find.text('Not your song'), findsOneWidget);
+      expect(find.byType(EditLyricsScreen), findsOneWidget);
+    });
+
     screenTest('Play Next and Add to Queue change the queue', (tester) async {
       setUpFakes();
       await pump(tester, const PlaylistScreen());
@@ -794,11 +1086,113 @@ void main() {
       expect(sent.title, 'Sisqo - Incomplete');
       expect(sent.lyrics, 'Line one\nLine two');
       expect(sent.duration, 274);
+      expect(sent.coverUrl, isNull);
 
       // Back on the library, Songs tab, reloaded.
       expect(find.byType(UploadSongScreen), findsNothing);
       expect(find.text('Recently Added'), findsOneWidget);
       expect(find.text('"Incomplete" uploaded'), findsOneWidget);
+    });
+
+    screenTest('the picture in the file shows, and goes up as the cover', (tester) async {
+      setUpFakes();
+      final overrides = uploadOverrides();
+      device.coverArt = SongCover(
+        file: File('cover.png'),
+        bytes: _onePixelPng,
+        contentType: 'image/png',
+      );
+      uploads.answer = () async => uploads.uploads.last.category == 'images'
+          ? const UploadedFile(id: 'img-1', fileUrl: 'https://cdn.test/images/cover.png')
+          : const UploadedFile(id: 'file-1', fileUrl: 'https://cdn.test/music/song.mp3');
+      await pump(tester, const PlaylistScreen(), overrides: overrides);
+      await openUpload(tester);
+      await tester.tap(find.text('Tap to select audio file'));
+      await settle(tester);
+
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.byIcon(PhosphorIconsFill.fileAudio), findsNothing);
+
+      await tester.tap(uploadButton());
+      await settle(tester);
+
+      final cover = uploads.uploads.last;
+      expect(cover.category, 'images');
+      expect(cover.contentType, 'image/png');
+      expect(cover.filename, 'Sisqo___Incomplete_cover.png');
+      expect(music.created.single.musicFileId, 'file-1');
+      expect(music.created.single.coverUrl, 'https://cdn.test/images/cover.png');
+    });
+
+    screenTest('a cover that fails to go up leaves the song without one', (tester) async {
+      setUpFakes();
+      final overrides = uploadOverrides();
+      device.coverArt = SongCover(
+        file: File('cover.png'),
+        bytes: _onePixelPng,
+        contentType: 'image/png',
+      );
+      uploads.answer = () async => uploads.uploads.last.category == 'images'
+          ? throw ApiException(message: 'Too big', kind: ApiErrorKind.server)
+          : const UploadedFile(id: 'file-1', fileUrl: 'https://cdn.test/music/song.mp3');
+      await pump(tester, const PlaylistScreen(), overrides: overrides);
+      await openUpload(tester);
+      await tester.tap(find.text('Tap to select audio file'));
+      await settle(tester);
+
+      await tester.tap(uploadButton());
+      await settle(tester);
+
+      expect(music.created.single.coverUrl, isNull);
+      expect(find.byType(UploadSongScreen), findsNothing);
+    });
+
+    screenTest('timed lyrics show what was understood and go up as typed', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen(), overrides: uploadOverrides());
+      await openUpload(tester);
+      await tester.tap(find.text('Tap to select audio file'));
+      await settle(tester);
+
+      const typed =
+          '(0:09) Going back to the corner (0:14) Gonna camp (0:19) Got some words (0:33)';
+      await tester.enterText(find.byType(TextField).last, typed);
+      await tester.pump();
+
+      expect(find.text('Synced: 3 lines, 0:09 to 0:33'), findsOneWidget);
+      expect(find.text('Going back to the corner'), findsOneWidget);
+      expect(find.text('+ 1 more'), findsOneWidget);
+
+      await tester.tap(uploadButton());
+      await settle(tester);
+      expect(music.created.single.lyrics, typed);
+    });
+
+    screenTest('times that go backwards, or past the song, block the upload', (tester) async {
+      setUpFakes();
+      await pump(tester, const PlaylistScreen(), overrides: uploadOverrides());
+      await openUpload(tester);
+      await tester.tap(find.text('Tap to select audio file'));
+      await settle(tester);
+
+      await tester.enterText(find.byType(TextField).last, '(0:14) A (0:09) B');
+      await tester.pump();
+      expect(find.text('(0:09) comes after (0:14). Times have to go forward.'), findsOneWidget);
+      expect(tester.widget<ChummeButton>(uploadButton()).onPressed, isNull);
+
+      // The fake song is 4:34 long.
+      await tester.enterText(find.byType(TextField).last, '(0:14) A (5:00) B');
+      await tester.pump();
+      expect(find.text('5:00 is after the song ends (4:34).'), findsOneWidget);
+      expect(tester.widget<ChummeButton>(uploadButton()).onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField).last, 'Just words');
+      await tester.pump();
+      expect(
+        find.text('No times found, so the lines will be spread evenly across the song.'),
+        findsOneWidget,
+      );
+      expect(tester.widget<ChummeButton>(uploadButton()).onPressed, isNotNull);
     });
 
     screenTest('a refused upload says why and stays, ready to retry', (tester) async {
@@ -822,7 +1216,26 @@ void main() {
   });
 }
 
+/// A 1×1 PNG, for a cover that decodes.
+final _onePixelPng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
+
+class _FakeImagePicker extends ImagePickerDevice {
+  _FakeImagePicker(this.onPick);
+
+  final Future<PickedImage?> Function() onPick;
+
+  @override
+  Future<PickedImage?> pick() => onPick();
+}
+
 class _FakeUploadDevice extends SongUploadDevice {
+  SongCover? coverArt;
+
+  @override
+  Future<SongCover?> cover(File file) async => coverArt;
+
   @override
   Future<PickedAudio?> pick() async => PickedAudio(
     file: File('song.mp3'),

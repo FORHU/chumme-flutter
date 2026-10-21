@@ -1,3 +1,5 @@
+import 'package:chumme/core/auth/app_user.dart';
+import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/features/collab/data/music_models.dart';
 import 'package:chumme/features/collab/data/music_repository.dart';
 import 'package:chumme/features/collab/providers/liked_songs.dart';
@@ -11,7 +13,13 @@ void main() {
   late FakeAudioEngine engine;
   late FakeMusicRepository repo;
 
-  ProviderContainer makeContainer({Set<String> liked = const {}, double random = 0}) {
+  /// [store] carries a saved session from one container (one run) to the next.
+  ProviderContainer makeContainer({
+    Set<String> liked = const {},
+    double random = 0,
+    InMemoryPlayerSessionStore? store,
+    AppUser? user = _me,
+  }) {
     engine = FakeAudioEngine();
     repo = FakeMusicRepository();
     final container = ProviderContainer(
@@ -20,6 +28,10 @@ void main() {
         musicRepositoryProvider.overrideWithValue(repo),
         likedIdsProvider.overrideWithValue(liked),
         playerRandomProvider.overrideWithValue(FixedRandom(random)),
+        playerSessionStoreProvider.overrideWithValue(store ?? InMemoryPlayerSessionStore()),
+        playerSaveIntervalProvider.overrideWithValue(Duration.zero),
+        _signedIn.overrideWith(() => _SignedIn(user)),
+        currentUserProvider.overrideWith((ref) => ref.watch(_signedIn)),
       ],
     );
     addTearDown(container.dispose);
@@ -312,4 +324,154 @@ void main() {
     }
     expect(seen, [PlayerRepeat.all, PlayerRepeat.one, PlayerRepeat.off]);
   });
+
+  group('across restarts', () {
+    /// One run: plays [b] from a playlist, reaches [at], then the app closes.
+    Future<InMemoryPlayerSessionStore> lastRun(Duration at) async {
+      final store = InMemoryPlayerSessionStore();
+      final container = makeContainer(store: store);
+      final player = container.read(playerProvider.notifier);
+      await settle();
+      player
+        ..setTrack(b, queue: [a, b, c], playlistId: 'p1', playlistName: 'Faves')
+        ..toggleShuffle()
+        ..toggleRepeat();
+      await settle();
+      engine.tick(at);
+      await settle();
+      container.dispose();
+      return store;
+    }
+
+    test('the queue and place come back paused, without loading', () async {
+      final store = await lastRun(const Duration(seconds: 42));
+
+      final container = makeContainer(store: store);
+      container.read(playerProvider);
+      await settle();
+
+      final state = container.read(playerProvider);
+      expect(state.currentTrack, b);
+      expect(state.currentTrack!.title, 'Song b');
+      expect([for (final t in state.queue) t.id], ['c', 'a']);
+      expect(state.position, const Duration(seconds: 42));
+      expect(state.isShuffled, isTrue);
+      expect(state.repeatMode, PlayerRepeat.all);
+      expect(state.activePlaylistName, 'Faves');
+      expect(state.isPlaying, isFalse);
+      expect(state.isCued, isTrue);
+      // No stream request either: that would count a play nobody made.
+      expect(engine.log, isEmpty);
+    });
+
+    test('playing a restored track loads it and resumes where it was', () async {
+      final container = makeContainer(store: await lastRun(const Duration(seconds: 42)));
+      final player = container.read(playerProvider.notifier);
+      await settle();
+
+      player.togglePlay();
+      await settle();
+
+      final state = container.read(playerProvider);
+      expect(engine.log, ['pause', 'load https://cdn.test/b.mp3', 'seek 42000', 'play']);
+      expect(state.isLoaded, isTrue);
+      expect(state.isCued, isFalse);
+      expect(state.position, const Duration(seconds: 42));
+    });
+
+    test('seeking a restored track moves where it starts', () async {
+      final container = makeContainer(store: await lastRun(const Duration(seconds: 42)));
+      final player = container.read(playerProvider.notifier);
+      await settle();
+
+      player.seekTo(const Duration(seconds: 10));
+      expect(engine.log, isEmpty);
+      player.togglePlay();
+      await settle();
+
+      expect(engine.log, contains('seek 10000'));
+      expect(container.read(playerProvider).position, const Duration(seconds: 10));
+    });
+
+    test('left at its very end, it starts from the top', () async {
+      final container = makeContainer(store: await lastRun(const Duration(milliseconds: 199500)));
+      final player = container.read(playerProvider.notifier);
+      await settle();
+
+      player.togglePlay();
+      await settle();
+
+      expect(engine.log.where((e) => e.startsWith('seek')), isEmpty);
+      expect(container.read(playerProvider).position, Duration.zero);
+    });
+
+    test("another account doesn't get it, and doesn't erase it", () async {
+      final store = await lastRun(const Duration(seconds: 42));
+      final saved = store.saved;
+
+      final container = makeContainer(store: store, user: _other);
+      container.read(playerProvider);
+      await settle();
+
+      expect(container.read(playerProvider).currentTrack, isNull);
+      expect(store.saved, saved);
+    });
+
+    test('signing out empties the player; signing back in restores it', () async {
+      final store = InMemoryPlayerSessionStore();
+      final container = makeContainer(store: store);
+      container.read(playerProvider.notifier).setTrack(b, queue: [a, b, c]);
+      await settle();
+
+      container.read(_signedIn.notifier).set(null);
+      await settle();
+      expect(container.read(playerProvider).currentTrack, isNull);
+      expect(engine.log.last, 'pause');
+
+      container.read(_signedIn.notifier).set(_me);
+      // A read flushes the change to the player, as a frame does in the app.
+      container.read(playerProvider);
+      await settle();
+      expect(container.read(playerProvider).currentTrack, b);
+      expect(container.read(playerProvider).isCued, isTrue);
+    });
+
+    test("a track started while the save is being read isn't replaced", () async {
+      final store = await lastRun(const Duration(seconds: 42));
+
+      final container = makeContainer(store: store);
+      container.read(playerProvider.notifier).setTrack(c);
+      await settle();
+
+      expect(container.read(playerProvider).currentTrack, c);
+      expect(container.read(playerProvider).isCued, isFalse);
+    });
+
+    test('a save it cannot read is ignored', () async {
+      final container = makeContainer(
+        store: InMemoryPlayerSessionStore('{"userId": "me", "queue": 7}'),
+      );
+      container.read(playerProvider);
+      await settle();
+
+      expect(container.read(playerProvider).queue, isEmpty);
+    });
+  });
+}
+
+const _me = AppUser(id: 'me', email: 'me@x.y', username: 'mina', name: 'Mina');
+const _other = AppUser(id: 'other', email: 'o@x.y', username: 'otto', name: 'Otto');
+
+/// Who's signed in, changeable mid-test.
+final _signedIn = NotifierProvider<_SignedIn, AppUser?>(() => _SignedIn(_me));
+
+class _SignedIn extends Notifier<AppUser?> {
+  _SignedIn(this._initial);
+
+  final AppUser? _initial;
+
+  @override
+  AppUser? build() => _initial;
+
+  void set(AppUser? user) => state = user;
 }

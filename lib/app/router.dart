@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show Widget;
+import 'package:flutter/widgets.dart' show ValueKey, Widget;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -14,13 +14,16 @@ import '../features/auth/screens/verify_email_screen.dart';
 import '../features/auth/screens/verify_otp_screen.dart';
 import '../features/collab/screens/collab_screen.dart';
 import '../features/collab/screens/collection_screens.dart';
+import '../features/collab/screens/edit_lyrics_screen.dart';
 import '../features/collab/providers/karaoke_state.dart';
+import '../features/collab/screens/join_room_link_screen.dart';
 import '../features/collab/screens/lobby_screen.dart';
 import '../features/collab/screens/lyrics_recording_screen.dart';
 import '../features/collab/screens/my_recordings_screen.dart';
 import '../features/collab/screens/playlist_screen.dart';
 import '../features/collab/screens/room_browser_screen.dart';
 import '../features/collab/screens/room_overview_screen.dart';
+import '../features/collab/screens/shared_song_screen.dart';
 import '../features/collab/screens/song_details_screen.dart';
 import '../features/collab/screens/song_list_screen.dart';
 import '../features/collab/screens/upload_song_screen.dart';
@@ -42,7 +45,7 @@ import '../features/settings/screens/security_login_screen.dart';
 import '../features/settings/screens/settings_screen.dart';
 import '../features/shell/home_shell.dart';
 import '../features/shell/splash_screen.dart';
-import '../features/sports/screens/sports_screen.dart';
+import 'deep_links.dart';
 
 /// Route paths. Add new ones here so links stay in one place.
 abstract final class Routes {
@@ -75,14 +78,21 @@ abstract final class Routes {
   static const collabLiked = '/collab/playlist/liked';
   static const collabArtist = '/collab/playlist/artist'; // ?artistId=&name=
   static const collabAlbum = '/collab/playlist/album'; // ?albumId=
+  static const collabSharedSong = '/collab/playlist/song'; // ?songId=, a shared song link
   static const collabUploadSong = '/collab/playlist/upload'; // pops with the new Track
+  static const collabEditLyrics = '/collab/playlist/edit-lyrics'; // ?musicId=&title=
   static const collabRoomBrowser = '/collab/room-browser'; // "Find a room"
+  static const collabJoinRoom = '/collab/room-browser/join'; // ?studioId=&code=, an invite link
   static const collabSongList = '/collab/song-list'; // ?roomId=&inviteCode=
   static const collabSongDetails = '/collab/song-details'; // the full-screen player
   static const collabRoomOverview = '/collab/room-overview'; // ?roomId=&inviteCode=
   static const collabLobby = '/collab/lobby'; // see [collabLobbyLocation]
   static const profile = '/profile';
   static const blockedAccounts = '/profile/blocked-accounts';
+  // Your own collections, opened from Profile. The same screens as under
+  // Collab, kept in this tab's stack so opening one doesn't switch tabs.
+  static const profileLiked = '/profile/liked';
+  static const profilePlaylist = '/profile/playlist'; // ?playlistId=
   static const settings = '/profile/settings'; // RN app/settings.tsx
   static const securityLogin = '/profile/settings/security';
   static const notificationSettings = '/profile/settings/notifications';
@@ -111,10 +121,19 @@ abstract final class Routes {
   static String collabPlaylistLocation(String playlistId) =>
       withQuery(collabPlaylistDetail, {'playlistId': playlistId});
 
+  static String profilePlaylistLocation(String playlistId) =>
+      withQuery(profilePlaylist, {'playlistId': playlistId});
+
   static String collabArtistLocation(String artistId, String name) =>
       withQuery(collabArtist, {'artistId': artistId, 'name': name});
 
   static String collabAlbumLocation(String albumId) => withQuery(collabAlbum, {'albumId': albumId});
+
+  static String collabSharedSongLocation(String songId) =>
+      withQuery(collabSharedSong, {'songId': songId});
+
+  static String collabEditLyricsLocation(String musicId, String title) =>
+      withQuery(collabEditLyrics, {'musicId': musicId, 'title': title});
 
   /// Params that are null or empty are left out, and with none left there's
   /// no trailing `?`.
@@ -131,6 +150,10 @@ abstract final class Routes {
 
   static String collabRoomOverviewLocation({String? roomId, String? inviteCode}) =>
       _compact(collabRoomOverview, {'roomId': roomId, 'inviteCode': inviteCode});
+
+  /// A room invite. Public rooms have no [code].
+  static String collabJoinRoomLocation(String studioId, {String? code}) =>
+      _compact(collabJoinRoom, {'studioId': studioId, 'code': code});
 
   /// RN `lobby.tsx` params. A room with an [inviteCode] is private.
   /// [userRole] is `admin`, `singer` or `listener`.
@@ -264,11 +287,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       final onboarded = (auth as Authenticated).user.onboardingCompleted;
       if (!onboarded) return location == Routes.permissions ? null : Routes.permissions;
 
-      // Signed in and onboarded: leave splash / auth / permissions for the app.
+      // Signed in and onboarded: leave splash / auth / permissions for the app,
+      // or for a shared link that came in meanwhile.
       if (location == Routes.splash ||
           location == Routes.permissions ||
           _publicRoutes.contains(location)) {
-        return homeRoute;
+        return ref.read(pendingDeepLinkProvider).take() ?? homeRoute;
       }
       return null;
     },
@@ -413,6 +437,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(path: 'liked', builder: (_, _) => const LikedSongsScreen()),
                   GoRoute(path: 'upload', builder: (_, _) => const UploadSongScreen()),
                   GoRoute(
+                    path: 'edit-lyrics',
+                    builder: (_, state) => EditLyricsScreen(
+                      musicId: state.uri.queryParameters['musicId'] ?? '',
+                      title: state.uri.queryParameters['title'],
+                    ),
+                  ),
+                  GoRoute(
                     path: 'artist',
                     builder: (_, state) => ArtistDetailScreen(
                       artistId: state.uri.queryParameters['artistId'] ?? '',
@@ -424,9 +455,34 @@ final routerProvider = Provider<GoRouter>((ref) {
                     builder: (_, state) =>
                         AlbumDetailScreen(albumId: state.uri.queryParameters['albumId'] ?? ''),
                   ),
+                  GoRoute(
+                    path: 'song',
+                    builder: (_, state) {
+                      final songId = state.uri.queryParameters['songId'] ?? '';
+                      // Keyed, so a second link loads its own song.
+                      return SharedSongScreen(key: ValueKey(songId), songId: songId);
+                    },
+                  ),
                 ],
               ),
-              GoRoute(path: 'room-browser', builder: (_, _) => const RoomBrowserScreen()),
+              GoRoute(
+                path: 'room-browser',
+                builder: (_, _) => const RoomBrowserScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'join',
+                    builder: (_, state) {
+                      final q = state.uri.queryParameters;
+                      final studioId = q['studioId'] ?? '';
+                      return JoinRoomLinkScreen(
+                        key: ValueKey(studioId),
+                        studioId: studioId,
+                        code: _nonEmpty(q['code']),
+                      );
+                    },
+                  ),
+                ],
+              ),
               GoRoute(
                 path: 'song-list',
                 builder: (_, state) => SongListScreen(
@@ -465,6 +521,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             const ProfileScreen(),
             routes: [
               GoRoute(path: 'blocked-accounts', builder: (_, _) => const BlockedAccountsScreen()),
+              GoRoute(path: 'liked', builder: (_, _) => const LikedSongsScreen()),
+              GoRoute(
+                path: 'playlist',
+                builder: (_, state) =>
+                    PlaylistDetailScreen(playlistId: state.uri.queryParameters['playlistId'] ?? ''),
+              ),
               GoRoute(
                 path: 'settings',
                 builder: (_, _) => const SettingsScreen(),

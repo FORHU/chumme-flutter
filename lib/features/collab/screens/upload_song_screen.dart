@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
+import 'package:audio_metadata_reader/audio_metadata_reader.dart' show PictureType, readMetadata;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/files/device_files.dart';
 import '../../../core/files/file_upload_repository.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
@@ -18,6 +22,7 @@ import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
 import '../data/music_repository.dart';
 import '../providers/library_providers.dart';
+import '../widgets/lyrics_editor.dart';
 
 /// An audio file picked from the device, copied to local disk if the picker
 /// only gave a `content://` URI.
@@ -41,8 +46,17 @@ class PickedAudio {
   };
 }
 
-/// The device side of an upload: the file picker and the length probe.
-/// Swapped in tests.
+/// The picture embedded in an audio file's tags (ID3 `APIC`, MP4 `covr`,
+/// FLAC `PICTURE`…), written to local disk so it can go up as the cover.
+class SongCover extends PickedImage {
+  const SongCover({required super.file, required super.contentType, required this.bytes});
+
+  /// For the preview.
+  final Uint8List bytes;
+}
+
+/// The device side of an upload: the file picker, the length probe and the
+/// cover. Swapped in tests.
 class SongUploadDevice {
   const SongUploadDevice();
 
@@ -58,14 +72,7 @@ class SongUploadDevice {
     )).firstOrNull;
     if (picked == null) return null;
 
-    var file = picked.path == null ? null : File(picked.path!);
-    if (file == null || !await file.exists()) {
-      final dir = await getTemporaryDirectory();
-      file = File('${dir.path}/upload_${DateTime.now().millisecondsSinceEpoch}_${picked.name}');
-      final sink = file.openWrite();
-      await sink.addStream(picked.readAsByteStream());
-      await sink.close();
-    }
+    final file = await localCopyOf(picked);
     return PickedAudio(
       file: file,
       name: picked.name,
@@ -86,6 +93,38 @@ class SongUploadDevice {
     } finally {
       unawaited(player.dispose());
     }
+  }
+
+  /// The cover picture embedded in [file], saved for upload. Null when it has
+  /// none, or it can't be read; the song still uploads.
+  Future<SongCover?> cover(File file) async {
+    try {
+      final path = file.path;
+      final bytes = await Isolate.run(() => _embeddedPicture(path));
+      final type = bytes == null ? null : sniffImageType(bytes);
+      if (bytes == null || type == null) return null;
+      final dir = await getTemporaryDirectory();
+      final out = File(
+        '${dir.path}/cover_${DateTime.now().millisecondsSinceEpoch}.${type.split('/').last}',
+      );
+      await out.writeAsBytes(bytes);
+      return SongCover(file: out, bytes: bytes, contentType: type);
+    } on Object catch (e) {
+      Log.warn('[UploadSong] Could not read the cover: $e');
+      return null;
+    }
+  }
+
+  /// The front cover, else the first picture. Off the UI isolate: the tags
+  /// are read synchronously, and a cover can run to megabytes.
+  static Uint8List? _embeddedPicture(String path) {
+    final pictures = readMetadata(
+      File(path),
+      getImage: true,
+    ).pictures.where((p) => p.bytes.isNotEmpty);
+    return (pictures.where((p) => p.pictureType == PictureType.coverFront).firstOrNull ??
+            pictures.firstOrNull)
+        ?.bytes;
   }
 }
 
@@ -109,6 +148,16 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
   final _artist = TextEditingController();
   final _lyrics = TextEditingController();
   PickedAudio? _file;
+
+  /// The picked file's length, read once it's picked so typed times can be
+  /// checked against it. Null until read, or if it can't be.
+  Future<double?>? _probe;
+  double? _duration;
+
+  /// The picture in the picked file, read the same way: shown once it's in,
+  /// and uploaded as the song's cover.
+  Future<SongCover?>? _coverProbe;
+  SongCover? _cover;
   bool _busy = false;
   String? _status;
   String? _failure;
@@ -121,7 +170,11 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
     super.dispose();
   }
 
-  bool get _ready => _file != null && _title.text.trim().isNotEmpty && !_busy;
+  bool get _ready =>
+      _file != null &&
+      _title.text.trim().isNotEmpty &&
+      checkLyrics(_lyrics.text, songSeconds: _duration).error == null &&
+      !_busy;
 
   Future<void> _pick() async {
     final PickedAudio? file;
@@ -133,11 +186,28 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
       return;
     }
     if (file == null || !mounted) return;
+    final device = ref.read(songUploadDeviceProvider);
+    final probe = device.duration(file.file);
+    final coverProbe = device.cover(file.file);
     setState(() {
       _file = file;
+      _probe = probe;
+      _duration = null;
+      _coverProbe = coverProbe;
+      _cover = null;
       _failure = null;
       _status = null;
     });
+    unawaited(
+      probe.then((d) {
+        if (mounted && _probe == probe) setState(() => _duration = d);
+      }),
+    );
+    unawaited(
+      coverProbe.then((cover) {
+        if (mounted && _coverProbe == coverProbe) setState(() => _cover = cover);
+      }),
+    );
     // Fill the blanks from the file name, "Artist - Song.mp3" included.
     if (_title.text.trim().isEmpty) {
       final base = cleanUploadTitle(file.name.replaceFirst(RegExp(r'\.[^.]+$'), ''));
@@ -153,6 +223,7 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
     if (file == null || title.isEmpty || _busy) return;
     final artist = _artist.text.trim();
     final fullTitle = artist.isEmpty ? title : '$artist - $title';
+    final safeName = fullTitle.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_');
 
     setState(() {
       _busy = true;
@@ -160,17 +231,16 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
       _status = 'Uploading song...';
     });
     try {
-      final device = ref.read(songUploadDeviceProvider);
-      final duration = await device.duration(file.file);
+      final duration = await (_probe ?? ref.read(songUploadDeviceProvider).duration(file.file));
       final uploaded = await ref
           .read(fileUploadRepositoryProvider)
           .uploadMusic(
             file.file,
             contentType: file.contentType,
-            filename:
-                '${fullTitle.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}.'
-                '${file.name.split('.').last.toLowerCase()}',
+            filename: '$safeName.${file.name.split('.').last.toLowerCase()}',
           );
+      final cover = await _coverProbe;
+      final coverUrl = cover == null ? null : await _uploadCover(cover, safeName);
       if (mounted) setState(() => _status = 'Saving song...');
       final track = await ref
           .read(musicRepositoryProvider)
@@ -179,6 +249,7 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
             title: fullTitle,
             lyrics: _lyrics.text,
             durationSeconds: duration,
+            coverUrl: coverUrl,
           );
       // Every list that shows songs picks it up.
       ref
@@ -194,6 +265,25 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
     } on Object catch (e) {
       Log.warn('[UploadSong] Upload failed: $e');
       _fail('Upload failed. Please try again.');
+    }
+  }
+
+  /// The uploaded cover's URL, or null if it didn't go up: the song uploads
+  /// without its picture rather than not at all.
+  Future<String?> _uploadCover(SongCover cover, String name) async {
+    try {
+      final uploaded = await ref
+          .read(fileUploadRepositoryProvider)
+          .upload(
+            cover.file,
+            category: 'images',
+            contentType: cover.contentType,
+            filename: '${name}_cover.${cover.extension}',
+          );
+      return uploaded.fileUrl;
+    } on Object catch (e) {
+      Log.warn('[UploadSong] Cover upload failed: $e');
+      return null;
     }
   }
 
@@ -287,11 +377,30 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
                                       ),
                                     ]
                                   : [
-                                      Icon(
-                                        PhosphorIconsFill.fileAudio,
-                                        size: 48,
-                                        color: c.brandPrimary,
-                                      ),
+                                      if (_cover case final cover?)
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(8),
+                                          child: Image.memory(
+                                            cover.bytes,
+                                            width: 72,
+                                            height: 72,
+                                            fit: BoxFit.cover,
+                                            cacheWidth:
+                                                (72 * MediaQuery.devicePixelRatioOf(context))
+                                                    .round(),
+                                            errorBuilder: (_, _, _) => Icon(
+                                              PhosphorIconsFill.fileAudio,
+                                              size: 48,
+                                              color: c.brandPrimary,
+                                            ),
+                                          ),
+                                        )
+                                      else
+                                        Icon(
+                                          PhosphorIconsFill.fileAudio,
+                                          size: 48,
+                                          color: c.brandPrimary,
+                                        ),
                                       Text(
                                         file.name,
                                         maxLines: 2,
@@ -332,30 +441,11 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
                     ),
                     const SizedBox(height: ChummeSpace.s4),
                     label('Lyrics (optional)'),
-                    TextField(
+                    LyricsEditor(
                       controller: _lyrics,
                       enabled: !_busy,
-                      minLines: 6,
-                      maxLines: 10,
-                      keyboardType: TextInputType.multiline,
-                      decoration: const InputDecoration(
-                        hintText: 'Paste song lyrics here...\nEach line will be displayed during playback',
-                      ),
-                    ),
-                    const SizedBox(height: ChummeSpace.s3),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: ChummeSpace.s2,
-                      children: [
-                        Icon(PhosphorIconsRegular.info, size: 20, color: c.brandPrimary),
-                        Expanded(
-                          child: Text(
-                            'Each line of the lyrics scrolls during karaoke playback, '
-                            'spread evenly across the song.',
-                            style: t.bodySmall?.copyWith(color: c.textMuted),
-                          ),
-                        ),
-                      ],
+                      songSeconds: _duration,
+                      onChanged: (_) => setState(() {}),
                     ),
                     if (_status != null || _failure != null) ...[
                       const SizedBox(height: ChummeSpace.s4),

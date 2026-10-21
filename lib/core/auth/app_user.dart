@@ -13,6 +13,7 @@ class AppUser {
     required this.name,
     this.mobileNumber,
     this.avatarUrl,
+    this.coverUrl,
     this.onboardingCompleted = false,
     this.artistCount,
     this.emailVerified,
@@ -26,6 +27,7 @@ class AppUser {
     name: json['name'] as String? ?? '',
     mobileNumber: json['mobileNumber'] as String?,
     avatarUrl: avatarUrlFrom(json),
+    coverUrl: coverUrlFrom(json),
     onboardingCompleted: json['onboardingCompleted'] as bool? ?? false,
     artistCount: (json['artistCount'] as num?)?.toInt(),
     emailVerified: json['emailVerified'] as bool?,
@@ -38,6 +40,9 @@ class AppUser {
   final String name;
   final String? mobileNumber;
   final String? avatarUrl;
+
+  /// The wide photo behind the Profile header. See [coverPhotoField].
+  final String? coverUrl;
   final bool onboardingCompleted;
   final int? artistCount;
   final bool? emailVerified;
@@ -52,6 +57,7 @@ class AppUser {
           'name': name,
           'mobileNumber': mobileNumber,
           'avatarUrl': avatarUrl,
+          'coverPhotoUrl': coverUrl,
           'onboardingCompleted': onboardingCompleted,
           'artistCount': artistCount,
           'emailVerified': emailVerified,

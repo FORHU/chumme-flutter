@@ -94,6 +94,7 @@ class KaraokeFakes {
     backingEngineProvider.overrideWithValue(backing),
     previewEngineProvider.overrideWithValue(preview),
     audioEngineProvider.overrideWithValue(FakeAudioEngine()),
+    playerSessionStoreProvider.overrideWithValue(InMemoryPlayerSessionStore()),
     voiceRecorderFactoryProvider.overrideWithValue(() => recorder),
     fileUploadRepositoryProvider.overrideWithValue(uploads),
     studioRepositoryProvider.overrideWithValue(studio),

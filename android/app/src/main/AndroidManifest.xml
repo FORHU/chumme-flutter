@@ -26,6 +26,18 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Shared links, RN's included: chumme://album/<id>, chumme://song/<id>
+                 and room invites. lib/app/deep_links.dart reads them. The RN app
+                 claims the same scheme, so a phone with both asks which to use. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="chumme"/>
+            </intent-filter>
+            <!-- app_links hands links to the app; Flutter's own handling would
+                 push them as routes too. -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
