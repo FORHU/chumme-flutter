@@ -33,7 +33,9 @@ abstract interface class AudioEngine {
 }
 
 class JustAudioEngine implements AudioEngine {
-  final _player = AudioPlayer();
+  // Calls and unplugged headphones pause through [MediaControls], so the
+  // player's state hears about it; just_audio would pause behind its back.
+  final _player = AudioPlayer(handleInterruptions: false);
 
   @override
   Future<Duration?> load(String url) => _player.setUrl(url);
@@ -70,6 +72,21 @@ final audioEngineProvider = Provider<AudioEngine>((ref) {
   ref.onDispose(engine.dispose);
   return engine;
 });
+
+/// The phone's own controls for the music: the Android media notification,
+/// the lock screen, Control Center, headset and car buttons. They show the
+/// player's state, and presses come back as calls on [PlayerController].
+abstract interface class MediaControls {
+  /// Where presses go. Null when the player is gone.
+  void attach(PlayerController? player);
+
+  /// Shows [state] on the controls.
+  void show(MusicPlayerState state);
+}
+
+/// Set in `main` once the platform service is up. Null in tests, and when
+/// the service couldn't start: music then plays only while the app is open.
+final mediaControlsProvider = Provider<MediaControls?>((ref) => null);
 
 /// Swapped in tests, so shuffle is repeatable.
 final playerRandomProvider = Provider<Random>((ref) => Random());
@@ -185,8 +202,8 @@ class MusicPlayerState {
 /// on the next run, paused, as RN persists them. The restored track loads
 /// only when it's played, so opening the app doesn't count a play.
 ///
-/// Not ported: playback pauses with the app, since there's no background
-/// audio service yet.
+/// [MediaControls] mirror it outside the app. On Android they're also what
+/// keeps the music playing in the background.
 final playerProvider = NotifierProvider<PlayerController, MusicPlayerState>(PlayerController.new);
 
 class PlayerController extends Notifier<MusicPlayerState> {
@@ -209,24 +226,30 @@ class PlayerController extends Notifier<MusicPlayerState> {
   @override
   MusicPlayerState build() {
     final engine = ref.watch(audioEngineProvider);
+    final controls = ref.watch(mediaControlsProvider);
     final subscriptions = [
       engine.positions.listen(_onPosition),
       engine.durations.listen(_onDuration),
       engine.completions.listen((_) => _onComplete()),
     ];
+    controls?.attach(this);
     ref.onDispose(() {
       for (final s in subscriptions) {
         s.cancel();
       }
       _saveTimer?.cancel();
       _saveTimer = null;
+      controls?.attach(null);
     });
     ref.listen<String?>(
       currentUserProvider.select((u) => u?.id),
       _onUserChanged,
       fireImmediately: true,
     );
-    listenSelf((_, _) => _scheduleSave());
+    listenSelf((_, next) {
+      _scheduleSave();
+      controls?.show(next);
+    });
     return const MusicPlayerState();
   }
 
@@ -297,6 +320,15 @@ class PlayerController extends Notifier<MusicPlayerState> {
     } else if (state.isLoaded) {
       unawaited(_engine.pause());
     }
+  }
+
+  /// For controls that say which they want, unlike the app's one button.
+  void play() {
+    if (!state.isPlaying) togglePlay();
+  }
+
+  void pause() {
+    if (state.isPlaying) togglePlay();
   }
 
   /// Halts playback and rewinds. The track stays loaded, so the mini player
