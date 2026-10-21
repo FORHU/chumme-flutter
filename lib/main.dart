@@ -4,12 +4,20 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'app/app.dart';
 import 'app/env.dart';
+import 'features/collab/providers/media_controls.dart';
+import 'features/collab/providers/player_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Env.assertConfigured();
 
-  const app = ProviderScope(child: ChummeApp());
+  // Before the first frame: Android can also start the app here, with no
+  // screen, when a headset button wakes the music service.
+  final mediaControls = await AudioServiceMediaControls.start();
+  final app = ProviderScope(
+    overrides: [mediaControlsProvider.overrideWithValue(mediaControls)],
+    child: const ChummeApp(),
+  );
 
   if (Env.sentryDsn.isEmpty) {
     runApp(app);
