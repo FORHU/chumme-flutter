@@ -162,6 +162,7 @@ void main() {
       ProviderScope(
         overrides: [
           audioEngineProvider.overrideWithValue(engine),
+          playerSessionStoreProvider.overrideWithValue(InMemoryPlayerSessionStore()),
           musicRepositoryProvider.overrideWithValue(music),
           currentUserProvider.overrideWithValue(me),
           ...overrides,

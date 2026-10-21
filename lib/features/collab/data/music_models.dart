@@ -151,6 +151,44 @@ class Track {
     );
   }
 
+  /// The track as the player saves it between runs. Flat, not the API's
+  /// shape: reading it back through [Track.fromJson] would redo the title
+  /// clean-up on a title that's already clean.
+  Json toStoredJson() => {
+    'id': id,
+    'title': title,
+    'artistId': artistId,
+    'artistName': artistName,
+    'albumId': albumId,
+    'albumName': albumName,
+    'albumGenre': albumGenre,
+    'coverUrl': coverUrl,
+    'fileUrl': fileUrl,
+    'durationSeconds': durationSeconds,
+    'bpm': bpm,
+    'createdAt': createdAt?.toIso8601String(),
+    'order': order,
+    'ownerId': ownerId,
+  };
+
+  /// Reads [toStoredJson] back. Throws on anything else.
+  factory Track.fromStoredJson(Json json) => Track(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    artistId: json['artistId'] as String?,
+    artistName: json['artistName'] as String?,
+    albumId: json['albumId'] as String?,
+    albumName: json['albumName'] as String?,
+    albumGenre: json['albumGenre'] as String?,
+    coverUrl: json['coverUrl'] as String?,
+    fileUrl: json['fileUrl'] as String?,
+    durationSeconds: (json['durationSeconds'] as num?)?.toDouble(),
+    bpm: json['bpm'] as num?,
+    createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+    order: (json['order'] as num?)?.toInt(),
+    ownerId: json['ownerId'] as String?,
+  );
+
   @override
   bool operator ==(Object other) => other is Track && other.id == id;
 

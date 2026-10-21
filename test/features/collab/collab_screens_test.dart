@@ -195,6 +195,7 @@ void main() {
       ProviderScope(
         overrides: [
           audioEngineProvider.overrideWithValue(engine),
+          playerSessionStoreProvider.overrideWithValue(InMemoryPlayerSessionStore()),
           musicRepositoryProvider.overrideWithValue(music),
           studioRepositoryProvider.overrideWithValue(studiosRepo ?? studios),
           studioSocketProvider.overrideWithValue(StudioSocket(() async => socket)),
