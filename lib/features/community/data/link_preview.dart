@@ -12,8 +12,6 @@
 /// pasted, and shares no cache. That belongs behind chumme-api.
 library;
 
-import 'package:dio/dio.dart';
-
 import 'meta_embed.dart';
 
 /// Bare http(s) URLs. Trailing punctuation is trimmed separately.
@@ -91,20 +89,17 @@ enum VideoPlatform { youtube, tiktok, instagram, facebook }
 
 typedef YouTubeLink = ({String videoId, bool isShort});
 
+/// Title and channel from YouTube's oEmbed. Both null for a private, deleted
+/// or non-embeddable video, which oEmbed answers with a 401/404.
 class YouTubePreview {
-  const YouTubePreview({required this.videoId, required this.url, this.title, this.author});
+  const YouTubePreview({this.title, this.author});
 
-  final String videoId;
-
-  /// The URL as pasted, for "open externally".
-  final String url;
   final String? title;
   final String? author;
 }
 
 class TikTokPreview {
-  TikTokPreview({
-    required this.url,
+  const TikTokPreview({
     this.videoId,
     this.isPhoto = false,
     this.title,
@@ -114,14 +109,17 @@ class TikTokPreview {
 
   /// Null when a short link couldn't be expanded, or for a photo post; the
   /// card can't play then.
-  String? videoId;
+  final String? videoId;
 
   /// A photo post: shown, but opened in TikTok rather than played.
-  bool isPhoto;
-  final String url;
-  String? title;
-  String? author;
-  String? thumbnailUrl;
+  final bool isPhoto;
+  final String? title;
+  final String? author;
+  final String? thumbnailUrl;
+
+  /// Worth keeping for the session: we know what it is and oEmbed answered.
+  /// A rate-limited lookup isn't, so the next build retries.
+  bool get resolved => (videoId != null || isPhoto) && (title != null || thumbnailUrl != null);
 }
 
 /// Strips sentence punctuation a link picked up from surrounding prose, while
@@ -219,123 +217,6 @@ String? findPreviewableLink(String text) {
   preferred: 'https://i.ytimg.com/vi/$videoId/maxresdefault.jpg',
   fallback: 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
 );
-
-/// Its own client: these hosts get no auth headers or API base URL.
-final Dio previewDio = Dio(
-  BaseOptions(
-    connectTimeout: const Duration(seconds: 6),
-    receiveTimeout: const Duration(seconds: 6),
-    // Statuses are checked by hand: a 404 here is an answer, not a failure.
-    validateStatus: (_) => true,
-  ),
-);
-
-final _youtubeCache = <String, YouTubePreview>{};
-final _youtubeInFlight = <String, Future<YouTubePreview>>{};
-
-/// Synchronous read, so a rebuilt bubble never flashes a placeholder.
-YouTubePreview? cachedYouTubePreview(String videoId) => _youtubeCache[videoId];
-
-/// Title and channel from YouTube's oEmbed. Never throws: the card works with
-/// just a thumbnail. Permanent answers (private, deleted) are cached; a
-/// network blip isn't, so a later build can retry.
-Future<YouTubePreview> fetchYouTubePreview(String url, String videoId) {
-  final cached = _youtubeCache[videoId];
-  if (cached != null) return Future.value(cached);
-  return _youtubeInFlight[videoId] ??= () async {
-    final untitled = YouTubePreview(videoId: videoId, url: url);
-    try {
-      // Normalised to a watch URL so youtu.be and /shorts share one cache key.
-      final res = await previewDio.get<Map<String, dynamic>>(
-        'https://www.youtube.com/oembed',
-        queryParameters: {'format': 'json', 'url': 'https://www.youtube.com/watch?v=$videoId'},
-      );
-      if (res.statusCode != 200 || res.data == null) {
-        return _youtubeCache[videoId] = untitled;
-      }
-      final json = res.data!;
-      return _youtubeCache[videoId] = YouTubePreview(
-        videoId: videoId,
-        url: url,
-        title: json['title'] is String ? json['title'] as String : null,
-        author: json['author_name'] is String ? json['author_name'] as String : null,
-      );
-    } catch (_) {
-      return untitled;
-    } finally {
-      _youtubeInFlight.remove(videoId)?.ignore(); // the future being completed here
-    }
-  }();
-}
-
-final _tiktokCache = <String, TikTokPreview>{};
-final _tiktokInFlight = <String, Future<TikTokPreview>>{};
-
-TikTokPreview? cachedTikTokPreview(String url) => _tiktokCache[url];
-
-/// Video id, caption, author and thumbnail from TikTok's oEmbed, expanding a
-/// share link first. Never throws. Cached only once oEmbed answered with
-/// metadata; a rate limit is retried on the next build.
-Future<TikTokPreview> fetchTikTokPreview(String url) {
-  final cached = _tiktokCache[url];
-  if (cached != null) return Future.value(cached);
-  return _tiktokInFlight[url] ??= () async {
-    final result = TikTokPreview(
-      url: url,
-      videoId: parseTikTokId(url),
-      isPhoto: isTikTokPhoto(url),
-    );
-    var canonicalUrl = url;
-    try {
-      if (result.videoId == null && isTikTokShortLink(url)) {
-        // HEAD keeps the page body off the wire; the redirect is followed.
-        final head = await previewDio.head<void>(url);
-        // Share tracking (`_r`, `_t`) stays behind.
-        final expanded = head.realUri
-            .replace(query: '')
-            .toString()
-            .replaceFirst(RegExp(r'\?$'), '');
-        final id = parseTikTokId(expanded);
-        if (id != null) {
-          result.videoId = id;
-          canonicalUrl = expanded;
-        } else if (isTikTokPhoto(expanded)) {
-          result.isPhoto = true;
-          canonicalUrl = expanded;
-        }
-      }
-      final res = await previewDio.get<Map<String, dynamic>>(
-        'https://www.tiktok.com/oembed',
-        queryParameters: {'url': canonicalUrl},
-      );
-      final json = res.statusCode == 200 ? res.data : null;
-      if (json != null) {
-        final html = json['html'] is String ? json['html'] as String : '';
-        // A photo post's id isn't something the video player can play.
-        if (!result.isPhoto) {
-          result.videoId ??= json['embed_product_id'] is String
-              ? json['embed_product_id'] as String
-              : RegExp(r'data-video-id="(\d+)"').firstMatch(html)?[1];
-        }
-        result
-          ..title = json['title'] is String && (json['title'] as String).isNotEmpty
-              ? json['title'] as String
-              : null
-          ..author = json['author_name'] is String ? json['author_name'] as String : null
-          ..thumbnailUrl = json['thumbnail_url'] is String ? json['thumbnail_url'] as String : null;
-      }
-    } catch (_) {
-      // Offline or timed out: fall through with what we have.
-    } finally {
-      _tiktokInFlight.remove(url)?.ignore(); // the future being completed here
-    }
-    if ((result.videoId != null || result.isPhoto) &&
-        (result.title != null || result.thumbnailUrl != null)) {
-      _tiktokCache[url] = result;
-    }
-    return result;
-  }();
-}
 
 /// TikTok's official embed player, chrome trimmed to fit a chat bubble.
 String tiktokPlayerUrl(String videoId) => Uri.https('www.tiktok.com', '/player/v1/$videoId', {

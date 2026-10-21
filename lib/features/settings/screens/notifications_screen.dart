@@ -5,7 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
-import '../../community/widgets/community_state_view.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../data/device_settings.dart';
 import '../data/notification_settings.dart';
 import '../widgets/settings_list.dart';
@@ -51,7 +51,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     final Widget body;
     if (saved == null && settings.hasError) {
       // Editing defaults here would overwrite what the user saved (RN).
-      body = CommunityStateView(
+      body = ChummeStateView(
         icon: PhosphorIconsRegular.warningCircle,
         title: 'Couldn’t load your notification settings',
         subtitle: 'Check your device storage and try again.',

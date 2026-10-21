@@ -41,8 +41,8 @@ import '../features/settings/screens/privacy_screen.dart';
 import '../features/settings/screens/security_login_screen.dart';
 import '../features/settings/screens/settings_screen.dart';
 import '../features/shell/home_shell.dart';
-import '../features/shell/placeholder_tab.dart';
 import '../features/shell/splash_screen.dart';
+import '../features/sports/screens/sports_screen.dart';
 
 /// Route paths. Add new ones here so links stay in one place.
 abstract final class Routes {
@@ -391,7 +391,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          _tab(Routes.sports, const PlaceholderTab(title: 'Sports', when: 'Sprint 4')),
+          _tab(Routes.sports, const SportsScreen()),
           _tab(
             Routes.collab,
             const CollabScreen(),

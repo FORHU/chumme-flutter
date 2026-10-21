@@ -9,7 +9,6 @@ import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
-import '../../community/widgets/community_state_view.dart';
 import '../../moderation/data/moderation_models.dart';
 import '../../moderation/providers/blocked_users_provider.dart';
 import '../../moderation/widgets/block_prompts.dart';
@@ -122,10 +121,7 @@ class UserProfileScreen extends ConsumerWidget {
 
     final Widget body;
     if (userId.isEmpty) {
-      body = const CommunityStateView(
-        icon: PhosphorIconsRegular.userCircle,
-        title: 'User not found',
-      );
+      body = const ChummeStateView(icon: PhosphorIconsRegular.userCircle, title: 'User not found');
     } else if (user != null) {
       body = RefreshIndicator(
         onRefresh: () => _refresh(ref),
@@ -134,12 +130,12 @@ class UserProfileScreen extends ConsumerWidget {
     } else if (profile.hasError) {
       final e = profile.error;
       body = e is ApiException && e.statusCode == 404
-          ? const CommunityStateView(
+          ? const ChummeStateView(
               icon: PhosphorIconsRegular.userCircle,
               title: 'User not found',
               subtitle: 'This account may have been deleted.',
             )
-          : CommunityStateView(
+          : ChummeStateView(
               icon: PhosphorIconsRegular.cloudSlash,
               title: 'Couldn’t load this profile',
               subtitle: e is ApiException ? e.message : null,
@@ -207,14 +203,14 @@ class _ProfileBody extends ConsumerWidget {
       content = [
         const SliverFillRemaining(
           hasScrollBody: false,
-          child: CommunityStateView(icon: PhosphorIconsRegular.camera, title: 'No posts yet'),
+          child: ChummeStateView(icon: PhosphorIconsRegular.camera, title: 'No posts yet'),
         ),
       ];
     } else if (posts.hasError) {
       content = [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: CommunityStateView(
+          child: ChummeStateView(
             icon: PhosphorIconsRegular.cloudSlash,
             title: 'Couldn’t load posts',
             onRetry: () => ref.invalidate(userPostsProvider(user.id)),

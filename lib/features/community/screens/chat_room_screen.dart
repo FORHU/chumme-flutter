@@ -7,6 +7,7 @@ import '../../../app/router.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../../moderation/data/moderation_models.dart';
 import '../data/chat_languages.dart';
 import '../providers/chat_language_provider.dart';
@@ -16,7 +17,6 @@ import '../providers/voice_playback.dart';
 import '../providers/voice_recording.dart';
 import '../widgets/chat_input.dart';
 import '../widgets/chat_message_list.dart';
-import '../widgets/community_state_view.dart';
 import '../widgets/language_picker_dialog.dart';
 import '../widgets/thread_sheet.dart';
 
@@ -40,7 +40,7 @@ class ChatRoomScreen extends ConsumerWidget {
     if (roomId.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: Text(title)),
-        body: const CommunityStateView(
+        body: const ChummeStateView(
           icon: PhosphorIconsRegular.warningCircle,
           title: 'Room not found',
         ),
@@ -58,14 +58,14 @@ class ChatRoomScreen extends ConsumerWidget {
     if (room.messages.isEmpty && room.isLoadingHistory) {
       body = const Center(child: CircularProgressIndicator());
     } else if (room.messages.isEmpty && room.historyError != null) {
-      body = CommunityStateView(
+      body = ChummeStateView(
         icon: PhosphorIconsRegular.warningCircle,
         title: 'Couldn’t load messages',
         subtitle: room.historyError,
         onRetry: () => ref.read(provider.notifier).retryHistory(),
       );
     } else if (room.messages.isEmpty) {
-      body = const CommunityStateView(
+      body = const ChummeStateView(
         icon: PhosphorIconsRegular.chatsCircle,
         title: 'No messages yet',
         subtitle: 'Be the first to say something!',

@@ -5,7 +5,8 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
-import 'community_state_view.dart';
+import '../../../ds/widgets/widgets.dart';
+import 'circle_list_skeleton.dart';
 
 /// A searchable, pull-to-refresh list of Circles or rooms, with every state
 /// the RN screens have: skeleton on first load, error with retry when nothing
@@ -50,7 +51,7 @@ class CircleListView<T> extends StatelessWidget {
     final list = items.value;
     if (list == null) {
       if (error != null && !items.isLoading) {
-        return CommunityStateView(
+        return ChummeStateView(
           icon: PhosphorIconsRegular.warningCircle,
           title: errorTitle,
           subtitle: message,
@@ -69,12 +70,12 @@ class CircleListView<T> extends StatelessWidget {
     final Widget? state = visible.isNotEmpty
         ? null
         : q.isNotEmpty
-        ? CommunityStateView(
+        ? ChummeStateView(
             icon: PhosphorIconsRegular.magnifyingGlass,
             title: 'No circles match “$q”',
             subtitle: 'Try a different search.',
           )
-        : CommunityStateView(icon: emptyIcon, title: emptyTitle, subtitle: emptySubtitle);
+        : ChummeStateView(icon: emptyIcon, title: emptyTitle, subtitle: emptySubtitle);
 
     return RefreshIndicator(
       onRefresh: onRefresh,

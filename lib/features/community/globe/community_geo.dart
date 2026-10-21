@@ -150,8 +150,8 @@ String pointsGeoJson(Iterable<CommunityPoint> points) => _collection(
 String heatGeoJson(Iterable<CommunityPoint> points) =>
     _collection(points.map((p) => _feature(p, {'membersCount': p.category.membersCount})));
 
-/// The selected Circle, alone, for its highlight ring.
-String selectedGeoJson(CommunityPoint? p) => _collection(
+/// One Circle alone (or none), for the selection and focus rings.
+String pointGeoJson(CommunityPoint? p) => _collection(
   p == null
       ? const []
       : [

@@ -5,12 +5,13 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/color_utils.dart';
 import '../../../ds/tokens.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../data/room_category.dart';
 import '../providers/circles_providers.dart';
 import '../widgets/circle_list_view.dart';
 import '../widgets/circle_row.dart';
-import '../widgets/community_app_bar.dart';
 
 /// The rooms in one Circle; tapping one opens its chat. Port of RN
 /// `app/(tabs)/community/subcategory.tsx`, with the rows and description of
@@ -47,7 +48,7 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
     final description = category?.description;
 
     return Scaffold(
-      appBar: CommunityAppBar(
+      appBar: ChummeSearchAppBar(
         title: widget.categoryName.isEmpty ? 'Circles' : widget.categoryName,
         searchHint: 'Search sub-categories...',
         onSearchChanged: (q) => setState(() => _query = q),

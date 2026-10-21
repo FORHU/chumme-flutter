@@ -216,6 +216,10 @@ abstract final class ChummeColors {
   static const accentEmber = ChummePalette.ember500;
   static const accentEmberSoft = ChummePalette.ember300;
 
+  // live sport (RN `functional.live`): status, live cards, the fan-room pill
+  static const live = ChummePalette.orange500;
+  static final liveBorder = ChummePalette.orange500.withValues(alpha: 0.4);
+
   // borders + glass
   static final borderSubtle = ChummePalette.fog100.withValues(alpha: 0.08);
   static final borderStrong = ChummePalette.fog100.withValues(alpha: 0.16);

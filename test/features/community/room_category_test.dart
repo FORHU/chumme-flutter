@@ -4,6 +4,7 @@ import 'package:chumme/features/community/widgets/circle_row.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:chumme/ds/color_utils.dart';
 
 void main() {
   group('parseCategories', () {

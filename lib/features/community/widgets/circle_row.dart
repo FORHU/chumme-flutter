@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/color_utils.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/room_category.dart';
@@ -26,17 +27,6 @@ const communityPresetColors = [
 /// RN globe (`useCommunityGeo`).
 Color circleColor(RoomCategory category, int index) =>
     parseHexColor(category.colorHex) ?? communityPresetColors[index % communityPresetColors.length];
-
-/// `#RGB`, `#RRGGBB` or `#AARRGGBB` → colour; anything else → null.
-Color? parseHexColor(String? hex) {
-  if (hex == null) return null;
-  var h = hex.trim().replaceFirst('#', '');
-  if (h.length == 3) h = h.split('').map((c) => '$c$c').join();
-  if (h.length == 6) h = 'FF$h';
-  if (h.length != 8) return null;
-  final value = int.tryParse(h, radix: 16);
-  return value == null ? null : Color(value);
-}
 
 /// 1234 → "1,234" (RN `toLocaleString()` in en).
 String formatMembers(int count) {
@@ -87,7 +77,7 @@ class CircleRow extends StatelessWidget {
     return ChummeListCard(
       title: name,
       subtitle: subtitle,
-      icon: _CircleArt(imageUrl: imageUrl, emoji: emojiIcon ?? fallbackEmoji, color: color),
+      icon: CircleArt(imageUrl: imageUrl, emoji: emojiIcon ?? fallbackEmoji, color: color),
       // Replaces the chevron: a live room says so instead.
       trailing: isLive ? const ChummeBadge(label: 'Live', tone: ChummeBadgeTone.live) : null,
       onPressed: onPressed,
@@ -95,29 +85,40 @@ class CircleRow extends StatelessWidget {
   }
 }
 
-class _CircleArt extends StatelessWidget {
-  const _CircleArt({required this.imageUrl, required this.emoji, required this.color});
+/// A Circle's or room's picture, or its emoji, in a frame tinted with its
+/// colour. 44 in lists; the globe's compact rows use a smaller [size].
+class CircleArt extends StatelessWidget {
+  const CircleArt({
+    super.key,
+    required this.imageUrl,
+    required this.emoji,
+    required this.color,
+    this.size = 44,
+  });
 
   final String? imageUrl;
   final String emoji;
   final Color color;
-
-  static const double _size = 44;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final fallback = Center(
-      child: Text(emoji, textScaler: TextScaler.noScaling, style: const TextStyle(fontSize: 20)),
+      child: Text(
+        emoji,
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(fontSize: size * 0.45),
+      ),
     );
     final url = imageUrl;
     return ExcludeSemantics(
       child: Container(
-        width: _size,
-        height: _size,
+        width: size,
+        height: size,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(ChummeRadius.sm),
+          borderRadius: BorderRadius.circular(size < 36 ? 3 : ChummeRadius.sm),
           border: Border.all(color: color.withValues(alpha: 0.5)),
         ),
         child: url == null
@@ -125,7 +126,7 @@ class _CircleArt extends StatelessWidget {
             : Image.network(
                 url,
                 fit: BoxFit.cover,
-                cacheWidth: (_size * MediaQuery.devicePixelRatioOf(context)).round(),
+                cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
                 errorBuilder: (_, _, _) => fallback,
                 frameBuilder: (_, child, frame, sync) => sync || frame != null
                     ? child

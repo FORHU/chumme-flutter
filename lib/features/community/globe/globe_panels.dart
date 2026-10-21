@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/tokens.dart';
-import '../data/room_category.dart';
+import '../widgets/circle_row.dart' show CircleArt, formatMembers;
 import 'community_geo.dart';
+import 'hud_text.dart';
 
 /// The panels in the globe's bottom-right corner: the "in view" list while
 /// nothing is selected, the selected Circle's card otherwise. Port of RN
@@ -19,17 +20,6 @@ const double _inViewListMaxH = 180;
 const double _rowH = 44;
 
 const _enter = Duration(milliseconds: 260);
-
-TextStyle _bold(double size, Color color, {double tracking = 1.1}) => TextStyle(
-  fontFamily: ChummeType.family,
-  fontWeight: ChummeType.bold,
-  fontSize: size,
-  letterSpacing: tracking,
-  color: color,
-);
-
-TextStyle _regular(double size, Color color) =>
-    TextStyle(fontFamily: ChummeType.family, fontSize: size, letterSpacing: 0.3, color: color);
 
 BoxDecoration _glass(Color accent, double radius) => BoxDecoration(
   color: ChummeColors.glassSurfaceStrong,
@@ -157,7 +147,7 @@ class _InViewPanelState extends State<InViewPanel> {
                     const SizedBox(width: 7),
                     Text(
                       '$total ${total == 1 ? noun : plural} IN VIEW',
-                      style: _bold(10, ChummeColors.textPrimary),
+                      style: HudText.bold(10, ChummeColors.textPrimary),
                     ),
                     const SizedBox(width: 7),
                     const Icon(
@@ -192,7 +182,7 @@ class _InViewPanelState extends State<InViewPanel> {
                     '$plural IN VIEW · $total',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: _bold(11, ChummeColors.textPrimary),
+                    style: HudText.bold(11, ChummeColors.textPrimary),
                   ),
                 ),
                 IconButton(
@@ -213,7 +203,7 @@ class _InViewPanelState extends State<InViewPanel> {
                     ? 'No circles here match your search.'
                     : 'No circles in view. Zoom out or pan to find some.',
                 textAlign: TextAlign.center,
-                style: _regular(10, ChummeColors.textMuted),
+                style: HudText.regular(10, ChummeColors.textMuted),
               ),
             )
           else
@@ -236,7 +226,7 @@ class _InViewPanelState extends State<InViewPanel> {
                       child: Text(
                         '+${total - widget.items.length} more · zoom in to narrow it down',
                         textAlign: TextAlign.center,
-                        style: _regular(9, ChummeColors.textMuted),
+                        style: HudText.regular(9, ChummeColors.textMuted),
                       ),
                     ),
                 ],
@@ -263,7 +253,8 @@ class _InViewRow extends StatelessWidget {
     return Semantics(
       button: true,
       selected: highlighted,
-      label: '${cat.name}, $count members.${highlighted ? ' Marked on the map.' : ''} Open circle.',
+      label:
+          '${cat.name}, ${formatMembers(count)}.${highlighted ? ' Marked on the map.' : ''} Open circle.',
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -286,7 +277,7 @@ class _InViewRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
               ],
-              _CircleAvatar(category: cat, color: color),
+              _art(point),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -297,16 +288,16 @@ class _InViewRow extends StatelessWidget {
                       cat.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: _bold(
+                      style: HudText.bold(
                         11,
                         highlighted ? color : ChummeColors.textPrimary,
                         tracking: 0.3,
                       ),
                     ),
                     Text(
-                      '$count ${count == 1 ? 'member' : 'members'}',
+                      formatMembers(count),
                       maxLines: 1,
-                      style: _regular(9, ChummeColors.textMuted),
+                      style: HudText.regular(9, ChummeColors.textMuted),
                     ),
                   ],
                 ),
@@ -320,31 +311,13 @@ class _InViewRow extends StatelessWidget {
   }
 }
 
-class _CircleAvatar extends StatelessWidget {
-  const _CircleAvatar({required this.category, required this.color});
-
-  final RoomCategory category;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final emoji = Center(
-      child: Text(category.emojiIcon ?? '🌍', style: const TextStyle(fontSize: 13)),
-    );
-    return Container(
-      width: 26,
-      height: 26,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(3),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: category.imageUrl == null
-          ? emoji
-          : Image.network(category.imageUrl!, fit: BoxFit.cover, errorBuilder: (_, _, _) => emoji),
-    );
-  }
-}
+/// The compact Circle art used in the corner panels.
+Widget _art(CommunityPoint point) => CircleArt(
+  imageUrl: point.category.imageUrl,
+  emoji: point.category.emojiIcon ?? '🌍',
+  color: point.color,
+  size: 26,
+);
 
 /// The selected Circle, in the corner. Stand-in for RN's `CalloutPanel`
 /// detail body (rooms list, nearby, create/delete), which isn't ported yet:
@@ -385,7 +358,7 @@ class SelectedCirclePanel extends StatelessWidget {
                   cat.name.toUpperCase(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: _bold(11, ChummeColors.textPrimary),
+                  style: HudText.bold(11, ChummeColors.textPrimary),
                 ),
               ),
               IconButton(
@@ -401,12 +374,12 @@ class SelectedCirclePanel extends StatelessWidget {
             padding: const EdgeInsets.only(right: 6),
             child: Row(
               children: [
-                _CircleAvatar(category: cat, color: color),
+                _art(point),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '${cat.membersCount} ${cat.membersCount == 1 ? 'member' : 'members'}',
-                    style: _regular(10, ChummeColors.textSecondary),
+                    formatMembers(cat.membersCount),
+                    style: HudText.regular(10, ChummeColors.textSecondary),
                   ),
                 ),
               ],
@@ -419,7 +392,7 @@ class SelectedCirclePanel extends StatelessWidget {
                 description,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: _regular(10, ChummeColors.textMuted),
+                style: HudText.regular(10, ChummeColors.textMuted),
               ),
             ),
           const SizedBox(height: 10),

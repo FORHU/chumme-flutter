@@ -1,12 +1,14 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../ds/color_utils.dart';
 import '../../../ds/tokens.dart';
+import '../widgets/circle_row.dart' show formatMembers;
 import 'callout_geometry.dart';
 import 'callout_layout.dart' show calloutTitle;
 import 'community_geo.dart';
+import 'hud_text.dart';
 
 /// One HUD callout: a ring on the Circle's coordinate, a leader line, and the
 /// name on a transparent plate. Port of RN `CommunityCallout` +
@@ -174,7 +176,7 @@ class _CalloutPlateState extends State<CalloutPlate> with SingleTickerProviderSt
                 button: true,
                 expanded: open,
                 label:
-                    '${widget.point.category.name}, ${widget.point.category.membersCount} members',
+                    '${widget.point.category.name}, ${formatMembers(widget.point.category.membersCount)}',
                 excludeSemantics: true,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -214,15 +216,15 @@ class _Name extends StatelessWidget {
       title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontFamily: ChummeType.family,
-        fontWeight: ChummeType.bold,
-        color: open ? readableOnDark(color) : ChummeColors.textPrimary,
-        fontSize: open ? 16 : 12,
-        height: (open ? nameOpenLineH : nameLineH) / (open ? 16 : 12),
-        letterSpacing: open ? 1.4 : 1.1,
-        shadows: open ? [Shadow(color: color, blurRadius: 10)] : null,
-      ),
+      style:
+          HudText.bold(
+            open ? 16 : 12,
+            open ? readableOnDark(color) : ChummeColors.textPrimary,
+            tracking: open ? 1.4 : 1.1,
+          ).copyWith(
+            height: (open ? nameOpenLineH : nameLineH) / (open ? 16 : 12),
+            shadows: open ? [Shadow(color: color, blurRadius: 10)] : null,
+          ),
     );
     if (!open) {
       return Padding(
@@ -312,22 +314,4 @@ class _LeadPainter extends CustomPainter {
   @override
   bool shouldRepaint(_LeadPainter old) =>
       old.ringAt != ringAt || old.lineEnd != lineEnd || old.color != color || old.open != open;
-}
-
-/// [color], lightened until it reads as text on the dark globe (RN
-/// `utils/color.ts` `readableOnDark`, relative luminance ≥ 0.2).
-Color readableOnDark(Color color, {double minLuminance = 0.2}) {
-  if (color.computeLuminance() >= minLuminance) return color;
-  final hsl = HSLColor.fromColor(color);
-  var lo = hsl.lightness;
-  var hi = 1.0;
-  for (var step = 0; step < 12; step++) {
-    final mid = (lo + hi) / 2;
-    if (hsl.withLightness(mid).toColor().computeLuminance() >= minLuminance) {
-      hi = mid;
-    } else {
-      lo = mid;
-    }
-  }
-  return hsl.withLightness(math.min(1, hi)).toColor();
 }

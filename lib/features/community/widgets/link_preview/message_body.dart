@@ -5,6 +5,7 @@ import '../../../../ds/tokens.dart';
 import '../../data/link_preview.dart';
 import 'embed_web_view.dart';
 import 'link_preview_card.dart';
+import 'video_card_frame.dart';
 
 /// Chat message text with tappable links, plus a preview card for the first
 /// link that gets one. Port of RN `MessageBody.tsx`; the bubble chrome stays
@@ -85,11 +86,13 @@ class _MessageBodyState extends State<MessageBody> {
       mainAxisSize: MainAxisSize.min,
       children: [
         LinkPreviewCard(
-          url: previewUrl,
-          messageId: widget.messageId,
-          isOwn: widget.isOwn,
-          hasTextBelow: showText,
-          onLongPress: widget.onLongPress,
+          target: PreviewTarget(
+            url: previewUrl,
+            messageId: widget.messageId,
+            isOwn: widget.isOwn,
+            hasTextBelow: showText,
+            onLongPress: widget.onLongPress,
+          ),
         ),
         ?text,
       ],

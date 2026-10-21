@@ -5,12 +5,12 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/env.dart';
 import '../../../app/router.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../data/room_category.dart';
 import '../globe/circles_globe.dart';
 import '../providers/circles_providers.dart';
 import '../widgets/circle_list_view.dart';
 import '../widgets/circle_row.dart';
-import '../widgets/community_app_bar.dart';
 
 /// The Circles tab. Port of RN `app/(tabs)/community/index.tsx`: the globe
 /// when a Mapbox token is configured, else (or on demand) the list.
@@ -42,7 +42,7 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
     final globe = _showGlobe && !categories.hasError;
 
     return Scaffold(
-      appBar: CommunityAppBar(
+      appBar: ChummeSearchAppBar(
         title: 'Circles',
         searchHint: 'Search circles...',
         onSearchChanged: (q) => setState(() => _query = q),
