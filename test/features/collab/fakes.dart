@@ -5,6 +5,7 @@ import 'package:chumme/features/collab/data/music_models.dart';
 import 'package:chumme/features/collab/data/music_repository.dart';
 import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/collab/providers/player_controller.dart';
+import 'package:chumme/features/collab/providers/song_durations.dart';
 import 'package:dio/dio.dart';
 
 Track track(String id, {String? title, String? artist, String? fileUrl, double? seconds}) => Track(
@@ -69,6 +70,18 @@ class InMemoryPlayerSessionStore implements PlayerSessionStore {
   Future<void> write(String session) async {
     writes++;
     saved = session;
+  }
+}
+
+/// Answers [lengths] by URL, null for the rest; [probed] lists what was asked.
+class FakeDurationProbe implements DurationProbe {
+  final lengths = <String, double>{};
+  final probed = <String>[];
+
+  @override
+  Future<double?> probe(String url) async {
+    probed.add(url);
+    return lengths[url];
   }
 }
 
