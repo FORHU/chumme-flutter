@@ -9,7 +9,9 @@ import '../../../ds/color_utils.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/room_category.dart';
+import '../providers/circle_actions.dart';
 import '../providers/circles_providers.dart';
+import '../widgets/circle_form/create_room_sheet.dart';
 import '../widgets/circle_list_view.dart';
 import '../widgets/circle_row.dart';
 
@@ -17,7 +19,7 @@ import '../widgets/circle_row.dart';
 /// `app/(tabs)/community/subcategory.tsx`, with the rows and description of
 /// the globe callout (`DetailBody`) that replaced it in RN.
 ///
-/// Not ported yet: creating and deleting rooms (the + button, long press).
+/// + starts a room; long-pressing one deletes it (the server decides who may).
 class SubcategoryScreen extends ConsumerStatefulWidget {
   const SubcategoryScreen({super.key, required this.categoryId, required this.categoryName});
 
@@ -52,6 +54,13 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
         title: widget.categoryName.isEmpty ? 'Circles' : widget.categoryName,
         searchHint: 'Search sub-categories...',
         onSearchChanged: (q) => setState(() => _query = q),
+        actions: [
+          IconButton(
+            tooltip: 'Create subcategory',
+            onPressed: () => showCreateRoomSheet(context, circleId: widget.categoryId),
+            icon: const Icon(PhosphorIconsRegular.plus),
+          ),
+        ],
       ),
       body: CircleListView<RoomSubCategory>(
         items: rooms,
@@ -61,6 +70,7 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
         errorTitle: 'Unable to load sub-categories',
         emptyIcon: PhosphorIconsRegular.chatsCircle,
         emptyTitle: 'No circles here yet',
+        emptySubtitle: 'Tap + to start the first one.',
         header: description == null || description.isEmpty
             ? null
             : Padding(
@@ -84,9 +94,16 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
           emojiIcon: room.emojiIcon,
           fallbackEmoji: '🎤',
           isLive: room.isLive,
+          onLongPress: () => confirmDeleteRoom(context, ref, room),
+          longPressHint: 'Delete',
           // Entering is the join: the chat room joins over REST, then the socket.
-          onPressed: () =>
-              context.push(Routes.chatRoomLocation(roomId: room.id, roomName: room.name)),
+          onPressed: () => context.push(
+            Routes.chatRoomLocation(
+              roomId: room.id,
+              roomName: room.name,
+              liveVideoId: room.isLive ? room.activeVideoId : null,
+            ),
+          ),
         ),
       ),
     );

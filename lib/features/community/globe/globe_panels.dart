@@ -6,48 +6,287 @@ import '../widgets/circle_row.dart' show CircleArt, formatMembers;
 import 'community_geo.dart';
 import 'hud_text.dart';
 
-/// The panels in the globe's bottom-right corner: the "in view" list while
-/// nothing is selected, the selected Circle's card otherwise. Port of RN
-/// `callout-panel/InViewPanel.tsx` and the shell of `CalloutPanel.tsx`.
+/// The globe's bottom-right corner panels and the pieces they share (RN
+/// `callout-panel/*`): the "in view" list while nothing is open, and the
+/// Circle detail / "circles here" panels in `circle_panels.dart`.
 
 const double panelMaxW = 300;
+const double panelMaxH = 340;
 const double inViewW = 220;
 const double inViewMinW = 180;
 
 /// Rows shown before "+N more"; the list scrolls past ~4.
 const int inViewMax = 20;
 const double _inViewListMaxH = 180;
-const double _rowH = 44;
+
+/// Every panel row is this tall, so "which row is at the top" is arithmetic.
+const double panelRowH = 44;
 
 const _enter = Duration(milliseconds: 260);
 
-BoxDecoration _glass(Color accent, double radius) => BoxDecoration(
-  color: ChummeColors.glassSurfaceStrong,
-  borderRadius: BorderRadius.circular(radius),
-  border: Border.all(color: accent.withValues(alpha: 0.35)),
-  boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 16, offset: Offset(0, 6))],
-);
+/// Glass card with a hairline in [accent] (RN `styles.panel`).
+class PanelFrame extends StatelessWidget {
+  const PanelFrame({
+    super.key,
+    required this.accent,
+    required this.child,
+    this.width,
+    this.radius = 10,
+  });
 
-Widget _dot(Color color) => Container(
-  width: 7,
-  height: 7,
-  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-);
+  final Color accent;
+  final double? width;
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: width,
+    constraints: const BoxConstraints(maxHeight: panelMaxH),
+    decoration: BoxDecoration(
+      color: ChummeColors.glassSurfaceStrong,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: accent.withValues(alpha: 0.35)),
+      boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 16, offset: Offset(0, 6))],
+    ),
+    child: Material(type: MaterialType.transparency, child: child),
+  );
+}
+
+/// The small coloured dot that leads every panel title.
+class PanelDot extends StatelessWidget {
+  const PanelDot(this.color, {super.key});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 7,
+    height: 7,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+}
+
+/// Dot, upper-case title, and the panel's own buttons.
+class PanelTitleRow extends StatelessWidget {
+  const PanelTitleRow({
+    super.key,
+    required this.color,
+    required this.title,
+    this.actions = const [],
+  });
+
+  final Color color;
+  final String title;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+    child: Row(
+      children: [
+        PanelDot(color),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: HudText.bold(11, ChummeColors.textPrimary),
+          ),
+        ),
+        ...actions,
+      ],
+    ),
+  );
+}
+
+/// A small square icon button for panel headers (RN `IconButton`).
+class PanelIconButton extends StatelessWidget {
+  const PanelIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    visualDensity: VisualDensity.compact,
+    iconSize: 14,
+    onPressed: onPressed,
+    icon: Icon(icon, color: ChummeColors.textSecondary),
+  );
+}
+
+/// One Circle or room in a panel list (RN `CalloutRow`): art, name, member
+/// count, chevron. [highlighted] adds a tint and a bar in [color], so colour
+/// isn't the only signal.
+class PanelRow extends StatelessWidget {
+  const PanelRow({
+    super.key,
+    required this.color,
+    required this.imageUrl,
+    required this.emoji,
+    required this.name,
+    required this.membersCount,
+    required this.onTap,
+    this.semanticNote = '',
+    this.highlighted = false,
+    this.onLongPress,
+    this.trailing,
+  });
+
+  final Color color;
+  final String? imageUrl;
+  final String emoji;
+  final String name;
+  final int membersCount;
+  final VoidCallback onTap;
+
+  /// Extra words for screen readers, e.g. " Marked on the map."
+  final String semanticNote;
+  final bool highlighted;
+  final VoidCallback? onLongPress;
+
+  /// Replaces the chevron (a LIVE badge on a room).
+  final Widget? trailing;
+
+  factory PanelRow.circle(
+    CommunityPoint point, {
+    Key? key,
+    required VoidCallback onTap,
+    bool highlighted = false,
+    String semanticNote = '',
+    VoidCallback? onLongPress,
+  }) => PanelRow(
+    key: key,
+    color: point.color,
+    imageUrl: point.category.imageUrl,
+    emoji: point.category.emojiIcon ?? '🌍',
+    name: point.category.name,
+    membersCount: point.category.membersCount,
+    onTap: onTap,
+    highlighted: highlighted,
+    semanticNote: semanticNote,
+    onLongPress: onLongPress,
+  );
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: highlighted,
+    label: '$name, ${formatMembers(membersCount)}.$semanticNote',
+    onLongPressHint: onLongPress == null ? null : 'Delete',
+    excludeSemantics: true,
+    child: InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      borderRadius: BorderRadius.circular(4),
+      child: Container(
+        height: panelRowH,
+        decoration: BoxDecoration(
+          color: highlighted ? color.withValues(alpha: 0.14) : null,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        padding: EdgeInsets.symmetric(horizontal: highlighted ? 6 : 0),
+        child: Row(
+          children: [
+            if (highlighted) ...[
+              Container(
+                width: 2,
+                height: 26,
+                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(1)),
+              ),
+              const SizedBox(width: 6),
+            ],
+            CircleArt(imageUrl: imageUrl, emoji: emoji, color: color, size: 26),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: HudText.bold(
+                      11,
+                      highlighted ? color : ChummeColors.textPrimary,
+                      tracking: 0.3,
+                    ),
+                  ),
+                  Text(
+                    formatMembers(membersCount),
+                    maxLines: 1,
+                    style: HudText.regular(9, ChummeColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            trailing ??
+                const Icon(PhosphorIconsBold.caretRight, size: 14, color: ChummeColors.fog700),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// A centred line of panel text with an optional pill action (RN
+/// `bodyState` + `PillButton`): loading, empty and error states.
+class PanelMessage extends StatelessWidget {
+  const PanelMessage({super.key, required this.text, this.color, this.action, this.onAction});
+
+  final String text;
+  final Color? color;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
+    child: Column(
+      spacing: 8,
+      children: [
+        Text(text, textAlign: TextAlign.center, style: HudText.regular(10, ChummeColors.textMuted)),
+        if (action != null && onAction != null)
+          OutlinedButton(
+            onPressed: onAction,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: color,
+              side: BorderSide(color: (color ?? ChummeColors.brandPrimary).withValues(alpha: 0.6)),
+              visualDensity: VisualDensity.compact,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+            ),
+            child: Text(action!, style: HudText.bold(9, color ?? ChummeColors.brandPrimary)),
+          ),
+      ],
+    ),
+  );
+}
 
 /// The Circles on screen once the camera settles, biggest first. Reports the
 /// row at the top of the list as it scrolls, so the map can mark that Circle.
+/// Port of RN `callout-panel/InViewPanel.tsx`.
 class InViewPanel extends StatefulWidget {
   const InViewPanel({
     super.key,
     required this.items,
     required this.total,
-    required this.searching,
     required this.width,
     required this.focusedId,
     required this.collapsed,
     required this.onToggleCollapsed,
     required this.onFocusChange,
     required this.onSelect,
+    this.onLongPress,
   });
 
   /// Biggest first, already capped at [inViewMax].
@@ -55,7 +294,6 @@ class InViewPanel extends StatefulWidget {
 
   /// Everything in view, including what the cap left out.
   final int total;
-  final bool searching;
   final double width;
   final String? focusedId;
   final bool collapsed;
@@ -64,6 +302,7 @@ class InViewPanel extends StatefulWidget {
   /// Fired when a different row reaches the top, or none is left.
   final ValueChanged<String?> onFocusChange;
   final ValueChanged<CommunityPoint> onSelect;
+  final ValueChanged<CommunityPoint>? onLongPress;
 
   @override
   State<InViewPanel> createState() => _InViewPanelState();
@@ -101,15 +340,14 @@ class _InViewPanelState extends State<InViewPanel> {
     super.dispose();
   }
 
-  /// The first row whose middle hasn't scrolled past the top edge; rows are a
-  /// fixed height, so that's arithmetic. Deduped so the map only hears about
-  /// changes.
+  /// The first row whose middle hasn't scrolled past the top edge. Deduped so
+  /// the map only hears about changes.
   void _reportFocus() {
     if (!mounted) return;
     String? next;
     if (!widget.collapsed && widget.items.isNotEmpty) {
       final offset = _scroll.hasClients ? _scroll.offset : 0.0;
-      final index = ((offset - _rowH / 2) / _rowH).ceil().clamp(0, widget.items.length - 1);
+      final index = ((offset - panelRowH / 2) / panelRowH).ceil().clamp(0, widget.items.length - 1);
       next = widget.items[index].id;
     }
     if (next != _reported) {
@@ -122,41 +360,36 @@ class _InViewPanelState extends State<InViewPanel> {
   Widget build(BuildContext context) {
     const accent = ChummeColors.brandPrimary;
     final total = widget.total;
-    final noun = widget.searching ? 'MATCH' : 'CIRCLE';
-    final plural = widget.searching ? 'MATCHES' : 'CIRCLES';
+    final circles = total == 1 ? 'CIRCLE' : 'CIRCLES';
 
     if (widget.collapsed) {
       return Semantics(
         button: true,
-        label:
-            '$total ${total == 1 ? noun.toLowerCase() : plural.toLowerCase()} in view. Show the list.',
+        label: '$total ${circles.toLowerCase()} in view. Show the list.',
         excludeSemantics: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: Ink(
-            decoration: _glass(accent, 22),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(22),
-              onTap: widget.onToggleCollapsed,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _dot(accent),
-                    const SizedBox(width: 7),
-                    Text(
-                      '$total ${total == 1 ? noun : plural} IN VIEW',
-                      style: HudText.bold(10, ChummeColors.textPrimary),
-                    ),
-                    const SizedBox(width: 7),
-                    const Icon(
-                      PhosphorIconsBold.caretUp,
-                      size: 12,
-                      color: ChummeColors.textSecondary,
-                    ),
-                  ],
-                ),
+        child: PanelFrame(
+          accent: accent,
+          radius: 22,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(22),
+            onTap: widget.onToggleCollapsed,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 7,
+                children: [
+                  const PanelDot(accent),
+                  Text(
+                    '$total $circles IN VIEW',
+                    style: HudText.bold(10, ChummeColors.textPrimary),
+                  ),
+                  const Icon(
+                    PhosphorIconsBold.caretUp,
+                    size: 12,
+                    color: ChummeColors.textSecondary,
+                  ),
+                ],
               ),
             ),
           ),
@@ -164,48 +397,26 @@ class _InViewPanelState extends State<InViewPanel> {
       );
     }
 
-    return Container(
+    return PanelFrame(
+      accent: accent,
       width: widget.width,
-      decoration: _glass(accent, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-            child: Row(
-              children: [
-                _dot(accent),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    '$plural IN VIEW · $total',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: HudText.bold(11, ChummeColors.textPrimary),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Hide the list',
-                  visualDensity: VisualDensity.compact,
-                  iconSize: 14,
-                  onPressed: widget.onToggleCollapsed,
-                  icon: const Icon(PhosphorIconsBold.caretDown, color: ChummeColors.textSecondary),
-                ),
-              ],
-            ),
+          PanelTitleRow(
+            color: accent,
+            title: 'CIRCLES IN VIEW · $total',
+            actions: [
+              PanelIconButton(
+                icon: PhosphorIconsBold.caretDown,
+                tooltip: 'Hide the list',
+                onPressed: widget.onToggleCollapsed,
+              ),
+            ],
           ),
           if (widget.items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 12, 10, 16),
-              child: Text(
-                widget.searching
-                    ? 'No circles here match your search.'
-                    : 'No circles in view. Zoom out or pan to find some.',
-                textAlign: TextAlign.center,
-                style: HudText.regular(10, ChummeColors.textMuted),
-              ),
-            )
+            const PanelMessage(text: 'No circles in view. Zoom out or pan to find some.')
           else
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: _inViewListMaxH),
@@ -215,10 +426,14 @@ class _InViewPanelState extends State<InViewPanel> {
                 padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
                 children: [
                   for (final item in widget.items)
-                    _InViewRow(
-                      point: item,
+                    PanelRow.circle(
+                      item,
                       highlighted: item.id == widget.focusedId,
+                      semanticNote: item.id == widget.focusedId ? ' Marked on the map.' : '',
                       onTap: () => widget.onSelect(item),
+                      onLongPress: widget.onLongPress == null
+                          ? null
+                          : () => widget.onLongPress!(item),
                     ),
                   if (total > widget.items.length)
                     Padding(
@@ -232,184 +447,6 @@ class _InViewPanelState extends State<InViewPanel> {
                 ],
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InViewRow extends StatelessWidget {
-  const _InViewRow({required this.point, required this.highlighted, required this.onTap});
-
-  final CommunityPoint point;
-  final bool highlighted;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cat = point.category;
-    final color = point.color;
-    final count = cat.membersCount;
-    return Semantics(
-      button: true,
-      selected: highlighted,
-      label:
-          '${cat.name}, ${formatMembers(count)}.${highlighted ? ' Marked on the map.' : ''} Open circle.',
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(4),
-        child: Container(
-          height: _rowH,
-          decoration: BoxDecoration(
-            color: highlighted ? color.withValues(alpha: 0.14) : null,
-            borderRadius: BorderRadius.circular(4),
-          ),
-          padding: EdgeInsets.symmetric(horizontal: highlighted ? 6 : 0),
-          child: Row(
-            children: [
-              // A bar, not the tint alone: colour shouldn't carry the meaning by itself.
-              if (highlighted) ...[
-                Container(
-                  width: 2,
-                  height: 26,
-                  decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(1)),
-                ),
-                const SizedBox(width: 6),
-              ],
-              _art(point),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      cat.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: HudText.bold(
-                        11,
-                        highlighted ? color : ChummeColors.textPrimary,
-                        tracking: 0.3,
-                      ),
-                    ),
-                    Text(
-                      formatMembers(count),
-                      maxLines: 1,
-                      style: HudText.regular(9, ChummeColors.textMuted),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(PhosphorIconsBold.caretRight, size: 14, color: ChummeColors.fog700),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The compact Circle art used in the corner panels.
-Widget _art(CommunityPoint point) => CircleArt(
-  imageUrl: point.category.imageUrl,
-  emoji: point.category.emojiIcon ?? '🌍',
-  color: point.color,
-  size: 26,
-);
-
-/// The selected Circle, in the corner. Stand-in for RN's `CalloutPanel`
-/// detail body (rooms list, nearby, create/delete), which isn't ported yet:
-/// Open goes to the Circle's rooms screen instead.
-class SelectedCirclePanel extends StatelessWidget {
-  const SelectedCirclePanel({
-    super.key,
-    required this.point,
-    required this.width,
-    required this.onOpen,
-    required this.onClose,
-  });
-
-  final CommunityPoint point;
-  final double width;
-  final VoidCallback onOpen;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final cat = point.category;
-    final color = point.color;
-    final description = cat.description?.trim();
-    return Container(
-      width: width,
-      decoration: _glass(color, 10),
-      padding: const EdgeInsets.fromLTRB(10, 6, 4, 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _dot(color),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  cat.name.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: HudText.bold(11, ChummeColors.textPrimary),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Close',
-                visualDensity: VisualDensity.compact,
-                iconSize: 14,
-                onPressed: onClose,
-                icon: const Icon(PhosphorIconsBold.x, color: ChummeColors.textSecondary),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: Row(
-              children: [
-                _art(point),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    formatMembers(cat.membersCount),
-                    style: HudText.regular(10, ChummeColors.textSecondary),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (description != null && description.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 8, 6, 0),
-              child: Text(
-                description,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: HudText.regular(10, ChummeColors.textMuted),
-              ),
-            ),
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: color,
-                  foregroundColor: Colors.white,
-                ),
-                onPressed: onOpen,
-                child: const Text('Open circle'),
-              ),
-            ),
-          ),
         ],
       ),
     );

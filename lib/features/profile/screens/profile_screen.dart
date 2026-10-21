@@ -13,6 +13,7 @@ import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
+import '../../../ds/dialogs.dart';
 import '../../collab/providers/library_providers.dart';
 import '../../collab/providers/liked_songs.dart';
 import '../../collab/widgets/artwork.dart';
@@ -62,23 +63,15 @@ class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Log out?'),
-        content: const Text('You’ll need to log in again to chat in your Circles.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Log out'),
-          ),
-        ],
-      ),
+    final ok = await showChummeConfirm(
+      context,
+      title: 'Log out?',
+      message: 'You’ll need to log in again to chat in your Circles.',
+      confirmLabel: 'Log out',
+      destructive: true,
     );
     // The router takes it from here once the session is gone.
-    if (ok ?? false) await ref.read(authSessionProvider.notifier).signOut();
+    if (ok) await ref.read(authSessionProvider.notifier).signOut();
   }
 
   /// Your account, plus the liked songs and playlists listed under it.

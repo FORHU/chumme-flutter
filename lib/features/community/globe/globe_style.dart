@@ -73,17 +73,27 @@ List<Object> dotRadius(double k) => [
   ],
 ];
 
-/// RN `utils/heatRamp.ts`: density 0 must stay transparent or the whole
-/// globe gets painted with the coldest colour.
-const List<Object> heatRamp = [
-  0, 'rgba(0,0,0,0)',
-  0.12, 'rgba(0, 220, 255, 0.55)', // cyan aura
-  0.28, 'rgba(46, 213, 115, 0.85)', // lime
-  0.48, '#FFD32A', // electric yellow
-  0.68, '#FF6B35', // coral
-  0.88, '#FF3838', // scarlet
-  1.0, '#FF1744', // crimson core
+/// RN `utils/heatRamp.ts`: the heat colours by density, shared by the map's
+/// ramp and the legend so the legend can't describe a different ramp. Density
+/// 0 stays transparent, or the whole globe gets the coldest colour.
+const List<(double, Color)> heatStops = [
+  (0, Color(0x00000000)),
+  (0.12, Color(0x8C00DCFF)), // cyan aura, 0.55
+  (0.28, Color(0xD92ED573)), // lime, 0.85
+  (0.48, Color(0xFFFFD32A)), // electric yellow
+  (0.68, Color(0xFFFF6B35)), // coral
+  (0.88, Color(0xFFFF3838)), // scarlet
+  (1.0, Color(0xFFFF1744)), // crimson core
 ];
+
+/// [heatStops] as Mapbox's `[stop, colour, stop, colour, …]`.
+final List<Object> heatRamp = [
+  for (final (density, color) in heatStops) ...[density, _rgba(color)],
+];
+
+String _rgba(Color c) =>
+    'rgba(${(c.r * 255).round()}, ${(c.g * 255).round()}, '
+    '${(c.b * 255).round()}, ${c.a.toStringAsFixed(2)})';
 
 /// RN `BASEMAP`: dark-v11's land and water recoloured.
 const _basemapLand = 'hsl(140, 28%, 29%)';

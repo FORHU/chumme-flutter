@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
 import '../data/room_message.dart';
 import '../providers/pinned_messages.dart';
 
@@ -64,30 +65,15 @@ Future<MessageAction?> showMessageActions(
 
 /// A stray tap on the banner's close button would take an announcement away
 /// from the whole Circle, so it asks first.
-Future<bool> confirmUnpin(BuildContext context) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Unpin message?'),
-      content: const Text(
-        'It will be removed from the pinned messages for everyone in this Circle.',
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Unpin')),
-      ],
-    ),
-  );
-  return ok ?? false;
-}
+Future<bool> confirmUnpin(BuildContext context) => showChummeConfirm(
+  context,
+  title: 'Unpin message?',
+  message: 'It will be removed from the pinned messages for everyone in this Circle.',
+  confirmLabel: 'Unpin',
+);
 
-Future<void> showPinLimitReached(BuildContext context) => showDialog<void>(
-  context: context,
-  builder: (context) => AlertDialog(
-    title: const Text('Pin limit reached'),
-    content: const Text(
-      'A Circle can have up to $maxPinnedMessages pinned messages. Unpin one to pin this.',
-    ),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-  ),
+Future<void> showPinLimitReached(BuildContext context) => showChummeNotice(
+  context,
+  title: 'Pin limit reached',
+  message: 'A Circle can have up to $maxPinnedMessages pinned messages. Unpin one to pin this.',
 );

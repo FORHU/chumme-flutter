@@ -45,6 +45,8 @@ class CircleRow extends StatelessWidget {
     required this.color,
     required this.fallbackEmoji,
     required this.onPressed,
+    this.onLongPress,
+    this.longPressHint,
     this.imageUrl,
     this.emojiIcon,
     this.tag,
@@ -68,6 +70,10 @@ class CircleRow extends StatelessWidget {
   final bool isLive;
   final VoidCallback onPressed;
 
+  /// Delete, for whoever may (the server decides).
+  final VoidCallback? onLongPress;
+  final String? longPressHint;
+
   @override
   Widget build(BuildContext context) {
     final subtitle = [
@@ -81,6 +87,8 @@ class CircleRow extends StatelessWidget {
       // Replaces the chevron: a live room says so instead.
       trailing: isLive ? const ChummeBadge(label: 'Live', tone: ChummeBadgeTone.live) : null,
       onPressed: onPressed,
+      onLongPress: onLongPress,
+      longPressHint: longPressHint,
     );
   }
 }

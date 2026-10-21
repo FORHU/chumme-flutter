@@ -9,7 +9,7 @@ import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/tokens.dart';
-import '../../community/widgets/community_state_view.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../data/studio_repository.dart';
 import '../widgets/collab_loading_splash.dart';
 import '../widgets/collection_view.dart';
@@ -75,7 +75,7 @@ class _JoinRoomLinkScreenState extends ConsumerState<JoinRoomLinkScreen> {
               ),
             ),
             Expanded(
-              child: CommunityStateView(
+              child: ChummeStateView(
                 icon: PhosphorIconsFill.warningCircle,
                 title: "Couldn't join the room",
                 subtitle: error is ApiException

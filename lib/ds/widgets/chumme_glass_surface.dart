@@ -34,6 +34,8 @@ class ChummeGlassSurface extends StatelessWidget {
     required this.child,
     this.holo = false,
     this.onPressed,
+    this.onLongPress,
+    this.longPressHint,
     this.padding = EdgeInsets.zero,
     this.semanticLabel,
   });
@@ -41,6 +43,10 @@ class ChummeGlassSurface extends StatelessWidget {
   final Widget child;
   final bool holo;
   final VoidCallback? onPressed;
+
+  /// See [ChummePressable.onLongPress].
+  final VoidCallback? onLongPress;
+  final String? longPressHint;
 
   /// RN `contentStyle` padding.
   final EdgeInsetsGeometry padding;
@@ -104,6 +110,8 @@ class ChummeGlassSurface extends StatelessWidget {
     if (onPressed == null) return surface;
     return ChummePressable(
       onPressed: onPressed,
+      onLongPress: onLongPress,
+      longPressHint: longPressHint,
       focusShape: RoundedRectangleBorder(borderRadius: radius),
       pressedScale: ChummeMotion.pressScaleSurface,
       semanticLabel: semanticLabel,

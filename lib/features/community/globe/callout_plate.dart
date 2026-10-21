@@ -27,12 +27,21 @@ class CalloutPlate extends StatefulWidget {
     required this.placement,
     required this.open,
     required this.onTap,
+    this.onLongPress,
+    this.activity,
   });
 
   final CommunityPoint point;
   final CalloutPlacement placement;
   final bool open;
   final VoidCallback onTap;
+
+  /// Delete, as RN's long-press on a Circle (the server decides who may).
+  final VoidCallback? onLongPress;
+
+  /// Ticks while the open Circle's panel is scrolled or touched; the open
+  /// name re-highlights each time (RN `CalloutHeaderLive.markActive`).
+  final Listenable? activity;
 
   static ({Size size, Offset ringAt}) frameFor(
     CommunityPoint point,
@@ -94,12 +103,17 @@ class _CalloutPlateState extends State<CalloutPlate> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
+    widget.activity?.addListener(_onActivity);
     if (widget.open) _startHighlight();
   }
 
   @override
   void didUpdateWidget(CalloutPlate old) {
     super.didUpdateWidget(old);
+    if (old.activity != widget.activity) {
+      old.activity?.removeListener(_onActivity);
+      widget.activity?.addListener(_onActivity);
+    }
     if (widget.open && !old.open) _startHighlight();
     if (!widget.open && old.open) {
       _highlightTimer?.cancel();
@@ -107,6 +121,14 @@ class _CalloutPlateState extends State<CalloutPlate> with SingleTickerProviderSt
     }
   }
 
+  /// From the panel, between builds: rebuild to show the highlight.
+  void _onActivity() {
+    if (!widget.open || !mounted) return;
+    if (!_highlight) setState(() => _highlight = true);
+    _startHighlight();
+  }
+
+  /// Called during init/update too, where a build follows anyway.
   void _startHighlight() {
     _highlight = true;
     _highlightTimer?.cancel();
@@ -117,6 +139,7 @@ class _CalloutPlateState extends State<CalloutPlate> with SingleTickerProviderSt
 
   @override
   void dispose() {
+    widget.activity?.removeListener(_onActivity);
     _highlightTimer?.cancel();
     _intro.dispose();
     super.dispose();
@@ -162,7 +185,11 @@ class _CalloutPlateState extends State<CalloutPlate> with SingleTickerProviderSt
             top: ringAt.dy - ringHitR,
             width: ringHitR * 2,
             height: ringHitR * 2,
-            child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: widget.onTap),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onTap,
+              onLongPress: widget.onLongPress,
+            ),
           ),
           Positioned.fromRect(
             rect: plateBox,
@@ -177,10 +204,12 @@ class _CalloutPlateState extends State<CalloutPlate> with SingleTickerProviderSt
                 expanded: open,
                 label:
                     '${widget.point.category.name}, ${formatMembers(widget.point.category.membersCount)}',
+                onLongPressHint: widget.onLongPress == null ? null : 'Delete',
                 excludeSemantics: true,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: widget.onTap,
+                  onLongPress: widget.onLongPress,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: platePadH),
                     child: Center(

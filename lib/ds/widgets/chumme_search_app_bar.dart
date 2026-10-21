@@ -20,17 +20,24 @@ class ChummeSearchAppBar extends StatefulWidget implements PreferredSizeWidget {
   const ChummeSearchAppBar({
     super.key,
     required this.title,
-    required this.onSearchChanged,
-    required this.searchHint,
+    this.onSearchChanged,
+    this.searchHint = 'Search',
     this.tone = ChummeSearchAppBarTone.brand,
     this.actions = const [],
+    this.onSearchPressed,
   });
 
   final String title;
-  final ValueChanged<String> onSearchChanged;
+
+  /// The inline field's text. Unused with [onSearchPressed].
+  final ValueChanged<String>? onSearchChanged;
   final String searchHint;
   final ChummeSearchAppBarTone tone;
   final List<Widget> actions;
+
+  /// Replaces the inline field: the search button calls this instead (RN
+  /// `onSearchPress`), e.g. to open a full-screen search.
+  final VoidCallback? onSearchPressed;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight + ChummeSpace.s2);
@@ -53,7 +60,7 @@ class _ChummeSearchAppBarState extends State<ChummeSearchAppBar> {
     setState(() => _searching = !_searching);
     if (!_searching && _query.text.isNotEmpty) {
       _query.clear();
-      widget.onSearchChanged('');
+      widget.onSearchChanged?.call('');
     }
   }
 
@@ -120,7 +127,7 @@ class _ChummeSearchAppBarState extends State<ChummeSearchAppBar> {
         if (!_searching) ...widget.actions,
         IconButton(
           tooltip: _searching ? 'Close search' : 'Search',
-          onPressed: _toggle,
+          onPressed: widget.onSearchPressed ?? _toggle,
           icon: Icon(_searching ? PhosphorIconsRegular.x : PhosphorIconsRegular.magnifyingGlass),
         ),
         const SizedBox(width: ChummeSpace.s2),

@@ -13,4 +13,8 @@ abstract final class StorageKeys {
 
   /// The music player's queue and place. RN's zustand `persist` name.
   static const playerSession = 'player-store';
+
+  /// The league chip last picked on the Sports tab (RN uses this exact key,
+  /// outside `constants/StorageKeys.ts`).
+  static const sportsSelectedLeague = 'sports_selected_league';
 }

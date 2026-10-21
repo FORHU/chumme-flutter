@@ -5,6 +5,8 @@
 /// ("Philippines"): `ChummeCategory.targetCountries` is free-form in the DB.
 library;
 
+import 'dart:math' as math;
+
 typedef LngLat = ({double lng, double lat});
 
 const Map<String, LngLat> _centroids = {
@@ -131,6 +133,37 @@ const Map<String, String> _nameToCode = {
   'united states of america': 'US',
   'vietnam': 'VN',
 };
+
+/// Countries the create-Circle form can offer: exactly the ones the globe can
+/// place, so a picked country never scatters a Circle to a random spot. Names
+/// are the first alias per code ("United Kingdom" before "Uk"), A to Z.
+final List<({String code, String name})> supportedCountries = () {
+  final names = <String, String>{};
+  for (final MapEntry(key: name, value: code) in _nameToCode.entries) {
+    names.putIfAbsent(code, () => name);
+  }
+  String title(String s) => s.replaceAllMapped(RegExp(r'\b[a-z]'), (m) => m[0]!.toUpperCase());
+  return [for (final code in _centroids.keys) (code: code, name: title(names[code] ?? code))]
+    ..sort((a, b) => a.name.compareTo(b.name));
+}();
+
+/// The supported country whose centre is closest to (lng, lat): RN's fallback
+/// when reverse geocoding fails or lands somewhere the globe can't place.
+String nearestSupportedCountry(double lng, double lat) {
+  var best = _centroids.keys.first;
+  var bestDistance = double.infinity;
+  final cosLat = math.cos(lat * math.pi / 180);
+  for (final MapEntry(key: code, value: c) in _centroids.entries) {
+    final dLng = (c.lng - lng) * cosLat;
+    final dLat = c.lat - lat;
+    final distance = dLng * dLng + dLat * dLat;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = code;
+    }
+  }
+  return best;
+}
 
 /// A country code or name → its centroid, or null if unknown.
 LngLat? countryCentroid(String country) {

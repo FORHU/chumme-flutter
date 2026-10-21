@@ -12,6 +12,7 @@ import 'package:chumme/features/community/providers/chat_language_provider.dart'
 import 'package:chumme/features/community/providers/voice_playback.dart';
 import 'package:chumme/features/community/providers/voice_recording.dart';
 import 'package:chumme/features/community/screens/chat_room_screen.dart';
+import 'package:chumme/features/community/widgets/chat_message_list_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,7 +110,7 @@ void main() {
     final socket = FakeRoomSocket(connected: true);
 
     await tester.pumpWidget(app(repo: repo, socket: socket));
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(ChatMessageListSkeleton), findsOneWidget);
     expect(find.text('Connecting...'), findsOneWidget);
 
     repo.history.complete([fromJiwoo('a', 'annyeong')]);

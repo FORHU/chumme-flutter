@@ -45,6 +45,7 @@ import '../features/settings/screens/security_login_screen.dart';
 import '../features/settings/screens/settings_screen.dart';
 import '../features/shell/home_shell.dart';
 import '../features/shell/splash_screen.dart';
+import '../features/sports/screens/sports_screen.dart';
 import 'deep_links.dart';
 
 /// Route paths. Add new ones here so links stay in one place.
@@ -115,8 +116,20 @@ abstract final class Routes {
   static String subcategoryLocation({required String categoryId, required String categoryName}) =>
       withQuery(subcategory, {'categoryId': categoryId, 'categoryName': categoryName});
 
-  static String chatRoomLocation({required String roomId, required String roomName}) =>
-      withQuery(chatRoom, {'roomId': roomId, 'roomName': roomName});
+  /// [liveVideoId] when the room is streaming: RN passes `activeVideoId` and
+  /// `isLive=true`, and the room shows the stream on top.
+  static String chatRoomLocation({
+    required String roomId,
+    required String roomName,
+    String? liveVideoId,
+  }) => withQuery(chatRoom, {
+    'roomId': roomId,
+    'roomName': roomName,
+    if (liveVideoId != null && liveVideoId.isNotEmpty) ...{
+      'activeVideoId': liveVideoId,
+      'isLive': 'true',
+    },
+  });
 
   static String collabPlaylistLocation(String playlistId) =>
       withQuery(collabPlaylistDetail, {'playlistId': playlistId});
@@ -408,10 +421,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
               GoRoute(
                 path: 'chat-room',
-                builder: (_, state) => ChatRoomScreen(
-                  roomId: state.uri.queryParameters['roomId'] ?? '',
-                  roomName: state.uri.queryParameters['roomName'] ?? '',
-                ),
+                builder: (_, state) {
+                  final q = state.uri.queryParameters;
+                  return ChatRoomScreen(
+                    roomId: q['roomId'] ?? '',
+                    roomName: q['roomName'] ?? '',
+                    liveVideoId: q['isLive'] == 'true' ? q['activeVideoId'] : null,
+                  );
+                },
               ),
             ],
           ),

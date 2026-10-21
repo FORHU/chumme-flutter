@@ -197,15 +197,7 @@ Future<void> addGlobeLayers(
     CircleLayer(
       id: GlobeConfig.selectedLayerId,
       sourceId: GlobeConfig.selectedSourceId,
-      circleRadiusExpression: [
-        '+',
-        [
-          '*',
-          ['get', 'size'],
-          0.6,
-        ],
-        8,
-      ],
+      circleRadiusExpression: selectedRingRadius(1),
       circleColorExpression: ['get', 'color'],
       circleOpacity: 0.25,
       circleStrokeColorExpression: ['get', 'color'],
@@ -274,3 +266,15 @@ Future<void> addGlobeLayers(
     ),
   );
 }
+
+/// The selection ring's radius around a Circle of `size`, scaled by [k]; the
+/// pop-in animation drives [k] from small to 1.
+List<Object> selectedRingRadius(double k) => [
+  '+',
+  [
+    '*',
+    ['get', 'size'],
+    0.6 * k,
+  ],
+  8 * k,
+];

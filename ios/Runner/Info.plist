@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>To place a Circle you start on the globe, Chumme can use your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>To sing, collaborate, and record with others, Chumme needs access to your microphone.</string>
 	<key>CFBundleDisplayName</key>

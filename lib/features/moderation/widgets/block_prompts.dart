@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../ds/dialogs.dart';
 import '../data/moderation_models.dart';
 import '../providers/blocked_users_provider.dart';
 
@@ -11,7 +12,7 @@ import '../providers/blocked_users_provider.dart';
 ///
 /// Returns whether the change went through.
 Future<bool> confirmBlock(BuildContext context, WidgetRef ref, ModerationTarget target) async {
-  final ok = await _confirm(
+  final ok = await showChummeConfirm(
     context,
     title: 'Block ${target.label}?',
     message:
@@ -30,7 +31,7 @@ Future<bool> confirmBlock(BuildContext context, WidgetRef ref, ModerationTarget 
 }
 
 Future<bool> confirmUnblock(BuildContext context, WidgetRef ref, ModerationTarget target) async {
-  final ok = await _confirm(
+  final ok = await showChummeConfirm(
     context,
     title: 'Unblock ${target.label}?',
     message:
@@ -45,33 +46,6 @@ Future<bool> confirmUnblock(BuildContext context, WidgetRef ref, ModerationTarge
     done: '${target.label} unblocked',
     failed: 'Couldn’t unblock ${target.label}',
   );
-}
-
-Future<bool> _confirm(
-  BuildContext context, {
-  required String title,
-  required String message,
-  required String confirmLabel,
-  bool destructive = false,
-}) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        TextButton(
-          style: destructive
-              ? TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error)
-              : null,
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(confirmLabel),
-        ),
-      ],
-    ),
-  );
-  return ok ?? false;
 }
 
 Future<bool> _run(
