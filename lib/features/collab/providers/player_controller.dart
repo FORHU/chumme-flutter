@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/api/json.dart';
+import '../../../core/auth/auth_session.dart';
 import '../../../core/logging/logger.dart';
+import '../../../core/storage/storage_keys.dart';
 import '../data/music_models.dart';
 import '../data/music_repository.dart';
 import 'liked_songs.dart';
@@ -69,6 +74,29 @@ final audioEngineProvider = Provider<AudioEngine>((ref) {
 /// Swapped in tests, so shuffle is repeatable.
 final playerRandomProvider = Provider<Random>((ref) => Random());
 
+/// Where the player keeps its queue and place between runs. Swapped for an
+/// in-memory one in tests.
+abstract interface class PlayerSessionStore {
+  Future<String?> read();
+  Future<void> write(String session);
+}
+
+class PrefsPlayerSessionStore implements PlayerSessionStore {
+  final _prefs = SharedPreferencesAsync();
+
+  @override
+  Future<String?> read() => _prefs.getString(StorageKeys.playerSession);
+
+  @override
+  Future<void> write(String session) => _prefs.setString(StorageKeys.playerSession, session);
+}
+
+final playerSessionStoreProvider = Provider<PlayerSessionStore>((ref) => PrefsPlayerSessionStore());
+
+/// The shortest gap between two saves. Position ticks arrive several times a
+/// second, so each save carries the newest state instead. Zero in tests.
+final playerSaveIntervalProvider = Provider<Duration>((ref) => const Duration(seconds: 1));
+
 enum PlayerRepeat { off, all, one }
 
 class MusicPlayerState {
@@ -83,6 +111,7 @@ class MusicPlayerState {
     this.repeatMode = PlayerRepeat.off,
     this.isLoaded = false,
     this.hasError = false,
+    this.isCued = false,
     this.activePlaylistId,
     this.activePlaylistName,
   });
@@ -103,6 +132,10 @@ class MusicPlayerState {
   /// The audio is ready to play.
   final bool isLoaded;
   final bool hasError;
+
+  /// Restored from the last run and not loaded yet: it loads, from
+  /// [position], when it's played. Nothing is loading meanwhile.
+  final bool isCued;
   final String? activePlaylistId;
   final String? activePlaylistName;
 
@@ -121,6 +154,7 @@ class MusicPlayerState {
     PlayerRepeat? repeatMode,
     bool? isLoaded,
     bool? hasError,
+    bool? isCued,
     String? activePlaylistId,
     String? activePlaylistName,
   }) => MusicPlayerState(
@@ -134,6 +168,7 @@ class MusicPlayerState {
     repeatMode: repeatMode ?? this.repeatMode,
     isLoaded: isLoaded ?? this.isLoaded,
     hasError: hasError ?? this.hasError,
+    isCued: isCued ?? this.isCued,
     activePlaylistId: activePlaylistId ?? this.activePlaylistId,
     activePlaylistName: activePlaylistName ?? this.activePlaylistName,
   );
@@ -146,15 +181,28 @@ class MusicPlayerState {
 /// Not auto-disposed: music keeps playing when the screen that started it is
 /// gone, like RN's root-mounted engine.
 ///
-/// Not ported: the queue and position don't survive an app restart (RN
-/// persists them), and playback pauses with the app, since there's no
-/// background audio service yet.
+/// The track, queue, history and place are saved per account and come back
+/// on the next run, paused, as RN persists them. The restored track loads
+/// only when it's played, so opening the app doesn't count a play.
+///
+/// Not ported: playback pauses with the app, since there's no background
+/// audio service yet.
 final playerProvider = NotifierProvider<PlayerController, MusicPlayerState>(PlayerController.new);
 
 class PlayerController extends Notifier<MusicPlayerState> {
   /// Bumped by every load and clear, so a load that finishes after the
   /// listener moved on doesn't start playing.
   int _generation = 0;
+
+  /// Whose player this is. Saves go under it, and only its own save is
+  /// restored.
+  String? _userId;
+
+  /// False until the saved session has been read: saving before then would
+  /// overwrite it with an empty player.
+  bool _restored = false;
+  Timer? _saveTimer;
+  String? _lastSaved;
 
   AudioEngine get _engine => ref.read(audioEngineProvider);
 
@@ -170,7 +218,15 @@ class PlayerController extends Notifier<MusicPlayerState> {
       for (final s in subscriptions) {
         s.cancel();
       }
+      _saveTimer?.cancel();
+      _saveTimer = null;
     });
+    ref.listen<String?>(
+      currentUserProvider.select((u) => u?.id),
+      _onUserChanged,
+      fireImmediately: true,
+    );
+    listenSelf((_, _) => _scheduleSave());
     return const MusicPlayerState();
   }
 
@@ -215,7 +271,7 @@ class PlayerController extends Notifier<MusicPlayerState> {
       // Nothing before it: restart this one.
       seekTo(Duration.zero);
       state = state.copyWith(isPlaying: true);
-      if (state.isLoaded) unawaited(_engine.play());
+      _start();
       return;
     }
     final previous = history.last;
@@ -236,8 +292,11 @@ class PlayerController extends Notifier<MusicPlayerState> {
     if (state.currentTrack == null) return;
     final playing = !state.isPlaying;
     state = state.copyWith(isPlaying: playing);
-    if (!state.isLoaded) return;
-    unawaited(playing ? _engine.play() : _engine.pause());
+    if (playing) {
+      _start();
+    } else if (state.isLoaded) {
+      unawaited(_engine.pause());
+    }
   }
 
   /// Halts playback and rewinds. The track stays loaded, so the mini player
@@ -276,12 +335,14 @@ class PlayerController extends Notifier<MusicPlayerState> {
   void seekTo(Duration position) {
     final clamped = position < Duration.zero ? Duration.zero : position;
     state = state.copyWith(position: clamped);
-    unawaited(_engine.seek(clamped));
+    // A cued track has nothing in the engine yet; it starts from here.
+    if (!state.isCued) unawaited(_engine.seek(clamped));
   }
 
+  /// Tries the track again, from where the failed load would have started.
   void retryLoad() {
     final track = state.currentTrack;
-    if (track != null) unawaited(_load(track));
+    if (track != null) unawaited(_load(track, from: state.position));
   }
 
   // ── Queue ──
@@ -330,6 +391,15 @@ class PlayerController extends Notifier<MusicPlayerState> {
 
   // ── Engine ──
 
+  /// Plays the loaded track, or loads a cued one from its saved place.
+  void _start() {
+    if (state.isCued) {
+      unawaited(_load(state.currentTrack!, from: state.position));
+    } else if (state.isLoaded) {
+      unawaited(_engine.play());
+    }
+  }
+
   void _advance(Track next, List<Track> remaining) {
     final current = state.currentTrack;
     state = MusicPlayerState(
@@ -366,7 +436,10 @@ class PlayerController extends Notifier<MusicPlayerState> {
     return [...tracks.sublist(index + 1), ...tracks.sublist(0, index)];
   }
 
-  Future<void> _load(Track track) async {
+  /// Loads [track] and plays it if the listener wants it playing. [from] is
+  /// where a restored track was left; it starts from the top when that's
+  /// its end.
+  Future<void> _load(Track track, {Duration from = Duration.zero}) async {
     final generation = ++_generation;
     // Read up front: the provider can be gone by the time a load finishes (a
     // test's container, the app closing), and `ref` can't be used then.
@@ -377,7 +450,8 @@ class PlayerController extends Notifier<MusicPlayerState> {
     state = state.copyWith(
       isLoaded: false,
       hasError: false,
-      position: Duration.zero,
+      isCued: false,
+      position: from,
       duration: _known(track),
     );
 
@@ -404,7 +478,16 @@ class PlayerController extends Notifier<MusicPlayerState> {
       if (stale()) return;
       if (!loaded) throw failure ?? StateError('${track.title} has no audio file');
 
-      state = state.copyWith(isLoaded: true, duration: length ?? state.duration);
+      final end = length ?? state.duration;
+      final resume =
+          from > Duration.zero && (end <= Duration.zero || from < end - const Duration(seconds: 1))
+          ? from
+          : Duration.zero;
+      if (resume > Duration.zero) {
+        await engine.seek(resume);
+        if (stale()) return;
+      }
+      state = state.copyWith(isLoaded: true, duration: length ?? state.duration, position: resume);
       if (state.isPlaying) await engine.play();
     } on Object catch (e) {
       if (stale()) return;
@@ -450,5 +533,107 @@ class PlayerController extends Notifier<MusicPlayerState> {
       case PlayerRepeat.off:
         state = state.copyWith(isPlaying: false);
     }
+  }
+
+  // ── Saved session ──
+
+  /// Another account gets an empty player, not the last one's queue, and
+  /// then its own saved session.
+  void _onUserChanged(String? previous, String? next) {
+    _userId = next;
+    _restored = false;
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    _lastSaved = null;
+    if (previous != null) {
+      _generation++;
+      unawaited(_engine.pause());
+      state = const MusicPlayerState();
+    }
+    if (next != null) Future.microtask(() => _restore(next));
+  }
+
+  /// Puts back what [userId] had last run: paused and cued, so the track
+  /// loads when it's played. Like RN, a track the listener already started
+  /// isn't replaced.
+  Future<void> _restore(String userId) async {
+    String? saved;
+    try {
+      saved = await ref.read(playerSessionStoreProvider).read();
+    } on Object catch (e) {
+      Log.warn('[Player] Could not read the saved queue: $e');
+    }
+    if (!ref.mounted || _userId != userId) return;
+    if (state.currentTrack == null && state.queue.isEmpty) {
+      if (saved != null) {
+        try {
+          final restored = _decodeSession(jsonDecode(saved) as Json, userId);
+          if (restored != null) state = restored;
+        } on Object catch (e) {
+          Log.warn('[Player] Ignoring a saved queue it cannot read: $e');
+        }
+      }
+      // Already on disk, or nothing worth keeping: not written back until it
+      // changes, so a new account doesn't wipe the last one's save unasked.
+      _lastSaved = jsonEncode(_encodeSession(state, userId));
+    }
+    _restored = true;
+    _scheduleSave();
+  }
+
+  void _scheduleSave() {
+    if (!_restored || _saveTimer != null) return;
+    _saveTimer = Timer(ref.read(playerSaveIntervalProvider), _save);
+  }
+
+  void _save() {
+    _saveTimer = null;
+    final userId = _userId;
+    if (!ref.mounted || !_restored || userId == null) return;
+    final session = jsonEncode(_encodeSession(state, userId));
+    if (session == _lastSaved) return;
+    _lastSaved = session;
+    ref.read(playerSessionStoreProvider).write(session).catchError((Object e) {
+      _lastSaved = null;
+      Log.warn('[Player] Could not save the queue: $e');
+    });
+  }
+
+  /// RN's `partialize`, plus whose it is.
+  Json _encodeSession(MusicPlayerState s, String userId) => {
+    'userId': userId,
+    'currentTrack': s.currentTrack?.toStoredJson(),
+    'queue': [for (final t in s.queue) t.toStoredJson()],
+    'history': [for (final t in s.history) t.toStoredJson()],
+    'positionMs': s.position.inMilliseconds,
+    'isShuffled': s.isShuffled,
+    'repeatMode': s.repeatMode.name,
+    'activePlaylistId': s.activePlaylistId,
+    'activePlaylistName': s.activePlaylistName,
+  };
+
+  /// Null when it's someone else's.
+  MusicPlayerState? _decodeSession(Json saved, String userId) {
+    if (saved['userId'] != userId) return null;
+    List<Track> tracks(Object? list) => [
+      for (final t in list as List? ?? const []) Track.fromStoredJson(t as Json),
+    ];
+    final current = saved['currentTrack'] == null
+        ? null
+        : Track.fromStoredJson(saved['currentTrack'] as Json);
+    return MusicPlayerState(
+      currentTrack: current,
+      queue: tracks(saved['queue']),
+      history: tracks(saved['history']),
+      position: current == null
+          ? Duration.zero
+          : Duration(milliseconds: (saved['positionMs'] as num? ?? 0).toInt()),
+      duration: current == null ? Duration.zero : _known(current),
+      isShuffled: saved['isShuffled'] == true,
+      repeatMode: PlayerRepeat.values.asNameMap()[saved['repeatMode']] ?? PlayerRepeat.off,
+      isCued: current != null,
+      activePlaylistId: saved['activePlaylistId'] as String?,
+      activePlaylistName: saved['activePlaylistName'] as String?,
+    );
   }
 }

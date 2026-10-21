@@ -10,4 +10,7 @@ abstract final class StorageKeys {
   static const notificationSettings = 'NOTIFICATION_SETTINGS';
   static const privacySettings = 'PRIVACY_SETTINGS';
   static const chatLanguage = 'CHAT_LANGUAGE';
+
+  /// The music player's queue and place. RN's zustand `persist` name.
+  static const playerSession = 'player-store';
 }

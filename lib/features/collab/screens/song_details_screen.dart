@@ -47,6 +47,7 @@ class SongDetailsScreen extends ConsumerWidget {
     final playlistName = ref.watch(playerProvider.select((s) => s.activePlaylistName));
     final isLoaded = ref.watch(playerProvider.select((s) => s.isLoaded));
     final hasError = ref.watch(playerProvider.select((s) => s.hasError));
+    final isCued = ref.watch(playerProvider.select((s) => s.isCued));
     final isPlaying = ref.watch(playerProvider.select((s) => s.isPlaying));
     final isShuffled = ref.watch(playerProvider.select((s) => s.isShuffled));
     final repeat = ref.watch(playerProvider.select((s) => s.repeatMode));
@@ -112,7 +113,7 @@ class SongDetailsScreen extends ConsumerWidget {
                   ),
                   if (hasError)
                     _ArtworkOverlay(label: 'Tap to retry', onPressed: player.retryLoad)
-                  else if (!isLoaded)
+                  else if (!isLoaded && !isCued)
                     const _ArtworkOverlay(label: 'Loading…'),
                 ],
               ),

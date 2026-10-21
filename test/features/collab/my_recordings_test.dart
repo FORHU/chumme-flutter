@@ -214,6 +214,7 @@ void main() {
             musicRecordsRepositoryProvider.overrideWithValue(records),
             recordingPlayerProvider.overrideWithValue(engine),
             audioEngineProvider.overrideWithValue(musicEngine),
+            playerSessionStoreProvider.overrideWithValue(InMemoryPlayerSessionStore()),
             currentUserProvider.overrideWithValue(me),
           ],
           child: MaterialApp.router(theme: buildChummeTheme(), routerConfig: router),

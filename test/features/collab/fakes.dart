@@ -54,6 +54,23 @@ class FakeAudioEngine implements AudioEngine {
   void finish() => _completions.add(null);
 }
 
+/// The player's saved session, kept in [saved]. [writes] counts saves.
+class InMemoryPlayerSessionStore implements PlayerSessionStore {
+  InMemoryPlayerSessionStore([this.saved]);
+
+  String? saved;
+  var writes = 0;
+
+  @override
+  Future<String?> read() async => saved;
+
+  @override
+  Future<void> write(String session) async {
+    writes++;
+    saved = session;
+  }
+}
+
 /// In-memory [MusicRepository]. Each answer can be swapped per test.
 class FakeMusicRepository extends MusicRepository {
   FakeMusicRepository() : super(Dio());
