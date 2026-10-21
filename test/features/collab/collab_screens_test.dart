@@ -8,6 +8,7 @@ import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/features/collab/data/music_repository.dart';
 import 'package:chumme/features/collab/data/studio_repository.dart';
 import 'package:chumme/features/collab/providers/library_providers.dart';
+import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/collab/providers/player_controller.dart';
 import 'package:chumme/features/collab/screens/collab_screen.dart';
 import 'package:chumme/features/collab/screens/join_room_link_screen.dart';
@@ -196,6 +197,7 @@ void main() {
         overrides: [
           audioEngineProvider.overrideWithValue(engine),
           playerSessionStoreProvider.overrideWithValue(InMemoryPlayerSessionStore()),
+          likedSongsStoreProvider.overrideWithValue(InMemoryLikedSongsStore()),
           musicRepositoryProvider.overrideWithValue(music),
           studioRepositoryProvider.overrideWithValue(studiosRepo ?? studios),
           studioSocketProvider.overrideWithValue(StudioSocket(() async => socket)),

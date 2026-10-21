@@ -13,4 +13,8 @@ abstract final class StorageKeys {
 
   /// The music player's queue and place. RN's zustand `persist` name.
   static const playerSession = 'player-store';
+
+  /// The songs the user liked. RN keeps them inside `player-store`; here
+  /// they have their own key, since the player owns that one.
+  static const likedSongs = 'liked-songs';
 }

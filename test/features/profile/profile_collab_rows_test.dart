@@ -5,6 +5,7 @@ import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/ds/widgets/widgets.dart';
 import 'package:chumme/features/collab/data/music_models.dart';
 import 'package:chumme/features/collab/data/music_repository.dart';
+import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/collab/widgets/library_widgets.dart';
 import 'package:chumme/features/moderation/data/moderation_repository.dart';
 import 'package:chumme/features/profile/screens/profile_screen.dart';
@@ -49,6 +50,7 @@ void main() {
       ProviderScope(
         overrides: [
           authSessionProvider.overrideWith(_FakeAuthSession.new),
+          likedSongsStoreProvider.overrideWithValue(InMemoryLikedSongsStore()),
           moderationRepositoryProvider.overrideWithValue(FakeModerationRepository()),
           musicRepositoryProvider.overrideWithValue(music),
         ],
