@@ -65,6 +65,7 @@ class ChummeListRow extends StatelessWidget {
   /// Where the title starts, and so where the dividers between rows start.
   static const textInset = ChummeSpace.s4 + _leadingSize + ChummeSpace.s3;
   static const _leadingSize = 36.0;
+  static const _valueMaxShare = 0.4;
 
   @override
   Widget build(BuildContext context) {
@@ -78,36 +79,48 @@ class ChummeListRow extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4, vertical: 10),
-        child: Row(
-          children: [
-            SizedBox.square(
-              dimension: _leadingSize,
-              child: lead == null ? null : Center(child: ExcludeSemantics(child: lead)),
-            ),
-            const SizedBox(width: ChummeSpace.s3),
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: t.bodyLarge!.copyWith(color: accent ?? c.textPrimary),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            children: [
+              SizedBox.square(
+                dimension: _leadingSize,
+                child: lead == null ? null : Center(child: ExcludeSemantics(child: lead)),
               ),
-            ),
-            if (value != null && value!.isNotEmpty) ...[
               const SizedBox(width: ChummeSpace.s3),
-              Text(value!, style: t.bodyMedium!.copyWith(color: c.textMuted)),
-            ],
-            if (onPressed != null && accent == null) ...[
-              const SizedBox(width: ChummeSpace.s2),
-              ExcludeSemantics(
-                child: Icon(
-                  rtl ? PhosphorIconsRegular.caretLeft : PhosphorIconsRegular.caretRight,
-                  size: 16,
-                  color: c.textMuted,
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.bodyLarge!.copyWith(color: accent ?? c.textPrimary),
                 ),
               ),
+              if (value != null && value!.isNotEmpty) ...[
+                const SizedBox(width: ChummeSpace.s3),
+                // Its own width, so the title gets the rest; capped so large text
+                // or a long value can't push the row past its edge.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: constraints.maxWidth * _valueMaxShare),
+                  child: Text(
+                    value!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.bodyMedium!.copyWith(color: c.textMuted),
+                  ),
+                ),
+              ],
+              if (onPressed != null && accent == null) ...[
+                const SizedBox(width: ChummeSpace.s2),
+                ExcludeSemantics(
+                  child: Icon(
+                    rtl ? PhosphorIconsRegular.caretLeft : PhosphorIconsRegular.caretRight,
+                    size: 16,
+                    color: c.textMuted,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
