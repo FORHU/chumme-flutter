@@ -56,3 +56,6 @@ app.*.map.json
 #docs
 .md
 /docs
+
+# Golden test diffs, written on a mismatch
+**/failures/*.png
