@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../chumme_theme.dart';
@@ -167,14 +168,17 @@ class _Face extends StatelessWidget {
             ),
           ),
           if (url != null && url.isNotEmpty)
-            Image.network(
-              url,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
+            Image(
               // Decode at display size, not the upload's: a list of 36dp
               // avatars shouldn't hold full-size photos in memory. Width only,
               // so the aspect ratio is kept.
-              cacheWidth: (decodeExtent * MediaQuery.devicePixelRatioOf(context)).round(),
+              image: ResizeImage.resizeIfNeeded(
+                (decodeExtent * MediaQuery.devicePixelRatioOf(context)).round(),
+                null,
+                CachedNetworkImageProvider(url),
+              ),
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
               frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
                 // Already cached: show it straight away rather than fading in
                 // something the user has seen before.
