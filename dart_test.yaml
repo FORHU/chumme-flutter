@@ -1,0 +1,4 @@
+tags:
+  # Pixel comparisons in test/ds/golden. Text antialiasing differs by OS, so
+  # skip them (--exclude-tags golden) off the OS the goldens were made on.
+  golden:

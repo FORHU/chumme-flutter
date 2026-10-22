@@ -183,6 +183,11 @@ flutter test
 flutter build apk --debug --dart-define-from-file=env/dev.json
 ```
 
+If you changed how a design-system widget looks, `flutter test` fails on its
+golden image. Regenerate with `flutter test --update-goldens test/ds/golden`,
+open the changed PNGs in `test/ds/golden/goldens/` to check them, and commit
+them with the change.
+
 Then update your tasks in the tracker and test on a **real Android phone**, not
 only the emulator.
 
