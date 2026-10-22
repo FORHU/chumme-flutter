@@ -17,4 +17,7 @@ abstract final class StorageKeys {
   /// The songs the user liked. RN keeps them inside `player-store`; here
   /// they have their own key, since the player owns that one.
   static const likedSongs = 'liked-songs';
+
+  /// The app has asked to show notifications on this device (Android 13+).
+  static const notificationPermissionAsked = 'notification-permission-asked';
 }
