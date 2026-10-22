@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ds/chumme_theme.dart';
@@ -122,10 +123,13 @@ class _CircleArt extends StatelessWidget {
         ),
         child: url == null
             ? fallback
-            : Image.network(
-                url,
+            : Image(
+                image: ResizeImage.resizeIfNeeded(
+                  (_size * MediaQuery.devicePixelRatioOf(context)).round(),
+                  null,
+                  CachedNetworkImageProvider(url),
+                ),
                 fit: BoxFit.cover,
-                cacheWidth: (_size * MediaQuery.devicePixelRatioOf(context)).round(),
                 errorBuilder: (_, _, _) => fallback,
                 frameBuilder: (_, child, frame, sync) => sync || frame != null
                     ? child
