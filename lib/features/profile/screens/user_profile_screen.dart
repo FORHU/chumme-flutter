@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -412,11 +413,14 @@ class _PostTile extends StatelessWidget {
               placeholder
             else
               LayoutBuilder(
-                builder: (context, box) => Image.network(
-                  url,
-                  fit: BoxFit.cover,
+                builder: (context, box) => Image(
                   // A third of the screen, not the upload's full size.
-                  cacheWidth: (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round(),
+                  image: ResizeImage.resizeIfNeeded(
+                    (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round(),
+                    null,
+                    CachedNetworkImageProvider(url),
+                  ),
+                  fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => placeholder,
                 ),
               ),

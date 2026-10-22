@@ -162,6 +162,11 @@ class ProfileScreen extends ConsumerWidget {
                       title: 'Design system',
                       onPressed: () => then(sheet, () => context.push(Routes.designSystem)),
                     ),
+                    ChummeListRow(
+                      icon: PhosphorIconsRegular.textAa,
+                      title: 'Large text',
+                      onPressed: () => then(sheet, () => context.push(Routes.largeText)),
+                    ),
                   ],
                   divider,
                   ChummeListRow(

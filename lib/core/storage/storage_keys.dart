@@ -14,7 +14,10 @@ abstract final class StorageKeys {
   /// The music player's queue and place. RN's zustand `persist` name.
   static const playerSession = 'player-store';
 
-  /// The league chip last picked on the Sports tab (RN uses this exact key,
-  /// outside `constants/StorageKeys.ts`).
-  static const sportsSelectedLeague = 'sports_selected_league';
+  /// The songs the user liked. RN keeps them inside `player-store`; here
+  /// they have their own key, since the player owns that one.
+  static const likedSongs = 'liked-songs';
+
+  /// The app has asked to show notifications on this device (Android 13+).
+  static const notificationPermissionAsked = 'notification-permission-asked';
 }

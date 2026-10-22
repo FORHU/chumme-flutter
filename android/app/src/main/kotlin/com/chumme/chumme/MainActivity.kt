@@ -1,5 +1,7 @@
 package com.chumme.chumme
 
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 
-class MainActivity : FlutterActivity()
+// audio_service's activity shares one Flutter engine with the background
+// music service, so the player keeps running when the activity closes.
+class MainActivity : AudioServiceActivity()

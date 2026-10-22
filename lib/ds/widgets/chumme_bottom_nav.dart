@@ -73,8 +73,16 @@ class ChummeBottomNav extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
+            // Loose, so tabs keep their own width; only large text makes them
+            // shrink to an equal share and clip their labels.
             for (var i = 0; i < items.length; i++)
-              _TabItem(item: items[i], selected: i == currentIndex, onPressed: () => onSelected(i)),
+              Flexible(
+                child: _TabItem(
+                  item: items[i],
+                  selected: i == currentIndex,
+                  onPressed: () => onSelected(i),
+                ),
+              ),
           ],
         ),
       ),

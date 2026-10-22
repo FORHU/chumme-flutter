@@ -163,6 +163,7 @@ void main() {
         overrides: [
           audioEngineProvider.overrideWithValue(engine),
           playerSessionStoreProvider.overrideWithValue(InMemoryPlayerSessionStore()),
+          likedSongsStoreProvider.overrideWithValue(InMemoryLikedSongsStore()),
           musicRepositoryProvider.overrideWithValue(music),
           currentUserProvider.overrideWithValue(me),
           ...overrides,

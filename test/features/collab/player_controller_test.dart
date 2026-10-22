@@ -1,8 +1,13 @@
+import 'dart:async';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/features/collab/data/music_models.dart';
 import 'package:chumme/features/collab/data/music_repository.dart';
 import 'package:chumme/features/collab/providers/liked_songs.dart';
+import 'package:chumme/features/collab/providers/media_controls.dart';
 import 'package:chumme/features/collab/providers/player_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +24,7 @@ void main() {
     double random = 0,
     InMemoryPlayerSessionStore? store,
     AppUser? user = _me,
+    MediaControls? controls,
   }) {
     engine = FakeAudioEngine();
     repo = FakeMusicRepository();
@@ -30,6 +36,7 @@ void main() {
         playerRandomProvider.overrideWithValue(FixedRandom(random)),
         playerSessionStoreProvider.overrideWithValue(store ?? InMemoryPlayerSessionStore()),
         playerSaveIntervalProvider.overrideWithValue(Duration.zero),
+        mediaControlsProvider.overrideWithValue(controls),
         _signedIn.overrideWith(() => _SignedIn(user)),
         currentUserProvider.overrideWith((ref) => ref.watch(_signedIn)),
       ],
@@ -455,6 +462,127 @@ void main() {
       await settle();
 
       expect(container.read(playerProvider).queue, isEmpty);
+    });
+  });
+
+  group('media controls', () {
+    late AudioServiceMediaControls controls;
+
+    ProviderContainer withControls() {
+      controls = AudioServiceMediaControls();
+      return makeContainer(controls: controls);
+    }
+
+    List<MediaAction> buttons() => [
+      for (final c in controls.playbackState.value.controls) c.action,
+    ];
+
+    test('show the playing track, with next only when something follows', () async {
+      final container = withControls();
+      final player = container.read(playerProvider.notifier);
+
+      player.setTrack(b, queue: [a, b, c]);
+      await settle();
+
+      final item = controls.mediaItem.value!;
+      expect((item.id, item.title, item.artist), ('b', 'Song b', 'Artist b'));
+      expect(item.duration, const Duration(seconds: 200));
+      final playback = controls.playbackState.value;
+      expect(playback.playing, isTrue);
+      expect(playback.processingState, AudioProcessingState.ready);
+      expect(buttons(), [MediaAction.skipToPrevious, MediaAction.pause, MediaAction.skipToNext]);
+
+      player.clearQueue();
+      player.togglePlay();
+      expect(buttons(), [MediaAction.skipToPrevious, MediaAction.play]);
+    });
+
+    test('presses drive the player', () async {
+      final container = withControls();
+      container.read(playerProvider.notifier).setTrack(a, queue: [a, b]);
+      await settle();
+      engine.log.clear();
+
+      await controls.pause();
+      expect(container.read(playerProvider).isPlaying, isFalse);
+      await controls.play();
+      expect(container.read(playerProvider).isPlaying, isTrue);
+      await controls.seek(const Duration(seconds: 30));
+      expect(engine.log, ['pause', 'play', 'seek 30000']);
+
+      await controls.skipToNext();
+      expect(container.read(playerProvider).currentTrack, b);
+      await controls.skipToPrevious();
+      expect(container.read(playerProvider).currentTrack, a);
+    });
+
+    test('a swiped-away notification stays gone until something plays', () async {
+      final container = withControls();
+      final player = container.read(playerProvider.notifier);
+      player.setTrack(a);
+      await settle();
+      await controls.pause();
+
+      await controls.stop();
+      expect(controls.playbackState.value.processingState, AudioProcessingState.idle);
+      expect(container.read(playerProvider).currentTrack, a);
+
+      player.seekTo(const Duration(seconds: 5));
+      expect(controls.playbackState.value.processingState, AudioProcessingState.idle);
+
+      player.togglePlay();
+      expect(controls.playbackState.value.processingState, AudioProcessingState.ready);
+      expect(controls.playbackState.value.playing, isTrue);
+    });
+
+    test('position ticks are left to the platform, but seeks are sent', () async {
+      final container = withControls();
+      final player = container.read(playerProvider.notifier);
+      player.setTrack(a);
+      await settle();
+      final before = controls.playbackState.value;
+
+      engine.tick(const Duration(milliseconds: 300));
+      expect(controls.playbackState.value, same(before));
+
+      player.seekTo(const Duration(minutes: 1));
+      expect(controls.playbackState.value.updatePosition, const Duration(minutes: 1));
+    });
+
+    test('headphones coming out and calls pause it; ducking and call ends do not', () async {
+      final container = withControls();
+      final noisy = StreamController<void>(sync: true);
+      final interruptions = StreamController<AudioInterruptionEvent>(sync: true);
+      addTearDown(noisy.close);
+      addTearDown(interruptions.close);
+      controls.pauseOn(becomingNoisy: noisy.stream, interruptions: interruptions.stream);
+      final player = container.read(playerProvider.notifier);
+      player.setTrack(a);
+      await settle();
+      bool playing() => container.read(playerProvider).isPlaying;
+
+      noisy.add(null);
+      expect(playing(), isFalse);
+
+      player.play();
+      interruptions.add(AudioInterruptionEvent(true, AudioInterruptionType.duck));
+      expect(playing(), isTrue);
+      interruptions.add(AudioInterruptionEvent(true, AudioInterruptionType.pause));
+      expect(playing(), isFalse);
+      interruptions.add(AudioInterruptionEvent(false, AudioInterruptionType.pause));
+      expect(playing(), isFalse);
+    });
+
+    test('signing out takes them down', () async {
+      final container = withControls();
+      container.read(playerProvider.notifier).setTrack(a);
+      await settle();
+
+      container.read(_signedIn.notifier).set(null);
+      container.read(playerProvider);
+      await settle();
+
+      expect(controls.playbackState.value.processingState, AudioProcessingState.idle);
     });
   });
 }

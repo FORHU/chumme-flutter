@@ -7,6 +7,7 @@ import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/features/collab/data/music_records.dart';
+import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/collab/providers/player_controller.dart';
 import 'package:chumme/features/collab/screens/my_recordings_screen.dart';
 import 'package:dio/dio.dart';
@@ -215,6 +216,7 @@ void main() {
             recordingPlayerProvider.overrideWithValue(engine),
             audioEngineProvider.overrideWithValue(musicEngine),
             playerSessionStoreProvider.overrideWithValue(InMemoryPlayerSessionStore()),
+            likedSongsStoreProvider.overrideWithValue(InMemoryLikedSongsStore()),
             currentUserProvider.overrideWithValue(me),
           ],
           child: MaterialApp.router(theme: buildChummeTheme(), routerConfig: router),

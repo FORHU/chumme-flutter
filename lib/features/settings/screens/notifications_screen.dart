@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/auth/auth_session.dart';
+import '../../../core/permissions/notification_permission.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
@@ -17,8 +18,9 @@ import '../widgets/settings_list.dart';
 /// yet. A footnote says so, rather than implying the switches act today.
 ///
 /// Changes from RN: the shopping categories are gone (see
-/// `notification_settings.dart`), quiet hours use the system time picker, and
-/// every switch row toggles from anywhere on the row.
+/// `notification_settings.dart`), quiet hours use the system time picker,
+/// every switch row toggles from anywhere on the row, and push says so when
+/// the system blocks Chumme's notifications.
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -77,6 +79,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     final email = ref.watch(currentUserProvider)?.email ?? '';
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final noChannels = s.noChannels;
+    // Unknown while checking: say nothing rather than flash a warning.
+    final blocked = ref.watch(notificationsAllowedProvider).value == false;
 
     return ListView(
       padding: EdgeInsets.only(
@@ -160,8 +164,19 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                       onChanged: (_) => _edit((s) => s.toggle(channelKey(channel.name))),
                     ),
                   if (noChannels)
-                    _NoChannelsNotice(
-                      onEnablePush: () => _edit((s) => s.toggle(channelKey('push'))),
+                    _ChannelNotice(
+                      message: 'All delivery channels are off, so you won’t get any notifications.',
+                      action: 'Turn on push',
+                      onAction: () => _edit((s) => s.toggle(channelKey('push'))),
+                    )
+                  else if (blocked && s.isOn(channelKey('push')))
+                    _ChannelNotice(
+                      message: 'Notifications are off for Chumme in your device settings.',
+                      action: 'Allow',
+                      onAction: () async {
+                        await ref.read(notificationPermissionProvider).allow();
+                        ref.invalidate(notificationsAllowedProvider);
+                      },
                     ),
                   const SettingsSeparator(),
                   const SettingsSectionHeader('Categories'),
@@ -305,12 +320,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   }
 }
 
-/// Every channel is off: nothing can reach the user, though the master
-/// switch says on.
-class _NoChannelsNotice extends StatelessWidget {
-  const _NoChannelsNotice({required this.onEnablePush});
+/// Why notifications won't arrive, under the delivery channels: every
+/// channel is off, or the system blocks push.
+class _ChannelNotice extends StatelessWidget {
+  const _ChannelNotice({required this.message, required this.action, required this.onAction});
 
-  final VoidCallback onEnablePush;
+  final String message;
+  final String action;
+  final VoidCallback onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -335,13 +352,8 @@ class _NoChannelsNotice extends StatelessWidget {
           spacing: ChummeSpace.s2,
           children: [
             Icon(PhosphorIconsRegular.bellSlash, size: 18, color: c.pink300),
-            Expanded(
-              child: Text(
-                'All delivery channels are off, so you won’t get any notifications.',
-                style: t.bodySmall,
-              ),
-            ),
-            TextButton(onPressed: onEnablePush, child: const Text('Turn on push')),
+            Expanded(child: Text(message, style: t.bodySmall)),
+            TextButton(onPressed: onAction, child: Text(action)),
           ],
         ),
       ),

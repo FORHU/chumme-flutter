@@ -12,6 +12,7 @@ import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
 import '../data/studio_repository.dart';
 import '../providers/library_providers.dart';
+import '../providers/song_durations.dart';
 import '../widgets/artwork.dart';
 
 /// Choose the songs for a room. Port of RN `app/(tabs)/collaboration/
@@ -470,7 +471,7 @@ class _Badge extends StatelessWidget {
   );
 }
 
-class _SongRow extends StatelessWidget {
+class _SongRow extends ConsumerWidget {
   const _SongRow({required this.song, required this.picked, required this.onToggle});
 
   final Track song;
@@ -478,11 +479,13 @@ class _SongRow extends StatelessWidget {
   final VoidCallback onToggle;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final chumme = context.chumme;
     final c = chumme.colors;
     final t = Theme.of(context).textTheme;
     final brand = chumme.fills.brandBtn;
+    // Read from the file when the server has none on record.
+    final seconds = trackSeconds(ref, song);
 
     final (difficultyColor, difficultyLabel) = switch (song.difficulty) {
       SongDifficulty.easy => (ChummePalette.mint400, 'Easy'),
@@ -563,9 +566,7 @@ class _SongRow extends StatelessWidget {
                             children: [
                               _Tag(
                                 color: c.textPrimary.withValues(alpha: 0.05),
-                                label: song.durationSeconds == null
-                                    ? '--:--'
-                                    : formatSeconds(song.durationSeconds),
+                                label: seconds == null ? '--:--' : formatSeconds(seconds),
                                 labelColor: c.textSecondary,
                                 icon: PhosphorIconsBold.clock,
                                 iconColor: brand,

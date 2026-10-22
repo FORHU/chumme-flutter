@@ -32,6 +32,7 @@ import '../features/community/screens/circles_screen.dart';
 import '../features/community/screens/subcategory_screen.dart';
 import '../features/dev/api_check_screen.dart';
 import '../features/dev/design_system_screen.dart';
+import '../features/dev/large_text_screen.dart';
 import '../features/moderation/data/moderation_models.dart';
 import '../features/moderation/screens/blocked_accounts_screen.dart';
 import '../features/moderation/screens/report_screen.dart';
@@ -108,6 +109,7 @@ abstract final class Routes {
   // Dev tools (debug builds only)
   static const apiCheck = '/dev/api-check';
   static const designSystem = '/dev/design-system';
+  static const largeText = '/dev/large-text';
 
   /// `withQuery(Routes.verifyEmail, {'email': e})` → `/verify-email?email=...`
   static String withQuery(String path, Map<String, String> params) =>
@@ -397,6 +399,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (kDebugMode) GoRoute(path: Routes.apiCheck, builder: (_, _) => const ApiCheckScreen()),
       if (kDebugMode)
         GoRoute(path: Routes.designSystem, builder: (_, _) => const DesignSystemScreen()),
+      if (kDebugMode) GoRoute(path: Routes.largeText, builder: (_, _) => const LargeTextScreen()),
 
       // Not migrated: screens hidden in the RN app (Discover feed, create post,
       // trending, rising stars, AI chat). See the migration plan's scope note.

@@ -5,6 +5,7 @@ import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/ds/widgets/widgets.dart';
+import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/moderation/data/moderation_models.dart';
 import 'package:chumme/features/moderation/data/moderation_repository.dart';
 import 'package:chumme/features/moderation/screens/blocked_accounts_screen.dart';
@@ -18,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../collab/fakes.dart' show InMemoryLikedSongsStore;
 import 'fakes.dart';
 
 const me = AppUser(id: 'me', email: 'me@x.y', username: 'mina', name: 'Mina Park');
@@ -111,6 +113,7 @@ void main() {
           moderationRepositoryProvider.overrideWithValue(moderation),
           profileRepositoryProvider.overrideWithValue(profiles),
           authSessionProvider.overrideWith(() => session),
+          likedSongsStoreProvider.overrideWithValue(InMemoryLikedSongsStore()),
         ],
         child: MaterialApp.router(theme: buildChummeTheme(), routerConfig: router),
       ),

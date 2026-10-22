@@ -2,6 +2,7 @@ import 'package:chumme/app/router.dart';
 import 'package:chumme/core/api/api_exception.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
+import 'package:chumme/core/permissions/notification_permission.dart';
 import 'package:chumme/core/storage/token_storage.dart';
 import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/features/moderation/data/moderation_repository.dart';
@@ -62,6 +63,27 @@ class MemoryAcceptanceStorage implements LegalAcceptanceStorage {
 
   @override
   Future<void> write(LegalDoc doc, LegalAcceptance acceptance) async => saved[doc] = acceptance;
+}
+
+/// The system's notification switch; [allow] turns it on.
+class FakeNotificationPermission implements NotificationPermission {
+  bool granted = true;
+  int allows = 0;
+
+  @override
+  Future<bool> isGranted() async => granted;
+
+  @override
+  Future<void> requestOnce() async {}
+
+  @override
+  Future<void> markRequested() async {}
+
+  @override
+  Future<bool> allow() async {
+    allows++;
+    return granted = true;
+  }
 }
 
 /// Records calls; codes other than 123456 are rejected.
@@ -127,8 +149,10 @@ void main() {
   late MemorySettingsStore store;
   late MemoryAcceptanceStorage acceptances;
   late FakeAccountRepository account;
+  late FakeNotificationPermission notifications;
 
-  Future<void> pump(WidgetTester tester, String initial) async {
+  Future<void> pump(WidgetTester tester, String initial, {bool notificationsAllowed = true}) async {
+    notifications = FakeNotificationPermission()..granted = notificationsAllowed;
     session = FakeAuthSession();
     store = MemorySettingsStore();
     acceptances = MemoryAcceptanceStorage();
@@ -167,6 +191,7 @@ void main() {
           legalAcceptanceStorageProvider.overrideWithValue(acceptances),
           accountRepositoryProvider.overrideWithValue(account),
           moderationRepositoryProvider.overrideWithValue(FakeModerationRepository()),
+          notificationPermissionProvider.overrideWithValue(notifications),
         ],
         child: MaterialApp.router(theme: buildChummeTheme(), routerConfig: router),
       ),
@@ -309,6 +334,24 @@ void main() {
       await tester.tap(find.text('Turn on push'));
       await tester.pumpAndSettle();
       expect(find.text('You’re receiving notifications'), findsOneWidget);
+    });
+
+    testWidgets('push blocked by the system says so, and Allow asks', (tester) async {
+      const blocked = 'Notifications are off for Chumme in your device settings.';
+      await pump(tester, Routes.notificationSettings, notificationsAllowed: false);
+      expect(find.text(blocked), findsOneWidget);
+
+      await tester.tap(button('Allow'));
+      await tester.pumpAndSettle();
+      expect(notifications.allows, 1);
+      expect(find.text(blocked), findsNothing);
+    });
+
+    testWidgets('no blocked notice while push is off', (tester) async {
+      await pump(tester, Routes.notificationSettings, notificationsAllowed: false);
+      await tester.tap(find.text('Push notifications'));
+      await tester.pumpAndSettle();
+      expect(find.text('Notifications are off for Chumme in your device settings.'), findsNothing);
     });
   });
 
