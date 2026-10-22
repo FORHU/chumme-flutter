@@ -12,3 +12,6 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+# Shared DEBUG key only, so every machine's dev build has the SHA-1 registered
+# for Google Sign-In. Never commit a release/upload keystore.
+!/app/debug.keystore
