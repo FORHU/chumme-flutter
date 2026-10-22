@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/ds/tokens.dart';
 import 'package:chumme/ds/widgets/widgets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _host(Widget child, {bool reduceMotion = false}) => MaterialApp(
@@ -98,6 +101,18 @@ void main() {
     });
 
     testWidgets('keeps the initials when the photo fails', (tester) async {
+      // The disk cache asks path_provider where to keep files; there's no
+      // plugin under test, so hand it a scratch directory.
+      final dir = Directory.systemTemp.createTempSync('chumme_avatar_test');
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (_) async => dir.path,
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+        dir.deleteSync(recursive: true);
+      });
       // flutter_test answers every HTTP request with 400.
       await tester.pumpWidget(
         _host(const ChummeAvatar(name: 'Kim Jiwoo', src: 'https://example.com/a.jpg')),

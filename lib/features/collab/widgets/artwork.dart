@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
@@ -42,12 +43,15 @@ class Artwork extends StatelessWidget {
         dimension: size,
         child: url == null || url.isEmpty
             ? fallback
-            : Image.network(
-                url,
-                fit: BoxFit.cover,
+            : Image(
                 // Cover art is shown at a handful of sizes; decode at the one
                 // asked for, not the file's.
-                cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+                image: ResizeImage.resizeIfNeeded(
+                  (size * MediaQuery.devicePixelRatioOf(context)).round(),
+                  null,
+                  CachedNetworkImageProvider(url),
+                ),
+                fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => fallback,
                 frameBuilder: (_, child, frame, sync) =>
                     sync || frame != null ? child : ColoredBox(color: c.surfaceCard),

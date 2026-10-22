@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../ds/tokens.dart';
@@ -52,10 +53,9 @@ class ProfileCover extends StatelessWidget {
             children: [
               // Under the photo while it loads, so it fades in over colour.
               fallback,
-              Image.network(
-                u,
+              Image(
+                image: ResizeImage.resizeIfNeeded(cacheWidth, null, CachedNetworkImageProvider(u)),
                 fit: BoxFit.cover,
-                cacheWidth: cacheWidth,
                 errorBuilder: fail,
                 frameBuilder: (_, child, frame, sync) => AnimatedOpacity(
                   opacity: sync || frame != null ? 1 : 0,
