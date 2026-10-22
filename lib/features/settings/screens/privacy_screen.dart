@@ -8,7 +8,7 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
-import '../../community/widgets/community_state_view.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../../moderation/providers/blocked_users_provider.dart';
 import '../data/account_repository.dart';
 import '../data/device_settings.dart';
@@ -118,7 +118,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
 
     final Widget body;
     if (saved == null && settings.hasError) {
-      body = CommunityStateView(
+      body = ChummeStateView(
         icon: PhosphorIconsRegular.warningCircle,
         title: 'Couldn’t load your privacy settings',
         subtitle: 'Your saved choices are kept. Try again.',

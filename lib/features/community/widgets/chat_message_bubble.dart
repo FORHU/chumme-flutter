@@ -5,11 +5,12 @@ import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/room_message.dart';
+import 'link_preview/message_body.dart';
 import 'message_translation_view.dart';
 import 'voice_message_bubble.dart';
 
-/// One message row. Port of RN `modules/community/components/ChatMessageBubble.tsx`
-/// without link previews (a separate task).
+/// One message row. Port of RN `modules/community/components/ChatMessageBubble.tsx`;
+/// the text and its link previews are `MessageBody`.
 ///
 /// Added over RN: tapping the sender's photo or name opens their profile.
 class ChatMessageBubble extends StatelessWidget {
@@ -82,7 +83,13 @@ class ChatMessageBubble extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              child: Text(message.content, style: t.bodyMedium?.copyWith(color: textColor)),
+              child: MessageBody(
+                messageId: message.id,
+                content: message.content,
+                isOwn: isOwn,
+                style: t.bodyMedium?.copyWith(color: textColor),
+                onLongPress: longPress,
+              ),
             ),
           );
 

@@ -14,7 +14,6 @@ import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
-import '../../community/widgets/community_state_view.dart';
 import '../data/studio_repository.dart';
 import '../providers/studio_providers.dart';
 import '../widgets/collab_loading_splash.dart';
@@ -410,7 +409,7 @@ class _Rooms extends ConsumerWidget {
         error: (e, _) => message(
           SizedBox(
             height: 320,
-            child: CommunityStateView(
+            child: ChummeStateView(
               icon: PhosphorIconsFill.warningCircle,
               title: 'Something went wrong',
               subtitle: e is ApiException ? e.message : 'Failed to load rooms. Please try again.',

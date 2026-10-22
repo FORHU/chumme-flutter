@@ -6,7 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
-import '../../community/widgets/community_state_view.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
 import '../data/music_repository.dart';
 import '../providers/library_providers.dart';
@@ -45,7 +45,7 @@ class _CollectionPlaceholder extends StatelessWidget {
           Expanded(
             child: error == null
                 ? const Center(child: CircularProgressIndicator())
-                : CommunityStateView(
+                : ChummeStateView(
                     icon: PhosphorIconsFill.warningCircle,
                     title: 'Something went wrong',
                     subtitle: error is ApiException

@@ -29,6 +29,18 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // Shared debug key (committed) instead of each machine's ~/.android/debug.keystore,
+        // so every dev build has SHA-1 B7:E6:72:C0:…:8A:F2, the one registered for
+        // com.chumme.app.dev in GCP chumme-e9468 ("Chumme Flutter Dev Mark").
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

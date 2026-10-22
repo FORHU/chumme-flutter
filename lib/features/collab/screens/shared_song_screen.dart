@@ -8,7 +8,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/tokens.dart';
-import '../../community/widgets/community_state_view.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../data/music_repository.dart';
 import '../providers/player_controller.dart';
 import '../widgets/collection_view.dart';
@@ -70,7 +70,7 @@ class _SharedSongScreenState extends ConsumerState<SharedSongScreen> {
             Expanded(
               child: error == null
                   ? const Center(child: CircularProgressIndicator())
-                  : CommunityStateView(
+                  : ChummeStateView(
                       icon: PhosphorIconsFill.warningCircle,
                       title: "This song isn't available",
                       subtitle: error is ApiException ? error.message : null,

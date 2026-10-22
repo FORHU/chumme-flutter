@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/json.dart';
+import 'circle_drafts.dart';
 import 'message_translation.dart';
 import 'room_category.dart';
 import 'room_message.dart';
@@ -34,6 +35,39 @@ class CommunityRepository {
       () => _dio.get<Object?>('/api/v1/chumme-subcategories/category/$categoryId'),
     );
     return parseSubcategories(res.data);
+  }
+
+  /// `POST /api/v1/chumme-categories/create`: a new Circle. Returns it so the
+  /// globe can fly to it.
+  Future<RoomCategory> createCategory(NewCircle circle) async {
+    final res = await guardApi(
+      () => _dio.post<Object?>('/api/v1/chumme-categories/create', data: circle.toJson()),
+    );
+    final body = unwrapData(res.data);
+    return RoomCategory.fromJson(unwrapObject(body is Map ? body['category'] : body));
+  }
+
+  /// `DELETE /api/v1/chumme-categories/:id`. The server refuses Circles that
+  /// still have rooms, and anyone who isn't allowed; its message says which.
+  Future<void> deleteCategory(String id) async {
+    await guardApi(() => _dio.delete<Object?>('/api/v1/chumme-categories/$id'));
+  }
+
+  /// `POST /api/v1/chumme-subcategories/create`: a new room in a Circle.
+  Future<void> createSubcategory(NewRoom room) async {
+    await guardApi(
+      () => _dio.post<Object?>('/api/v1/chumme-subcategories/create', data: room.toJson()),
+    );
+  }
+
+  /// `DELETE /api/v1/chumme-subcategories/:id`. Refused while it has members.
+  Future<void> deleteSubcategory(String id) async {
+    await guardApi(() => _dio.delete<Object?>('/api/v1/chumme-subcategories/$id'));
+  }
+
+  /// `DELETE /api/v1/user-chat/leave/:roomId`: stops being a member.
+  Future<void> leaveRoom(String roomId) async {
+    await guardApi(() => _dio.delete<Object?>('/api/v1/user-chat/leave/$roomId'));
   }
 
   /// `POST /api/v1/user-chat/join/:roomId`: makes the user a member of the

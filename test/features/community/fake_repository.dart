@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:chumme/features/community/data/circle_drafts.dart';
 import 'package:chumme/features/community/data/community_repository.dart';
 import 'package:chumme/features/community/data/message_translation.dart';
 import 'package:chumme/features/community/data/room_category.dart';
@@ -60,5 +61,39 @@ class FakeRepository extends CommunityRepository {
   Future<MessageTranslation> translateMessage(String messageId, String targetLanguage) {
     calls.add('translate $messageId $targetLanguage');
     return onTranslate(messageId, targetLanguage);
+  }
+
+  /// Answers the create/delete/leave calls; throw from it to refuse.
+  Future<void> Function(String call) onChange = (_) async {};
+
+  @override
+  Future<RoomCategory> createCategory(NewCircle circle) async {
+    calls.add('create circle ${circle.name} ${circle.country}');
+    await onChange('create circle');
+    return RoomCategory(id: 'new-circle', name: circle.name);
+  }
+
+  @override
+  Future<void> deleteCategory(String id) async {
+    calls.add('delete circle $id');
+    await onChange('delete circle');
+  }
+
+  @override
+  Future<void> createSubcategory(NewRoom room) async {
+    calls.add('create room ${room.name} in ${room.circleId}');
+    await onChange('create room');
+  }
+
+  @override
+  Future<void> deleteSubcategory(String id) async {
+    calls.add('delete room $id');
+    await onChange('delete room');
+  }
+
+  @override
+  Future<void> leaveRoom(String roomId) async {
+    calls.add('leave $roomId');
+    await onChange('leave');
   }
 }

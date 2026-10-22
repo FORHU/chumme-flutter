@@ -1,0 +1,132 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+import '../../data/link_preview.dart';
+import '../../data/meta_embed.dart';
+import '../../providers/inline_video.dart';
+import '../../providers/link_previews.dart';
+import 'embed_web_view.dart';
+import 'meta_preview_card.dart';
+import 'tiktok_player.dart';
+import 'video_card_frame.dart';
+import 'youtube_inline_player.dart';
+
+/// Inline video preview inside a chat bubble. Port of RN `LinkPreviewCard.tsx`.
+///
+/// YouTube (incl. Shorts) and TikTok show thumbnail and title, and the
+/// platform's real player on tap. Instagram and Facebook show Meta's own live
+/// embed ([MetaPreviewCard]). Renders nothing for a URL it can't preview.
+class LinkPreviewCard extends StatelessWidget {
+  const LinkPreviewCard({super.key, required this.target});
+
+  final PreviewTarget target;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = target.url;
+    if (parseYouTubeLink(url) case final link?) return _YouTubeCard(target: target, link: link);
+    if (parseMetaLink(url) case final link?) return MetaPreviewCard(target: target, link: link);
+    if (videoPlatformOf(url) == VideoPlatform.tiktok) return _TikTokCard(target: target);
+    return const SizedBox.shrink();
+  }
+}
+
+/// One bubble's view of the single inline player (RN `useInlinePlayback`):
+/// whether it's this bubble's, whether a voice note has silenced it, and
+/// open/close.
+({bool active, bool silenced, VoidCallback play, VoidCallback stop}) _playback(
+  WidgetRef ref,
+  String messageId,
+) {
+  final notifier = ref.read(inlineVideoProvider.notifier);
+  return (
+    active: ref.watch(inlineVideoProvider) == messageId,
+    silenced: ref.watch(inlineVideoSilencedProvider),
+    play: () => notifier.play(messageId),
+    stop: () => notifier.stop(messageId),
+  );
+}
+
+class _YouTubeCard extends ConsumerWidget {
+  const _YouTubeCard({required this.target, required this.link});
+
+  final PreviewTarget target;
+  final YouTubeLink link;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final preview = ref.watch(youTubePreviewProvider(link.videoId)).value;
+    final playback = _playback(ref, target.messageId);
+    final size = previewMediaSize(context, portrait: link.isShort);
+    final thumbs = youtubeThumbnailUrls(link.videoId);
+    final title = preview?.title;
+
+    return VideoCardFrame(
+      target: target,
+      size: size,
+      title: title ?? (link.isShort ? 'YouTube Short' : 'YouTube video'),
+      source: PreviewSource(
+        icon: PhosphorIconsFill.youtubeLogo,
+        iconColor: const Color(0xFFFF0000),
+        label: preview?.author ?? 'youtube.com',
+        appName: 'YouTube',
+      ),
+      thumbnails: [thumbs.preferred, thumbs.fallback],
+      playLabel: title != null ? 'Play $title' : 'Play YouTube video',
+      onPlay: playback.play,
+      onClose: playback.stop,
+      player: playback.active
+          ? YouTubeInlinePlayer(
+              videoId: link.videoId,
+              aspectRatio: size.aspectRatio,
+              silenced: playback.silenced,
+              onEnded: playback.stop,
+            )
+          : null,
+    );
+  }
+}
+
+class _TikTokCard extends ConsumerWidget {
+  const _TikTokCard({required this.target});
+
+  final PreviewTarget target;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final url = target.url;
+    final lookup = ref.watch(tikTokPreviewProvider(url));
+    final preview = lookup.value;
+    final playback = _playback(ref, target.messageId);
+    final isPhoto = preview?.isPhoto ?? isTikTokPhoto(url);
+    final videoId = isPhoto ? null : (preview?.videoId ?? parseTikTokId(url));
+    final title = preview?.title;
+
+    return VideoCardFrame(
+      target: target,
+      size: previewMediaSize(context, portrait: true),
+      title: title ?? (isPhoto ? 'TikTok photo' : 'TikTok video'),
+      source: PreviewSource(
+        icon: PhosphorIconsFill.tiktokLogo,
+        iconColor: Colors.white,
+        label: preview?.author ?? 'tiktok.com',
+        appName: 'TikTok',
+      ),
+      thumbnails: [?preview?.thumbnailUrl],
+      // A photo post isn't a video: no play promise, and it opens in TikTok.
+      playIcon: isPhoto ? PhosphorIconsRegular.image : PhosphorIconsFill.play,
+      // Still expanding a share link: nothing to play yet.
+      loading: lookup.isLoading && videoId == null && !isPhoto,
+      playLabel: isPhoto
+          ? 'Open TikTok photo post in TikTok'
+          : (title != null ? 'Play $title' : 'Play TikTok video'),
+      // A photo post, or a share link that never expanded, can't be embedded.
+      onPlay: videoId != null ? playback.play : () => openExternally(url),
+      onClose: playback.stop,
+      player: playback.active && videoId != null
+          ? TikTokPlayer(videoId: videoId, silenced: playback.silenced, onEnded: playback.stop)
+          : null,
+    );
+  }
+}

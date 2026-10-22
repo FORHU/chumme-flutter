@@ -24,6 +24,8 @@ class ChummeListCard extends StatelessWidget {
     this.icon,
     this.trailing,
     this.onPressed,
+    this.onLongPress,
+    this.longPressHint,
     this.holo = false,
   });
 
@@ -34,6 +36,10 @@ class ChummeListCard extends StatelessWidget {
   /// Replaces the chevron on a tappable row (a [ChummeWaveform], a badge).
   final Widget? trailing;
   final VoidCallback? onPressed;
+
+  /// See [ChummePressable.onLongPress].
+  final VoidCallback? onLongPress;
+  final String? longPressHint;
   final bool holo;
 
   @override
@@ -45,6 +51,8 @@ class ChummeListCard extends StatelessWidget {
     return ChummeGlassSurface(
       holo: holo,
       onPressed: onPressed,
+      onLongPress: onLongPress,
+      longPressHint: longPressHint,
       padding: const EdgeInsets.all(ChummeSpace.s4),
       child: Row(
         children: [

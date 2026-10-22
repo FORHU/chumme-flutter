@@ -8,7 +8,6 @@ import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
-import '../../community/widgets/community_state_view.dart';
 import '../data/moderation_models.dart';
 import '../providers/blocked_users_provider.dart';
 import '../widgets/block_prompts.dart';
@@ -63,7 +62,7 @@ class _BlockedAccountsScreenState extends ConsumerState<BlockedAccountsScreen> {
     } else if (blocked.isLoading) {
       body = const Center(child: CircularProgressIndicator());
     } else if (blocked.hasError && list == null) {
-      body = CommunityStateView(
+      body = ChummeStateView(
         icon: PhosphorIconsRegular.cloudSlash,
         title: 'Couldn’t load blocked accounts',
         subtitle: 'Check your connection and try again.',
@@ -77,7 +76,7 @@ class _BlockedAccountsScreenState extends ConsumerState<BlockedAccountsScreen> {
           slivers: [
             SliverFillRemaining(
               hasScrollBody: false,
-              child: CommunityStateView(
+              child: ChummeStateView(
                 icon: PhosphorIconsRegular.shieldCheck,
                 title: 'No blocked accounts',
                 subtitle: 'People you block won’t be able to find your profile or message you.',

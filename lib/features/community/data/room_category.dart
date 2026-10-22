@@ -13,10 +13,13 @@ class RoomCategory {
     this.emojiIcon,
     this.colorHex,
     this.tags = const [],
+    this.targetCountries = const [],
+    this.position,
   });
 
   factory RoomCategory.fromJson(Json json) {
     final design = _design(json);
+    final position = design['position'] ?? json['position'];
     return RoomCategory(
       id: json['id']?.toString() ?? '',
       name: json['name'] as String? ?? '',
@@ -27,6 +30,10 @@ class RoomCategory {
       emojiIcon: _nonEmpty(design['emojiIcon'] ?? json['emojiIcon']),
       colorHex: _primaryColor(design['colorSet'] ?? json['colorSet']) ?? _nonEmpty(json['color']),
       tags: _strings(design['tags'] ?? json['tags']),
+      targetCountries: _strings(json['targetCountries']),
+      position: position is Map && position['x'] is num && position['y'] is num
+          ? (lng: (position['x'] as num).toDouble(), lat: (position['y'] as num).toDouble())
+          : null,
     );
   }
 
@@ -40,6 +47,14 @@ class RoomCategory {
   /// The theme colour picked at creation, as stored (`#RRGGBB`).
   final String? colorHex;
   final List<String> tags;
+
+  /// Countries the Circle is for (ISO-2 or English name), which place it on
+  /// the globe. Older Circles come back with none.
+  final List<String> targetCountries;
+
+  /// Legacy explicit globe position (`position.x` = lng, `.y` = lat); wins
+  /// over [targetCountries] when set, as in RN `useCommunityGeo`.
+  final ({double lng, double lat})? position;
 
   /// Search match on name or tag, like the RN circle search
   /// (`name` or `category`, which is the first tag).

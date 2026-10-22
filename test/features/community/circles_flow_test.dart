@@ -51,6 +51,13 @@ void main() {
     socket = FakeRoomSocket(connected: true);
   }
 
+  /// The rooms list has a pulsing LIVE badge, so pumpAndSettle never settles
+  /// there; step past transitions and sheets instead.
+  Future<void> settleRooms(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+  }
+
   /// The Circles branch of the app router, without the auth guard and shell.
   Future<void> pumpCircles(WidgetTester tester) async {
     final router = GoRouter(
@@ -127,7 +134,7 @@ void main() {
     expect(socket.emitted.last.$1, 'join_room');
   });
 
-  testWidgets('search filters by name or tag, with a no-match state', (tester) async {
+  testWidgets('search finds Circles by name or tag, with a no-match state', (tester) async {
     setUpFakes();
     await pumpCircles(tester);
     await tester.tap(find.byTooltip('Search'));
@@ -141,10 +148,73 @@ void main() {
     await tester.enterText(find.byType(TextField), 'chess');
     await tester.pump();
     expect(find.text('No circles match “chess”'), findsOneWidget);
+    expect(find.text('Start a circle'), findsOneWidget);
 
+    // As RN: the first press clears, the second closes.
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pump();
     await tester.tap(find.byTooltip('Close search'));
     await tester.pumpAndSettle();
-    expect(find.text('Soccer'), findsOneWidget, reason: 'closing clears the search');
+    expect(find.text('Soccer'), findsOneWidget, reason: 'back on the full list');
+  });
+
+  testWidgets('picking a search result opens its rooms', (tester) async {
+    setUpFakes();
+    await pumpCircles(tester);
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'soc');
+    await tester.pump();
+    await tester.tap(find.text('Soccer'));
+    await tester.pumpAndSettle();
+    expect(find.text('No circles here yet'), findsOneWidget);
+  });
+
+  testWidgets('+ starts a room in the Circle', (tester) async {
+    setUpFakes();
+    await pumpCircles(tester);
+    await tester.tap(find.text('K-pop'));
+    await settleRooms(tester);
+
+    await tester.tap(find.byTooltip('Create subcategory'));
+    await settleRooms(tester);
+    expect(find.text('Subcategory Name'), findsOneWidget, reason: 'the preview before typing');
+    await tester.enterText(find.byType(TextField).first, 'Stan Lounge');
+    await tester.pump();
+    await tester.tap(find.text('Create Subcategory').last);
+    await settleRooms(tester);
+
+    expect(repo.calls, contains('create room Stan Lounge in $kpopId'));
+    expect(find.text('Subcategory Name'), findsNothing, reason: 'the sheet closed');
+  });
+
+  testWidgets('long-press deletes a room after asking; a refusal is explained', (tester) async {
+    setUpFakes();
+    repo.onChange = (_) async =>
+        throw ApiException(message: 'Please remove all members first.', kind: ApiErrorKind.server);
+    await pumpCircles(tester);
+    await tester.tap(find.text('K-pop'));
+    await settleRooms(tester);
+
+    await tester.longPress(find.text('Blinks'));
+    await settleRooms(tester);
+    expect(find.text('Delete Sub-category?'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await settleRooms(tester);
+
+    expect(repo.calls, contains('delete room room2'));
+    expect(find.text('Please remove all members first.'), findsOneWidget);
+  });
+
+  testWidgets('long-press on a Circle in the list asks before deleting', (tester) async {
+    setUpFakes();
+    await pumpCircles(tester);
+    await tester.longPress(find.text('Soccer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Category?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.where((c) => c.startsWith('delete')), isEmpty);
   });
 
   testWidgets('empty Circle', (tester) async {

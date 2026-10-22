@@ -9,7 +9,6 @@ import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
-import '../../community/widgets/community_state_view.dart';
 import '../data/music_models.dart';
 import '../data/studio_repository.dart';
 import '../providers/library_providers.dart';
@@ -168,7 +167,7 @@ class _SongListScreenState extends ConsumerState<SongListScreen> {
                     loading: () =>
                         const _Scrollable(child: Center(child: CircularProgressIndicator())),
                     error: (e, _) => _Scrollable(
-                      child: CommunityStateView(
+                      child: ChummeStateView(
                         icon: PhosphorIconsFill.warningCircle,
                         title: 'Something went wrong',
                         subtitle: e is ApiException ? e.message : 'Failed to load songs',
@@ -177,7 +176,7 @@ class _SongListScreenState extends ConsumerState<SongListScreen> {
                     ),
                     data: (_) => shown.isEmpty
                         ? const _Scrollable(
-                            child: CommunityStateView(
+                            child: ChummeStateView(
                               icon: PhosphorIconsBold.magnifyingGlass,
                               title: 'No songs found',
                               subtitle: 'Try a different search term',

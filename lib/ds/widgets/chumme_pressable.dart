@@ -20,6 +20,8 @@ class ChummePressable extends StatefulWidget {
     required this.onPressed,
     required this.focusShape,
     required this.child,
+    this.onLongPress,
+    this.longPressHint,
     this.enabled = true,
     this.pressedScale = ChummeMotion.pressScale,
     this.semanticLabel,
@@ -28,6 +30,11 @@ class ChummePressable extends StatefulWidget {
   });
 
   final VoidCallback? onPressed;
+
+  /// A secondary action on hold (delete, options). Screen readers get it as a
+  /// long-press action, described by [longPressHint].
+  final VoidCallback? onLongPress;
+  final String? longPressHint;
   final bool enabled;
 
   /// Outline of the focus ring, drawn just outside the child. Match the
@@ -192,6 +199,12 @@ class _ChummePressableState extends State<ChummePressable> with SingleTickerProv
         onTapUp: _active ? (_) => _release() : null,
         onTapCancel: _active ? _release : null,
         onTap: _active ? widget.onPressed : null,
+        onLongPress: _active && widget.onLongPress != null
+            ? () {
+                _release();
+                widget.onLongPress!();
+              }
+            : null,
         child: Padding(padding: widget.tapPadding, child: animated),
       ),
     );
@@ -203,6 +216,8 @@ class _ChummePressableState extends State<ChummePressable> with SingleTickerProv
       label: widget.semanticLabel,
       value: widget.semanticValue,
       onTap: _active ? widget.onPressed : null,
+      onLongPress: _active ? widget.onLongPress : null,
+      onLongPressHint: widget.longPressHint,
       excludeSemantics: labelled,
       child: interactive,
     );

@@ -6,30 +6,56 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../app/router.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
 import '../../../ds/tokens.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../../moderation/data/moderation_models.dart';
 import '../data/chat_languages.dart';
 import '../providers/chat_language_provider.dart';
 import '../providers/chat_room_controller.dart';
+import '../providers/circle_actions.dart';
 import '../providers/pinned_messages.dart';
 import '../providers/voice_playback.dart';
 import '../providers/voice_recording.dart';
 import '../widgets/chat_input.dart';
 import '../widgets/chat_message_list.dart';
-import '../widgets/community_state_view.dart';
+import '../widgets/chat_message_list_skeleton.dart';
 import '../widgets/language_picker_dialog.dart';
+import '../widgets/live_stream_section.dart';
 import '../widgets/thread_sheet.dart';
 
 /// A Circle chat room: history, live messages, replies and threads, pinned
 /// messages, translation, voice notes (play and record), reporting, and the
 /// composer. Port of RN `app/(tabs)/community/chat-room.tsx`.
 ///
-/// Not ported yet: leave circle, the YouTube live player, and link previews.
+/// Also: the room's YouTube live stream on top when it's live, and Leave.
 class ChatRoomScreen extends ConsumerWidget {
-  const ChatRoomScreen({super.key, required this.roomId, required this.roomName});
+  const ChatRoomScreen({super.key, required this.roomId, required this.roomName, this.liveVideoId});
 
   final String roomId;
   final String roomName;
+
+  /// The YouTube video streaming in the room, when it's live.
+  final String? liveVideoId;
+
+  /// Leave asks first; on success the Circle lists refresh and the room closes.
+  Future<void> _leave(BuildContext context, WidgetRef ref, String title) async {
+    final ok = await showChummeConfirm(
+      context,
+      title: 'Leave Circle',
+      message: 'Are you sure you want to leave $title?',
+      confirmLabel: 'Leave',
+      destructive: true,
+    );
+    if (!ok || !context.mounted) return;
+    final left = await runCircleAction(
+      context,
+      () => ref.read(circleActionsProvider).leaveRoom(roomId),
+      failedTitle: 'Couldn’t leave',
+      fallbackMessage: 'Could not leave circle.',
+    );
+    if (left && context.mounted) context.pop();
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -40,7 +66,7 @@ class ChatRoomScreen extends ConsumerWidget {
     if (roomId.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: Text(title)),
-        body: const CommunityStateView(
+        body: const ChummeStateView(
           icon: PhosphorIconsRegular.warningCircle,
           title: 'Room not found',
         ),
@@ -56,16 +82,16 @@ class ChatRoomScreen extends ConsumerWidget {
 
     final Widget body;
     if (room.messages.isEmpty && room.isLoadingHistory) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const ChatMessageListSkeleton();
     } else if (room.messages.isEmpty && room.historyError != null) {
-      body = CommunityStateView(
+      body = ChummeStateView(
         icon: PhosphorIconsRegular.warningCircle,
         title: 'Couldn’t load messages',
         subtitle: room.historyError,
         onRetry: () => ref.read(provider.notifier).retryHistory(),
       );
     } else if (room.messages.isEmpty) {
-      body = const CommunityStateView(
+      body = const ChummeStateView(
         icon: PhosphorIconsRegular.chatsCircle,
         title: 'No messages yet',
         subtitle: 'Be the first to say something!',
@@ -122,14 +148,21 @@ class ChatRoomScreen extends ConsumerWidget {
             ),
           ],
         ),
-        actions: const [
-          _LanguageButton(),
-          SizedBox(width: ChummeSpace.s2),
+        actions: [
+          const _LanguageButton(),
+          IconButton(
+            tooltip: 'Leave room',
+            onPressed: () => _leave(context, ref, title),
+            icon: const Icon(PhosphorIconsRegular.signOut, color: ChummePalette.flame500),
+          ),
+          const SizedBox(width: ChummeSpace.s1),
         ],
       ),
       body: _PauseVoiceWhenHidden(
         child: Column(
           children: [
+            if (liveVideoId case final videoId? when videoId.isNotEmpty)
+              LiveStreamSection(videoId: videoId),
             Expanded(child: body),
             DecoratedBox(
               decoration: BoxDecoration(
