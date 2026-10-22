@@ -7,6 +7,7 @@ import 'package:chumme/core/storage/token_storage.dart';
 import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/features/moderation/data/moderation_repository.dart';
 import 'package:chumme/features/settings/data/account_repository.dart';
+import 'package:chumme/features/settings/data/app_version.dart';
 import 'package:chumme/features/settings/data/device_settings.dart';
 import 'package:chumme/features/settings/legal/legal_acceptance.dart';
 import 'package:chumme/features/settings/legal/legal_document_screen.dart';
@@ -192,6 +193,7 @@ void main() {
           accountRepositoryProvider.overrideWithValue(account),
           moderationRepositoryProvider.overrideWithValue(FakeModerationRepository()),
           notificationPermissionProvider.overrideWithValue(notifications),
+          appVersionProvider.overrideWithValue(const AsyncData('1.0.0 (1)')),
         ],
         child: MaterialApp.router(theme: buildChummeTheme(), routerConfig: router),
       ),
@@ -216,6 +218,11 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('Settings shows the app version', (tester) async {
+    await pump(tester, Routes.settings);
+    expect(find.text('Version 1.0.0 (1)'), findsOneWidget);
   });
 
   group('legal', () {
