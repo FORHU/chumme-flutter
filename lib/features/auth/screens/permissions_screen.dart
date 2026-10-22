@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -7,14 +5,12 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/auth/auth_session.dart';
 import '../../../core/logging/logger.dart';
-import '../../../core/permissions/notification_permission.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 
 /// The last onboarding step: ask for the microphone. Port of RN
-/// `app/(auth)/permissions.tsx`. On Android it asks to show notifications
-/// too (see [NotificationPermission]).
+/// `app/(auth)/permissions.tsx`.
 ///
 /// Both buttons finish onboarding first (RN `finalizeOnboarding`), so a
 /// declined permission or a network hiccup can't trap the user here. Once the
@@ -38,16 +34,11 @@ class _PermissionsScreenState extends ConsumerState<PermissionsScreen> {
     } catch (e, st) {
       Log.error('[permissions] mic request failed', e, st);
     }
-    await ref.read(notificationPermissionProvider).requestOnce();
     await ref.read(authSessionProvider.notifier).finalizeOnboarding();
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _later() async {
-    // Otherwise the tabs would ask as soon as they open.
-    await ref.read(notificationPermissionProvider).markRequested();
-    await ref.read(authSessionProvider.notifier).finalizeOnboarding();
-  }
+  Future<void> _later() => ref.read(authSessionProvider.notifier).finalizeOnboarding();
 
   @override
   Widget build(BuildContext context) {
@@ -70,8 +61,7 @@ class _PermissionsScreenState extends ConsumerState<PermissionsScreen> {
                 ),
                 const SizedBox(height: ChummeSpace.s3),
                 Text(
-                  'To sing, collaborate, and record with others, we need access to your microphone.'
-                  '${Platform.isAndroid ? ' We’ll also ask to send you notifications.' : ''}',
+                  'To sing, collaborate, and record with others, we need access to your microphone.',
                   style: text.bodyLarge?.copyWith(color: colors.textSecondary),
                   textAlign: TextAlign.center,
                 ),
