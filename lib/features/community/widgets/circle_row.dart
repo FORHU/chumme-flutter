@@ -134,12 +134,11 @@ class CircleArt extends StatelessWidget {
             ? fallback
             : Image(
                 image: ResizeImage.resizeIfNeeded(
-                  (_size * MediaQuery.devicePixelRatioOf(context)).round(),
+                  (size * MediaQuery.devicePixelRatioOf(context)).round(),
                   null,
                   CachedNetworkImageProvider(url),
                 ),
                 fit: BoxFit.cover,
-                cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
                 errorBuilder: (_, _, _) => fallback,
                 frameBuilder: (_, child, frame, sync) => sync || frame != null
                     ? child
