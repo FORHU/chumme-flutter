@@ -12,6 +12,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
@@ -84,9 +85,7 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
     super.dispose();
   }
 
-  void _say(String message) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  void _say(String message) => showChummeToast(context, message);
 
   Future<void> _toggle(MusicRecording recording) async {
     unawaited(HapticFeedback.lightImpact());

@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/network/connectivity.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../data/room_message.dart';
 import '../providers/voice_playback.dart';
@@ -86,8 +87,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
     if (widget.onSend(_text.text)) _text.clear();
   }
 
-  void _showMessage(String text) =>
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
+  void _showMessage(String text) => showChummeToast(context, text);
 
   Future<void> _onMicPressed() async {
     final recording = ref.read(voiceRecordingProvider.notifier);

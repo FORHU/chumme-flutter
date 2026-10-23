@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/router.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../data/studio_repository.dart';
 import '../providers/karaoke_controller.dart';
@@ -118,9 +119,7 @@ class _LyricsRecordingScreenState extends ConsumerState<LyricsRecordingScreen> {
       case StudioClosedEvent():
         // The messenger outlives this screen, so the banner shows on the tab
         // we land on.
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(_snack(title: 'Studio Closed', message: event.message));
+        showChummeToast(context, event.message, title: 'Studio Closed');
         context.go(Routes.collab);
       case AnnounceEvent():
         unawaited(
@@ -133,25 +132,8 @@ class _LyricsRecordingScreenState extends ConsumerState<LyricsRecordingScreen> {
     }
   }
 
-  SnackBar _snack({String? title, required String message}) => SnackBar(
-    content: title == null
-        ? Text(message)
-        : Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: '$title\n',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                TextSpan(text: message),
-              ],
-            ),
-          ),
-  );
-
-  void _toast(KaraokeNotice notice) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(_snack(title: notice.title, message: notice.message));
+  void _toast(KaraokeNotice notice) =>
+      showChummeToast(context, notice.message, title: notice.title);
 
   Future<void> _prompt(KaraokePrompt p) async {
     final ok = await _confirm(

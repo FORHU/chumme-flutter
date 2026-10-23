@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import 'legal_acceptance.dart';
@@ -84,8 +85,7 @@ class _AgreeFooterState extends ConsumerState<_AgreeFooter> {
       await ref.read(legalAcceptanceProvider(widget.doc).notifier).agree();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Couldn’t save that. Please try again.')));
+        showChummeToast(context, 'Couldn’t save that. Please try again.');
       }
     } finally {
       if (mounted) setState(() => _saving = false);

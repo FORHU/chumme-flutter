@@ -7,6 +7,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../auth/data/auth_validation.dart';
@@ -147,8 +148,7 @@ class _LoginFieldsState extends ConsumerState<_LoginFields> {
     }
   }
 
-  void _snack(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _snack(String text) => showChummeToast(context, text);
 
   @override
   Widget build(BuildContext context) {
@@ -322,9 +322,7 @@ class _ChangePasswordState extends ConsumerState<_ChangePassword> {
     _current.clear();
     _next.clear();
     _confirm.clear();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Password changed. Your other devices were signed out.')),
-    );
+    showChummeToast(context, 'Password changed. Your other devices were signed out.');
   }
 
   @override

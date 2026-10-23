@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
@@ -179,9 +180,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
       final player = ref.read(playerProvider.notifier);
       if (queueOnly) {
         tracks.forEach(player.addToQueue);
-        messenger.showSnackBar(
-          SnackBar(content: Text('Added ${tracks.length} songs to the queue')),
-        );
+        messenger.toast('Added ${tracks.length} songs to the queue');
       } else if (tracks.isNotEmpty) {
         player.setTrack(
           tracks.first,
@@ -191,7 +190,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         );
       }
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      messenger.toast(e.message);
     }
   }
 
@@ -474,7 +473,7 @@ Future<void> confirmDeletePlaylist(
     }
     onDeleted?.call();
   } on ApiException catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    messenger.toast(e.message);
   }
 }
 

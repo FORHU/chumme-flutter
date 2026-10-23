@@ -7,6 +7,7 @@ import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../moderation/providers/blocked_users_provider.dart';
@@ -71,13 +72,9 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
     try {
       await ref.read(accountRepositoryProvider).deleteAccount();
     } on ApiException catch (e) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            'Could not delete account. ${e.message} '
-            'If it was deleted, you have been signed out.',
-          ),
-        ),
+      messenger.toast(
+        'Could not delete account. ${e.message} '
+        'If it was deleted, you have been signed out.',
       );
     } finally {
       // Sign out either way: the delete isn't atomic with its response, so a

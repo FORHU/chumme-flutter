@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
@@ -128,7 +129,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _local = before);
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      messenger.toast(e.message);
     }
   }
 
@@ -145,7 +146,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     } on ApiException catch (e) {
       // The list shows the new order but the server kept the old one: show
       // what's really saved.
-      messenger.showSnackBar(SnackBar(content: Text('Could not save the new order. ${e.message}')));
+      messenger.toast('Could not save the new order. ${e.message}');
       ref.invalidate(_provider);
     }
   }
