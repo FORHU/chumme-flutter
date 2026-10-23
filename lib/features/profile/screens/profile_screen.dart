@@ -11,6 +11,7 @@ import '../../../app/router.dart';
 import '../../../core/auth/app_user.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../../ds/dialogs.dart';
@@ -94,7 +95,7 @@ class ProfileScreen extends ConsumerWidget {
   Future<void> _editProfile(BuildContext context) async {
     final saved = await showEditProfileSheet(context);
     if ((saved ?? false) && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated')));
+      showChummeToast(context, 'Profile updated');
     }
   }
 

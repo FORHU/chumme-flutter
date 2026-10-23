@@ -8,6 +8,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/lyrics_alignment.dart';
@@ -82,9 +83,7 @@ class _EditLyricsScreenState extends ConsumerState<EditLyricsScreen> {
       // Timings worked out from the old text no longer fit.
       unawaited(LyricsAligner.forget(widget.musicId));
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Lyrics saved')));
+      showChummeToast(context, 'Lyrics saved');
       _leave(true);
     } on ApiException catch (e) {
       Log.warn('[EditLyrics] Save failed: $e');

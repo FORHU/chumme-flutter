@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/auth/auth_session.dart';
 import '../core/logging/logger.dart';
+import '../ds/toast.dart';
 import '../features/shell/splash_screen.dart';
 import 'router.dart';
 
@@ -135,8 +135,6 @@ class DeepLinks {
   void _say(String message) {
     final context = _router.routerDelegate.navigatorKey.currentContext;
     if (context == null) return;
-    ScaffoldMessenger.maybeOf(context)
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showChummeToast(context, message);
   }
 }

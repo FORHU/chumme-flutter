@@ -12,6 +12,7 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
@@ -86,9 +87,7 @@ class _RoomBrowserScreenState extends ConsumerState<RoomBrowserScreen> {
     super.dispose();
   }
 
-  void _toast(String message) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  void _toast(String message) => showChummeToast(context, message);
 
   String _errorText(Object e, String fallback) => e is ApiException ? e.message : fallback;
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../data/room_message.dart';
 import '../providers/pinned_messages.dart';
@@ -129,9 +130,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
     final messages = widget.messages;
     final index = messages.indexWhere((m) => m.id == id);
     if (index == -1) {
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(const SnackBar(content: Text('That message is too far back to show here.')));
+      showChummeToast(context, 'That message is too far back to show here.');
       return;
     }
     final reduceMotion = MediaQuery.disableAnimationsOf(context);

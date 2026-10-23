@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../ds/chumme_theme.dart';
+import '../../ds/toast.dart';
 import '../../ds/tokens.dart';
 import '../../ds/widgets/widgets.dart';
 
@@ -32,11 +33,7 @@ class _LargeTextScreenState extends State<LargeTextScreen> {
   var _tab = 0;
 
   void _tapped(String what) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text('Tapped: $what'), duration: const Duration(milliseconds: 900)),
-      );
+    showChummeToast(context, 'Tapped: $what', duration: const Duration(milliseconds: 900));
   }
 
   @override

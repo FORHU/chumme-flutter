@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/fixture_format.dart';
@@ -44,17 +45,13 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
   }
 
   void _openMatch(SportFixture fixture, {SportTeam? side}) {
-    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final messenger = ScaffoldMessenger.of(context);
     if (!fixture.isSynced) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Not ready yet. This match is still syncing; try again shortly.'),
-        ),
-      );
+      messenger.toast('Not ready yet. This match is still syncing; try again shortly.');
       return;
     }
     // TODO(sports): open the match room on [side] once it's ported.
-    messenger.showSnackBar(const SnackBar(content: Text('Match rooms are coming next.')));
+    messenger.toast('Match rooms are coming next.');
   }
 
   @override

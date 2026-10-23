@@ -8,6 +8,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/lyrics_alignment.dart';
@@ -67,7 +68,7 @@ Future<void> showTrackOptions(
         label: 'Play Next',
         onPressed: () {
           player.playTrackNext(track);
-          messenger.showSnackBar(const SnackBar(content: Text('Playing next')));
+          messenger.toast('Playing next');
         },
       ),
       SheetAction(
@@ -75,7 +76,7 @@ Future<void> showTrackOptions(
         label: 'Add to Queue',
         onPressed: () {
           player.addToQueue(track);
-          messenger.showSnackBar(const SnackBar(content: Text('Added to queue')));
+          messenger.toast('Added to queue');
         },
       ),
       SheetAction(
@@ -139,7 +140,7 @@ Future<void> confirmDeleteSong(BuildContext context, WidgetRef ref, Track track)
   try {
     await ref.read(musicRepositoryProvider).deleteMusic(track.id);
   } on ApiException catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    messenger.toast(e.message);
     return;
   }
   ref.read(playerProvider.notifier).forget(track.id);
@@ -152,7 +153,7 @@ Future<void> confirmDeleteSong(BuildContext context, WidgetRef ref, Track track)
     ..invalidate(playlistProvider);
   unawaited(ref.read(likedSongsProvider.notifier).refresh().catchError((Object _) {}));
   unawaited(LyricsAligner.forget(track.id));
-  messenger.showSnackBar(SnackBar(content: Text('"${track.title}" deleted')));
+  messenger.toast('"${track.title}" deleted');
 }
 
 /// Pick a playlist to put [track] in.
@@ -171,9 +172,9 @@ Future<void> showPlaylistPicker(BuildContext context, WidgetRef ref, Track track
           ref
             ..invalidate(playlistsProvider)
             ..invalidate(playlistProvider(playlist.id));
-          messenger.showSnackBar(SnackBar(content: Text('Added to ${playlist.name}')));
+          messenger.toast('Added to ${playlist.name}');
         } on ApiException catch (e) {
-          messenger.showSnackBar(SnackBar(content: Text(e.message)));
+          messenger.toast(e.message);
         }
       },
     ),

@@ -7,6 +7,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/studio_repository.dart';
@@ -121,9 +122,7 @@ class _LobbyScreenState extends ConsumerState<LobbyScreen> {
       Future<void>.delayed(const Duration(milliseconds: 800), () {
         if (!mounted) return;
         setState(() => _countdown = null);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('The singing session isn’t available in this build yet.')),
-        );
+        showChummeToast(context, 'The singing session isn’t available in this build yet.');
       });
     });
   }

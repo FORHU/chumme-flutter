@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/moderation_models.dart';
@@ -92,8 +93,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       if (mounted) setState(() => _done = true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Report not sent. ${e.message}')));
+      showChummeToast(context, 'Report not sent. ${e.message}');
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
