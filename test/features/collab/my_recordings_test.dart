@@ -6,6 +6,7 @@ import 'package:chumme/core/api/api_exception.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/ds/chumme_theme.dart';
+import 'package:chumme/ds/widgets/widgets.dart';
 import 'package:chumme/features/collab/data/music_records.dart';
 import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/collab/providers/player_controller.dart';
@@ -245,7 +246,7 @@ void main() {
       final gate = Completer<List<MusicRecording>>();
       records.onList = () => gate.future;
       await pumpScreen(tester);
-      expect(find.text('Loading recordings...'), findsOneWidget);
+      expect(find.byType(ChummeListSkeleton), findsOneWidget);
 
       gate.complete(const []);
       await tester.pump();

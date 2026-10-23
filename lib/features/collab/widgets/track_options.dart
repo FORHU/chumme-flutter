@@ -9,6 +9,7 @@ import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../data/lyrics_alignment.dart';
 import '../data/music_models.dart';
 import '../data/music_repository.dart';
@@ -205,9 +206,12 @@ class _PlaylistPicker extends ConsumerWidget {
             Divider(height: 1, color: c.borderSubtle),
             Flexible(
               child: playlists.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.all(ChummeSpace.s7),
-                  child: Center(child: CircularProgressIndicator()),
+                loading: () => const ChummeListSkeleton(
+                  label: 'Loading playlists',
+                  count: 3,
+                  leadingSize: 44,
+                  leadingRadius: 8,
+                  padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
                 ),
                 error: (e, _) => Padding(
                   padding: const EdgeInsets.all(ChummeSpace.s6),

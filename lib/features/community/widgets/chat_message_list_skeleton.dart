@@ -7,7 +7,10 @@ import '../../../ds/widgets/widgets.dart';
 /// Bubble-shaped placeholders while a room's history loads, sitting at the
 /// bottom like the real list (RN `ChatMessageListSkeleton`).
 class ChatMessageListSkeleton extends StatelessWidget {
-  const ChatMessageListSkeleton({super.key});
+  const ChatMessageListSkeleton({super.key, this.count = 7});
+
+  /// How many bubbles, up to 7; fewer for a short box like a thread sheet.
+  final int count;
 
   /// Same mix as RN: who sent it, how wide, how many lines.
   static const _rows = [
@@ -38,7 +41,7 @@ class ChatMessageListSkeleton extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            for (final row in _rows)
+            for (final row in _rows.take(count))
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3, vertical: 3),
                 child: Row(

@@ -61,17 +61,15 @@ class RoomList extends ConsumerWidget {
       onRefresh: onRefresh,
       child: studios.when(
         skipLoadingOnReload: true,
-        loading: () => message(
-          Column(
-            spacing: ChummeSpace.s2,
-            children: [
-              const CircularProgressIndicator(),
-              Padding(
-                padding: const EdgeInsets.only(top: ChummeSpace.s2),
-                child: Text('Loading rooms...', style: t.bodyMedium?.copyWith(color: c.textMuted)),
-              ),
-            ],
-          ),
+        // Starts below where the "LIVE NOW" label will sit.
+        loading: () => const ChummeListSkeleton(
+          label: 'Loading rooms',
+          count: 5,
+          leadingSize: 56,
+          leadingRadius: 12,
+          card: true,
+          spacing: ChummeSpace.s2,
+          padding: EdgeInsets.fromLTRB(ChummeSpace.s4, ChummeSpace.s6, ChummeSpace.s4, 0),
         ),
         error: (e, _) => message(
           SizedBox(

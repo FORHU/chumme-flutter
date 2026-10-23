@@ -69,7 +69,23 @@ class _SharedSongScreenState extends ConsumerState<SharedSongScreen> {
             ),
             Expanded(
               child: error == null
-                  ? const Center(child: CircularProgressIndicator())
+                  // The cover and title the song's page opens with.
+                  ? const ChummeSkeleton(
+                      label: 'Loading song',
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            AspectRatio(aspectRatio: 1, child: ChummeSkeletonBar(radius: 8)),
+                            SizedBox(height: 18),
+                            ChummeSkeletonBar(width: 200, height: 22),
+                            SizedBox(height: ChummeSpace.s2),
+                            ChummeSkeletonBar(width: 120, height: 14),
+                          ],
+                        ),
+                      ),
+                    )
                   : ChummeStateView(
                       icon: PhosphorIconsFill.warningCircle,
                       title: "This song isn't available",

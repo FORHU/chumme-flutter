@@ -3,11 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
-import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../data/room_message.dart';
 import '../providers/thread_replies_provider.dart';
 import 'chat_message_bubble.dart';
+import 'chat_message_list_skeleton.dart';
 
 /// A message's replies, in a sheet over the room. Port of RN `ThreadModal.tsx`.
 ///
@@ -56,7 +56,6 @@ class _ThreadSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
     final provider = threadRepliesProvider((roomId: roomId, parentId: parent.id));
     final replies = ref.watch(provider);
@@ -133,7 +132,7 @@ class _ThreadSheet extends ConsumerWidget {
                   ],
                 ),
               ),
-              _ => centered(CircularProgressIndicator(color: c.brandPrimary)),
+              _ => const ChatMessageListSkeleton(count: 3),
             },
           ),
         ],

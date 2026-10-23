@@ -115,8 +115,14 @@ class _SongListScreenState extends ConsumerState<SongListScreen> {
                   onRefresh: () =>
                       ref.refresh(songListProvider.future).then((_) {}, onError: (_) {}),
                   child: songs.when(
-                    loading: () =>
-                        const _Scrollable(child: Center(child: CircularProgressIndicator())),
+                    loading: () => const ChummeListSkeleton(
+                      label: 'Loading songs',
+                      leadingSize: 52,
+                      leadingRadius: 12,
+                      card: true,
+                      spacing: ChummeSpace.s2,
+                      padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
+                    ),
                     error: (e, _) => _Scrollable(
                       child: ChummeStateView(
                         icon: PhosphorIconsFill.warningCircle,

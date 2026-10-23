@@ -44,7 +44,7 @@ class _CollectionPlaceholder extends StatelessWidget {
           ),
           Expanded(
             child: error == null
-                ? const Center(child: CircularProgressIndicator())
+                ? const _CollectionSkeleton()
                 : ChummeStateView(
                     icon: PhosphorIconsFill.warningCircle,
                     title: 'Something went wrong',
@@ -54,6 +54,37 @@ class _CollectionPlaceholder extends StatelessWidget {
                     onRetry: onRetry,
                   ),
           ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Cover, name and songs where [CollectionView] will draw them.
+class _CollectionSkeleton extends StatelessWidget {
+  const _CollectionSkeleton();
+
+  @override
+  Widget build(BuildContext context) => ChummeSkeleton(
+    label: 'Loading songs',
+    child: SingleChildScrollView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: ChummeSpace.s2),
+          const Center(child: ChummeSkeletonBar(width: 220, height: 220, radius: 14)),
+          const SizedBox(height: ChummeSpace.s4),
+          const ChummeSkeletonBar(width: 200, height: 28),
+          const SizedBox(height: ChummeSpace.s2),
+          const ChummeSkeletonBar(width: 110, height: 12),
+          const SizedBox(height: ChummeSpace.s6),
+          for (var i = 0; i < 5; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: ChummeSpace.s2),
+              child: ChummeSkeletonRow(index: i, leadingSize: 40, leadingRadius: 8),
+            ),
         ],
       ),
     ),

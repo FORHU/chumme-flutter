@@ -60,7 +60,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         onRetry: () => ref.invalidate(notificationSettingsProvider),
       );
     } else if (saved == null) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const SettingsListSkeleton(label: 'Loading notification settings');
     } else {
       body = _form(context, saved);
     }
