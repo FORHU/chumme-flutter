@@ -5,6 +5,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'app/app.dart';
 import 'app/env.dart';
+import 'core/logging/redact.dart';
 import 'features/collab/providers/media_controls.dart';
 import 'features/collab/providers/player_controller.dart';
 import 'features/settings/data/app_version.dart';
@@ -33,7 +34,9 @@ Future<void> main() async {
       options
         ..dsn = Env.sentryDsn
         ..environment = Env.appEnv
-        ..tracesSampleRate = Env.appEnv == 'production' ? 0.2 : 1.0;
+        ..tracesSampleRate = Env.appEnv == 'production' ? 0.2 : 1.0
+        ..beforeSend = scrubSentryEvent
+        ..beforeBreadcrumb = scrubBreadcrumb;
     },
     appRunner: () async {
       // The user is set by AuthSession on sign-in. `app_version` matches what
