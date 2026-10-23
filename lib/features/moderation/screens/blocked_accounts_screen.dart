@@ -60,7 +60,13 @@ class _BlockedAccountsScreenState extends ConsumerState<BlockedAccountsScreen> {
     if (list != null && list.isNotEmpty) {
       body = _BlockedList(accounts: list, onRefresh: _refresh);
     } else if (blocked.isLoading) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const ChummeListSkeleton(
+        label: 'Loading blocked accounts',
+        count: 5,
+        leadingSize: 44,
+        leadingRadius: 22,
+        padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s6, vertical: ChummeSpace.s3),
+      );
     } else if (blocked.hasError && list == null) {
       body = ChummeStateView(
         icon: PhosphorIconsRegular.cloudSlash,

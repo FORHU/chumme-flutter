@@ -125,7 +125,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
         onRetry: () => ref.invalidate(privacySettingsProvider),
       );
     } else if (saved == null) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const SettingsListSkeleton(label: 'Loading privacy settings');
     } else {
       body = _form(context, saved);
     }

@@ -329,9 +329,11 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
                 style: t.titleSmall,
               ),
               library.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.all(ChummeSpace.s5),
-                  child: Center(child: CircularProgressIndicator()),
+                loading: () => const ChummeListSkeleton(
+                  label: 'Loading songs',
+                  count: 5,
+                  leadingSize: 40,
+                  leadingRadius: 8,
                 ),
                 error: (e, _) => Text(
                   e is ApiException ? e.message : 'Could not load songs.',
@@ -422,9 +424,11 @@ class _AddSongsState extends ConsumerState<_AddSongs> {
           children: [
             Text('Add songs', style: t.titleLarge),
             library.when(
-              loading: () => const Padding(
-                padding: EdgeInsets.all(ChummeSpace.s5),
-                child: Center(child: CircularProgressIndicator()),
+              loading: () => const ChummeListSkeleton(
+                label: 'Loading songs',
+                count: 5,
+                leadingSize: 40,
+                leadingRadius: 8,
               ),
               error: (e, _) => Text(
                 e is ApiException ? e.message : 'Could not load songs.',

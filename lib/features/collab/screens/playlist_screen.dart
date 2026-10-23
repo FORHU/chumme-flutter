@@ -324,7 +324,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
               color: c.brandPrimary,
               onRefresh: _refresh,
               child: library.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => const ChummeListSkeleton(
+                  label: 'Loading songs',
+                  padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
+                ),
                 error: (_, _) => const SizedBox.shrink(),
                 data: (items) {
                   final sorted = _sort.apply(items);
@@ -349,7 +352,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
             padding: const EdgeInsets.all(ChummeSpace.s4),
             children: [for (final a in items) Center(child: _ArtistCard(artist: a, size: 100))],
           ),
-          orElse: () => const Center(child: CircularProgressIndicator()),
+          orElse: () => const ShelfGridSkeleton(
+            label: 'Loading artists',
+            size: 100,
+            aspectRatio: 0.9,
+            round: true,
+          ),
         ),
       ),
       LibraryTab.albums => RefreshIndicator(
@@ -362,7 +370,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
             padding: const EdgeInsets.all(ChummeSpace.s4),
             children: [for (final a in items) Center(child: _AlbumCard(album: a, size: 110))],
           ),
-          orElse: () => const Center(child: CircularProgressIndicator()),
+          orElse: () =>
+              const ShelfGridSkeleton(label: 'Loading albums', size: 110, aspectRatio: 0.8),
         ),
       ),
       LibraryTab.playlists => scrolling([const SizedBox(height: ChummeSpace.s2), playlistList]),

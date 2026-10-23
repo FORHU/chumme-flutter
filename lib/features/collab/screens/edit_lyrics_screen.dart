@@ -163,7 +163,17 @@ class _EditLyricsScreenState extends ConsumerState<EditLyricsScreen> {
         ),
       );
     } else if (!_loaded) {
-      body = const Center(child: CircularProgressIndicator());
+      // The editor's box, at the height of its ten empty lines.
+      body = const ChummeSkeleton(
+        label: 'Loading lyrics',
+        child: Padding(
+          padding: EdgeInsets.all(ChummeSpace.s4),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ChummeSkeletonBar(height: 240, radius: ChummeRadius.md),
+          ),
+        ),
+      );
     } else {
       body = ListView(
         padding: const EdgeInsets.all(ChummeSpace.s4),

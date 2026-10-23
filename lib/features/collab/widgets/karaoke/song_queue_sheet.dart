@@ -520,7 +520,12 @@ class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
         ),
         Expanded(
           child: _loading
-              ? Center(child: CircularProgressIndicator(color: c.brandPrimary))
+              ? const ChummeListSkeleton(
+                  label: 'Loading songs',
+                  leadingSize: 44,
+                  leadingRadius: 8,
+                  padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s5),
+                )
               : _songs.isEmpty
               ? Center(
                   child: Column(

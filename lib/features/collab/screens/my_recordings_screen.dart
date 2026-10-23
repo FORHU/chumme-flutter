@@ -236,12 +236,20 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
 
     final Widget list;
     if (records.isLoading && !records.hasValue) {
-      list = const _Message(loading: true);
+      list = const ChummeListSkeleton(
+        label: 'Loading recordings',
+        count: 5,
+        leadingSize: 52,
+        leadingRadius: 10,
+        card: true,
+        spacing: 10,
+        padding: EdgeInsets.all(20),
+      );
     } else if (items.isEmpty && records.hasError) {
       // The banner says why; "no recordings" would be a claim it can't make.
       list = const SizedBox.shrink();
     } else if (items.isEmpty) {
-      list = const _Message(loading: false);
+      list = const _Message();
     } else {
       list = ListView.builder(
         padding: const EdgeInsets.all(20),
@@ -326,7 +334,7 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
                 child: RefreshIndicator(
                   color: c.brandPrimary,
                   onRefresh: notifier.refresh,
-                  child: list is ListView
+                  child: list is ListView || list is ChummeListSkeleton
                       ? list
                       // Pull-to-refresh needs something scrollable, even when
                       // there's nothing to list.
@@ -349,32 +357,13 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
   }
 }
 
-/// Loading, or nothing recorded yet. RN `MusicRecordsList.renderEmpty`.
+/// Nothing recorded yet. RN `MusicRecordsList.renderEmpty`.
 class _Message extends StatelessWidget {
-  const _Message({required this.loading});
-
-  final bool loading;
+  const _Message();
 
   @override
   Widget build(BuildContext context) {
-    final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
-    if (loading) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 80),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: ChummeSpace.s4,
-          children: [
-            CircularProgressIndicator(color: c.brandPrimary),
-            Text(
-              'Loading recordings...',
-              style: t.bodyMedium?.copyWith(color: ChummePalette.white.withValues(alpha: 0.5)),
-            ),
-          ],
-        ),
-      );
-    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 80, horizontal: ChummeSpace.s5),
       child: Column(

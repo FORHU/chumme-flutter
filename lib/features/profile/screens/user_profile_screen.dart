@@ -219,14 +219,7 @@ class _ProfileBody extends ConsumerWidget {
         ),
       ];
     } else {
-      content = const [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.all(ChummeSpace.s7),
-            child: Center(child: CircularProgressIndicator()),
-          ),
-        ),
-      ];
+      content = const [SliverToBoxAdapter(child: _PostGridSkeleton(gap: _gridGap))];
     }
 
     return NotificationListener<ScrollNotification>(
@@ -479,34 +472,43 @@ class _HeaderSkeleton extends StatelessWidget {
   const _HeaderSkeleton();
 
   @override
-  Widget build(BuildContext context) {
-    final fill = context.chumme.colors.textPrimary.withValues(alpha: 0.08);
-    Widget bar(double width, double height) => Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(6)),
-    );
-
-    return Semantics(
-      label: 'Loading profile',
-      child: ExcludeSemantics(
-        child: Padding(
-          padding: const EdgeInsets.only(top: ChummeSpace.s6),
-          child: Column(
-            children: [
-              Container(
-                width: ChummeAvatarSize.xl,
-                height: ChummeAvatarSize.xl,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: fill),
-              ),
-              const SizedBox(height: ChummeSpace.s4),
-              bar(160, 20),
-              const SizedBox(height: ChummeSpace.s2),
-              bar(96, 14),
-            ],
+  Widget build(BuildContext context) => const ChummeSkeleton(
+    label: 'Loading profile',
+    child: Padding(
+      padding: EdgeInsets.only(top: ChummeSpace.s6),
+      child: Column(
+        children: [
+          ChummeSkeletonBar(
+            width: ChummeAvatarSize.xl,
+            height: ChummeAvatarSize.xl,
+            radius: ChummeAvatarSize.xl / 2,
           ),
-        ),
+          SizedBox(height: ChummeSpace.s4),
+          ChummeSkeletonBar(width: 160, height: 20),
+          SizedBox(height: ChummeSpace.s2),
+          ChummeSkeletonBar(width: 96, height: 14),
+        ],
       ),
-    );
-  }
+    ),
+  );
+}
+
+/// Two rows of tiles where the posts grid will be.
+class _PostGridSkeleton extends StatelessWidget {
+  const _PostGridSkeleton({required this.gap});
+
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) => ChummeSkeleton(
+    label: 'Loading posts',
+    child: GridView.count(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      crossAxisCount: 3,
+      mainAxisSpacing: gap,
+      crossAxisSpacing: gap,
+      children: [for (var i = 0; i < 6; i++) const ChummeSkeletonBar(radius: 0)],
+    ),
+  );
 }
