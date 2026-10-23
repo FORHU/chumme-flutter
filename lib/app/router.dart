@@ -47,6 +47,8 @@ import '../features/settings/screens/security_login_screen.dart';
 import '../features/settings/screens/settings_screen.dart';
 import '../features/shell/home_shell.dart';
 import '../features/shell/splash_screen.dart';
+import '../features/sports/data/sport_models.dart';
+import '../features/sports/screens/match_room_screen.dart';
 import '../features/sports/screens/sports_screen.dart';
 import 'deep_links.dart';
 
@@ -106,6 +108,7 @@ abstract final class Routes {
   static const myRecordings = '/my-recordings'; // RN app/(collaboration)/my-recordings.tsx
   static const user = '/user'; // ?userId=&username=, RN app/user/[userId].tsx
   static const report = '/report'; // see [reportLocation], RN app/report.tsx
+  static const matchRoom = '/match-room'; // see [matchRoomLocation], RN sports/match.tsx
 
   // Dev tools (debug builds only)
   static const apiCheck = '/dev/api-check';
@@ -212,6 +215,11 @@ abstract final class Routes {
     'keyPassword': keyPassword,
     'queueSongIds': queueSongIds.join(','),
   });
+
+  /// A fixture's match room, on [sideTeamId] if a team's crest was tapped.
+  /// Push the [SportFixture] as `extra` so the board draws straight away.
+  static String matchRoomLocation(String eventId, {String? sideTeamId}) =>
+      _compact(matchRoom, {'eventId': eventId, 'side': sideTeamId});
 
   /// [username] fills the app bar while the profile loads.
   static String userLocation(String userId, {String? username}) => withQuery(user, {
@@ -402,6 +410,15 @@ final routerProvider = Provider<GoRouter>((ref) {
             preview: q['preview'],
           );
         },
+      ),
+      // Over the tabs, as RN hides the tab bar here: it would sit on the mic.
+      GoRoute(
+        path: Routes.matchRoom,
+        builder: (_, state) => MatchRoomScreen(
+          eventId: state.uri.queryParameters['eventId'] ?? '',
+          preferredTeamId: _nonEmpty(state.uri.queryParameters['side']),
+          seed: state.extra is SportFixture ? state.extra! as SportFixture : null,
+        ),
       ),
       if (kDebugMode) GoRoute(path: Routes.apiCheck, builder: (_, _) => const ApiCheckScreen()),
       if (kDebugMode)

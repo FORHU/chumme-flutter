@@ -12,6 +12,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
@@ -155,26 +156,14 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
   }
 
   Future<void> _confirmDelete(MusicRecording recording) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete Recording'),
-        content: const Text(
-          'Are you sure you want to delete this recording? This action cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete', style: TextStyle(color: ChummePalette.coral400)),
-          ),
-        ],
-      ),
+    final ok = await showChummeConfirm(
+      context,
+      title: 'Delete Recording',
+      message: 'Are you sure you want to delete this recording? This action cannot be undone.',
+      confirmLabel: 'Delete',
+      destructive: true,
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
 
     await _stopIfActive(recording.id);
     try {

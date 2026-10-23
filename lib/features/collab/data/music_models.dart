@@ -300,6 +300,9 @@ class Playlist {
   String? get artworkUrl => coverUrl ?? tracks.map((t) => t.coverUrl).nonNulls.firstOrNull;
   double get totalSeconds => tracks.fold(0, (sum, t) => sum + (t.durationSeconds ?? 0));
 
+  Playlist withTracks(List<Track> tracks) =>
+      Playlist(id: id, name: name, description: description, coverUrl: coverUrl, tracks: tracks);
+
   factory Playlist.fromJson(Json json) {
     // The track list is under a different key depending on the endpoint.
     final raw = [

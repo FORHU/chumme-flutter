@@ -10,6 +10,7 @@ import '../../../core/auth/auth_session.dart';
 import '../../../core/files/device_files.dart';
 import '../../../core/files/file_upload_repository.dart';
 import '../../../core/logging/logger.dart';
+import '../../../ds/sheets.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../auth/data/auth_validation.dart';
@@ -32,13 +33,8 @@ import 'profile_cover.dart';
 ///   it's kept on this phone (see `coverSavesToServer`). Once it goes to the
 ///   server it saves before the rest, in its own request, so a refused cover
 ///   leaves your name and photo untouched.
-Future<bool?> showEditProfileSheet(BuildContext context) => showModalBottomSheet<bool>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  builder: (_) => const _EditProfileForm(),
-);
+Future<bool?> showEditProfileSheet(BuildContext context) =>
+    showChummeSheet<bool>(context, builder: (_) => const _EditProfileForm());
 
 class _EditProfileForm extends ConsumerStatefulWidget {
   const _EditProfileForm();
@@ -267,78 +263,75 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s5),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: ChummeSpace.s3,
-          children: [
-            Text('Edit profile', style: t.titleLarge),
-            _headerPreview(context),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: ChummeSpace.s2,
-              runSpacing: ChummeSpace.s2,
-              children: [
-                ChummeButton(
-                  label: 'Change cover',
-                  size: ChummeButtonSize.sm,
-                  variant: ChummeButtonVariant.secondary,
-                  onPressed: _saving ? null : _pickCover,
-                ),
-                ChummeButton(
-                  label: 'Change photo',
-                  size: ChummeButtonSize.sm,
-                  variant: ChummeButtonVariant.secondary,
-                  onPressed: _saving ? null : _pickPhoto,
-                ),
-              ],
-            ),
-            TextField(
-              controller: _name,
-              enabled: !_saving,
-              maxLength: AuthLimits.maxName,
-              textInputAction: TextInputAction.next,
-              textCapitalization: TextCapitalization.words,
-              onChanged: (_) {
-                if (_nameError != null) setState(() => _nameError = null);
-              },
-              decoration: InputDecoration(
-                labelText: 'Name',
-                hintText: 'Add your name',
-                counterText: '',
-                errorText: _nameError,
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: ChummeSpace.s3,
+        children: [
+          Text('Edit profile', style: t.titleLarge),
+          _headerPreview(context),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: ChummeSpace.s2,
+            runSpacing: ChummeSpace.s2,
+            children: [
+              ChummeButton(
+                label: 'Change cover',
+                size: ChummeButtonSize.sm,
+                variant: ChummeButtonVariant.secondary,
+                onPressed: _saving ? null : _pickCover,
               ),
-            ),
-            TextField(
-              controller: _username,
-              enabled: !_saving,
-              maxLength: AuthLimits.maxUsername,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: TextInputAction.done,
-              onChanged: (_) {
-                if (_usernameError != null) setState(() => _usernameError = null);
-              },
-              onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                labelText: 'Username',
-                hintText: 'Add username',
-                counterText: '',
-                errorText: _usernameError,
-                errorMaxLines: 3,
+              ChummeButton(
+                label: 'Change photo',
+                size: ChummeButtonSize.sm,
+                variant: ChummeButtonVariant.secondary,
+                onPressed: _saving ? null : _pickPhoto,
               ),
+            ],
+          ),
+          TextField(
+            controller: _name,
+            enabled: !_saving,
+            maxLength: AuthLimits.maxName,
+            textInputAction: TextInputAction.next,
+            textCapitalization: TextCapitalization.words,
+            onChanged: (_) {
+              if (_nameError != null) setState(() => _nameError = null);
+            },
+            decoration: InputDecoration(
+              labelText: 'Name',
+              hintText: 'Add your name',
+              counterText: '',
+              errorText: _nameError,
             ),
-            if (_failure != null)
-              Semantics(
-                liveRegion: true,
-                child: Text(_failure!, style: t.bodySmall?.copyWith(color: ChummePalette.coral400)),
-              ),
-            ChummeButton(label: 'Save', loading: _saving, onPressed: _saving ? null : _submit),
-          ],
-        ),
+          ),
+          TextField(
+            controller: _username,
+            enabled: !_saving,
+            maxLength: AuthLimits.maxUsername,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) {
+              if (_usernameError != null) setState(() => _usernameError = null);
+            },
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              labelText: 'Username',
+              hintText: 'Add username',
+              counterText: '',
+              errorText: _usernameError,
+              errorMaxLines: 3,
+            ),
+          ),
+          if (_failure != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(_failure!, style: t.bodySmall?.copyWith(color: ChummePalette.coral400)),
+            ),
+          ChummeButton(label: 'Save', loading: _saving, onPressed: _saving ? null : _submit),
+        ],
       ),
     );
   }

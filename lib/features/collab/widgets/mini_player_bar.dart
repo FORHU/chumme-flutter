@@ -9,6 +9,7 @@ import '../../../ds/tokens.dart';
 import '../providers/liked_songs.dart';
 import '../providers/player_controller.dart';
 import 'artwork.dart';
+import 'track_options.dart';
 
 /// What's playing, docked above the tab bar while you browse the library:
 /// artwork, title, like / play / next, and a thin progress line. Tap it for the
@@ -94,7 +95,7 @@ class MiniPlayerBar extends ConsumerWidget {
                         button(
                           isLiked ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
                           isLiked ? 'Unlike song' : 'Like song',
-                          () => ref.read(likedSongsProvider.notifier).toggle(track),
+                          () => toggleLike(context, ref, track),
                           color: isLiked ? c.brandPrimary : null,
                         ),
                         button(

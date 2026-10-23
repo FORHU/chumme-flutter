@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../../core/logging/logger.dart';
 import '../../../../ds/chumme_theme.dart';
+import '../../../../ds/sheets.dart';
 import '../../../../ds/tokens.dart';
 import '../../../../ds/widgets/widgets.dart';
 import '../../data/music_models.dart';
@@ -30,12 +31,7 @@ class ActiveSong {
 /// (for singers and the host) a way to add songs. The host can remove songs and
 /// play the next one. RN `SongQueueSheet`.
 Future<void> showSongQueueSheet(BuildContext context, {required KaraokeArgs args}) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _SongQueueSheet(args: args),
-    );
+    showChummeSheet<void>(context, builder: (_) => _SongQueueSheet(args: args));
 
 class _SongQueueSheet extends ConsumerStatefulWidget {
   const _SongQueueSheet({required this.args});
@@ -58,40 +54,38 @@ class _SongQueueSheetState extends ConsumerState<_SongQueueSheet> {
     final host = state.role == StudioRole.producer;
     final canAdd = state.role != StudioRole.listener;
 
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.6,
-        child: _searching
-            ? _QueueSongSearch(
-                queue: state.queue,
-                onBack: () => setState(() => _searching = false),
-                onAdd: (musicId) {
-                  controller.queueSong(musicId);
-                  setState(() => _searching = false);
-                },
-              )
-            : _QueueList(
-                queue: state.queue,
-                activeSong: song == null
-                    ? null
-                    : ActiveSong(
-                        id: song.id,
-                        title: song.title,
-                        artist: song.artist,
-                        coverUrl: song.coverUrl,
-                      ),
-                canManage: host,
-                canAddSongs: canAdd,
-                hasRequestedSinger: state.hasRequestedSinger,
-                onOpenSearch: () => setState(() => _searching = true),
-                onRemove: controller.removeQueued,
-                onPlayNext: () {
-                  controller.playNext();
-                  Navigator.of(context).pop();
-                },
-                onRequestSinger: controller.requestSinger,
-              ),
-      ),
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.6,
+      child: _searching
+          ? _QueueSongSearch(
+              queue: state.queue,
+              onBack: () => setState(() => _searching = false),
+              onAdd: (musicId) {
+                controller.queueSong(musicId);
+                setState(() => _searching = false);
+              },
+            )
+          : _QueueList(
+              queue: state.queue,
+              activeSong: song == null
+                  ? null
+                  : ActiveSong(
+                      id: song.id,
+                      title: song.title,
+                      artist: song.artist,
+                      coverUrl: song.coverUrl,
+                    ),
+              canManage: host,
+              canAddSongs: canAdd,
+              hasRequestedSinger: state.hasRequestedSinger,
+              onOpenSearch: () => setState(() => _searching = true),
+              onRemove: controller.removeQueued,
+              onPlayNext: () {
+                controller.playNext();
+                Navigator.of(context).pop();
+              },
+              onRequestSinger: controller.requestSinger,
+            ),
     );
   }
 }

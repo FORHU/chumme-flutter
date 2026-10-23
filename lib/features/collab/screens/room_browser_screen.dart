@@ -12,6 +12,8 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
+import '../../../ds/sheets.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
@@ -137,11 +139,8 @@ class _RoomBrowserScreenState extends ConsumerState<RoomBrowserScreen> {
     if (studio.isPrivate && !isOwner) {
       // Guests need the code. The sheet joins with it, and closes only once
       // that works.
-      final code = await showModalBottomSheet<String>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        useSafeArea: true,
+      final code = await showChummeSheet<String>(
+        context,
         builder: (_) =>
             RoomCodeSheet(studio: studio, song: song, join: (code) => _tryJoin(studio, code)),
       );
@@ -195,24 +194,14 @@ class _RoomBrowserScreenState extends ConsumerState<RoomBrowserScreen> {
 
   Future<void> _delete(Studio studio) async {
     unawaited(HapticFeedback.mediumImpact());
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete this room?'),
-        content: Text('"${studio.name}" closes for everyone in it. This can\'t be undone.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete', style: TextStyle(color: ChummePalette.coral400)),
-          ),
-        ],
-      ),
+    final ok = await showChummeConfirm(
+      context,
+      title: 'Delete this room?',
+      message: '"${studio.name}" closes for everyone in it. This can\'t be undone.',
+      confirmLabel: 'Delete',
+      destructive: true,
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
 
     setState(() => _deletingId = studio.id);
     try {

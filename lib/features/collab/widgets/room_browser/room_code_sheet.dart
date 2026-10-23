@@ -78,12 +78,7 @@ class _RoomCodeSheetState extends State<RoomCodeSheet> {
     );
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        ChummeSpace.s5,
-        0,
-        ChummeSpace.s5,
-        MediaQuery.viewInsetsOf(context).bottom + ChummeSpace.s6,
-      ),
+      padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s6),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

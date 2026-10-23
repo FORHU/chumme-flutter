@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/auth_validation.dart';
@@ -492,11 +493,5 @@ class AuthErrorText extends StatelessWidget {
 
 /// RN `useGlobalModal().showError`: a blocking message for errors that don't
 /// belong to one field (no connection, server down).
-Future<void> showAuthError(BuildContext context, String message) => showDialog<void>(
-  context: context,
-  builder: (context) => AlertDialog(
-    title: const Text('Something went wrong'),
-    content: Text(message),
-    actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
-  ),
-);
+Future<void> showAuthError(BuildContext context, String message) =>
+    showChummeNotice(context, title: 'Something went wrong', message: message);

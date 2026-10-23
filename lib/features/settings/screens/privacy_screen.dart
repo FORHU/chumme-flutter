@@ -7,6 +7,8 @@ import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
+import '../../../ds/sheets.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
@@ -36,10 +38,8 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
   bool _deleting = false;
 
   Future<void> _pickAudience(Audience audience, String current) async {
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
+    final picked = await showChummeSheet<String>(
+      context,
       builder: (_) => _AudienceSheet(sheet: audienceSheets[audience]!, selected: current),
     );
     if (picked == null || picked == current) return;
@@ -49,21 +49,25 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
   /// Irreversible, so it takes two deliberate confirmations (RN).
   Future<void> _deleteAccount() async {
     final email = ref.read(currentUserProvider)?.email ?? '';
-    final first = await _confirm(
+    final first = await showChummeConfirm(
+      context,
       title: 'Delete your account?',
       message:
           'This permanently removes your Chumme profile, recordings and collaborations. '
           'It cannot be undone.',
-      confirm: 'Continue',
+      confirmLabel: 'Continue',
+      destructive: true,
     );
     if (!first || !mounted) return;
-    final second = await _confirm(
+    final second = await showChummeConfirm(
+      context,
       title: 'This cannot be undone',
       message: email.isNotEmpty
           ? '$email will lose access to Chumme immediately and permanently. Are you certain?'
           : 'You will lose access to Chumme immediately and permanently. Are you certain?',
-      confirm: 'Delete permanently',
-      cancel: 'Keep my account',
+      confirmLabel: 'Delete permanently',
+      cancelLabel: 'Keep my account',
+      destructive: true,
     );
     if (!second || !mounted) return;
 
@@ -82,30 +86,6 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
       await ref.read(authSessionProvider.notifier).signOut();
       if (mounted) setState(() => _deleting = false);
     }
-  }
-
-  Future<bool> _confirm({
-    required String title,
-    required String message,
-    required String confirm,
-    String cancel = 'Cancel',
-  }) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(cancel)),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(confirm),
-          ),
-        ],
-      ),
-    );
-    return ok ?? false;
   }
 
   @override
@@ -220,51 +200,49 @@ class _AudienceSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(ChummeSpace.s3, 0, ChummeSpace.s3, ChummeSpace.s4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(sheet.title, style: t.titleMedium?.copyWith(color: c.textPrimary)),
-                  ),
-                  Text(sheet.subtitle, style: t.bodySmall?.copyWith(color: c.textMuted)),
-                ],
-              ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(ChummeSpace.s3, 0, ChummeSpace.s3, ChummeSpace.s4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(sheet.title, style: t.titleMedium?.copyWith(color: c.textPrimary)),
+                ),
+                Text(sheet.subtitle, style: t.bodySmall?.copyWith(color: c.textMuted)),
+              ],
             ),
-            const SizedBox(height: ChummeSpace.s3),
-            RadioGroup<String>(
-              groupValue: selected,
-              onChanged: (v) => Navigator.pop(context, v),
-              child: Column(
-                children: [
-                  for (final option in sheet.options)
-                    RadioListTile<String>(
-                      value: option.value,
-                      title: Text(option.value, style: t.bodyLarge),
-                      subtitle: Text(
-                        option.description,
-                        style: t.bodySmall?.copyWith(color: c.textMuted),
-                      ),
-                      controlAffinity: ListTileControlAffinity.trailing,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(ChummeRadius.md),
-                      ),
+          ),
+          const SizedBox(height: ChummeSpace.s3),
+          RadioGroup<String>(
+            groupValue: selected,
+            onChanged: (v) => Navigator.pop(context, v),
+            child: Column(
+              children: [
+                for (final option in sheet.options)
+                  RadioListTile<String>(
+                    value: option.value,
+                    title: Text(option.value, style: t.bodyLarge),
+                    subtitle: Text(
+                      option.description,
+                      style: t.bodySmall?.copyWith(color: c.textMuted),
                     ),
-                ],
-              ),
+                    controlAffinity: ListTileControlAffinity.trailing,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(ChummeRadius.md),
+                    ),
+                  ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

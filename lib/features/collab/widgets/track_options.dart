@@ -8,6 +8,8 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
+import '../../../ds/sheets.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
@@ -17,6 +19,7 @@ import '../data/music_repository.dart';
 import '../providers/library_providers.dart';
 import '../providers/liked_songs.dart';
 import '../providers/player_controller.dart';
+import '../providers/playlist_edits.dart';
 import 'artwork.dart';
 import 'options_sheet.dart';
 
@@ -82,7 +85,7 @@ Future<void> showTrackOptions(
       SheetAction(
         icon: isLiked ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
         label: isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs',
-        onPressed: () => ref.read(likedSongsProvider.notifier).toggle(track),
+        onPressed: () => toggleLike(context, ref, track),
       ),
       SheetAction(
         icon: PhosphorIconsRegular.plusCircle,
@@ -111,31 +114,35 @@ Future<void> showTrackOptions(
   );
 }
 
+/// Likes or unlikes [track]. The heart changes at once; if the server
+/// refuses, it goes back and a toast says so.
+Future<void> toggleLike(BuildContext context, WidgetRef ref, Track track) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final wasLiked = ref.read(likedIdsProvider).contains(track.id);
+  try {
+    await ref.read(likedSongsProvider.notifier).toggle(track);
+  } on Object catch (e) {
+    final what = wasLiked
+        ? 'Could not remove "${track.title}" from Liked Songs.'
+        : 'Could not add "${track.title}" to Liked Songs.';
+    messenger.toast(e is ApiException ? '$what ${e.message}' : what);
+  }
+}
+
 /// Asks, then deletes [track] from the catalogue for everyone. It leaves the
 /// player, the queue and every list that showed it.
 Future<void> confirmDeleteSong(BuildContext context, WidgetRef ref, Track track) async {
   final messenger = ScaffoldMessenger.of(context);
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Delete Song'),
-      content: Text(
+  final ok = await showChummeConfirm(
+    context,
+    title: 'Delete Song',
+    message:
         'Delete "${track.title}"? It will be removed for everyone, including from '
         'playlists. This cannot be undone.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('Delete', style: TextStyle(color: ChummePalette.coral400)),
-        ),
-      ],
-    ),
+    confirmLabel: 'Delete',
+    destructive: true,
   );
-  if (ok != true) return;
+  if (!ok) return;
 
   try {
     await ref.read(musicRepositoryProvider).deleteMusic(track.id);
@@ -156,25 +163,24 @@ Future<void> confirmDeleteSong(BuildContext context, WidgetRef ref, Track track)
   messenger.toast('"${track.title}" deleted');
 }
 
-/// Pick a playlist to put [track] in.
+/// Pick a playlist to put [track] in. It shows there at once; if the server
+/// refuses, it comes off again and a toast says so.
 Future<void> showPlaylistPicker(BuildContext context, WidgetRef ref, Track track) {
   final messenger = ScaffoldMessenger.of(context);
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
+  final edits = ref.read(playlistEditsProvider);
+  return showChummeSheet<void>(
+    context,
+    maxHeightFactor: 0.7,
     builder: (sheetContext) => _PlaylistPicker(
       track: track,
       onPicked: (playlist) async {
         Navigator.of(sheetContext).pop();
+        messenger.toast('Added to ${playlist.name}');
         try {
-          await ref.read(musicRepositoryProvider).addTrack(playlist.id, track.id);
-          ref
-            ..invalidate(playlistsProvider)
-            ..invalidate(playlistProvider(playlist.id));
-          messenger.toast('Added to ${playlist.name}');
-        } on ApiException catch (e) {
-          messenger.toast(e.message);
+          await edits.add(playlist.id, [track]);
+        } on Object catch (e) {
+          final what = 'Could not add "${track.title}" to ${playlist.name}.';
+          messenger.toast(e is ApiException ? '$what ${e.message}' : what);
         }
       },
     ),
@@ -193,64 +199,59 @@ class _PlaylistPicker extends ConsumerWidget {
     final t = Theme.of(context).textTheme;
     final playlists = ref.watch(playlistsProvider);
 
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s3),
-              child: Text('Add "${track.title}" to', style: t.titleSmall),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s3),
+          child: Text('Add "${track.title}" to', style: t.titleSmall),
+        ),
+        Divider(height: 1, color: c.borderSubtle),
+        Flexible(
+          child: playlists.when(
+            loading: () => const ChummeListSkeleton(
+              label: 'Loading playlists',
+              count: 3,
+              leadingSize: 44,
+              leadingRadius: 8,
+              padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
             ),
-            Divider(height: 1, color: c.borderSubtle),
-            Flexible(
-              child: playlists.when(
-                loading: () => const ChummeListSkeleton(
-                  label: 'Loading playlists',
-                  count: 3,
-                  leadingSize: 44,
-                  leadingRadius: 8,
-                  padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
-                ),
-                error: (e, _) => Padding(
-                  padding: const EdgeInsets.all(ChummeSpace.s6),
-                  child: Text(
-                    e is ApiException ? e.message : 'Could not load your playlists.',
-                    style: t.bodyMedium?.copyWith(color: c.textMuted),
-                  ),
-                ),
-                data: (items) => items.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.all(ChummeSpace.s6),
-                        child: Text(
-                          'You have no playlists yet. Create one from your library.',
-                          style: t.bodyMedium?.copyWith(color: c.textMuted),
-                        ),
-                      )
-                    : ListView(
-                        shrinkWrap: true,
-                        children: [
-                          for (final p in items)
-                            ListTile(
-                              leading: Artwork(
-                                imageUrl: p.artworkUrl,
-                                size: 44,
-                                radius: 8,
-                                fallbackKey: p.name,
-                              ),
-                              title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              subtitle: Text('${p.trackCount} songs'),
-                              onTap: () => onPicked(p),
-                            ),
-                        ],
-                      ),
+            error: (e, _) => Padding(
+              padding: const EdgeInsets.all(ChummeSpace.s6),
+              child: Text(
+                e is ApiException ? e.message : 'Could not load your playlists.',
+                style: t.bodyMedium?.copyWith(color: c.textMuted),
               ),
             ),
-          ],
+            data: (items) => items.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(ChummeSpace.s6),
+                    child: Text(
+                      'You have no playlists yet. Create one from your library.',
+                      style: t.bodyMedium?.copyWith(color: c.textMuted),
+                    ),
+                  )
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final p in items)
+                        ListTile(
+                          leading: Artwork(
+                            imageUrl: p.artworkUrl,
+                            size: 44,
+                            radius: 8,
+                            fallbackKey: p.name,
+                          ),
+                          title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text('${p.trackCount} songs'),
+                          onTap: () => onPicked(p),
+                        ),
+                    ],
+                  ),
+          ),
         ),
-      ),
+      ],
     );
   }
 }

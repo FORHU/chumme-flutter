@@ -15,6 +15,9 @@ abstract final class StorageKeys {
   /// outside `constants/StorageKeys.ts`).
   static const sportsSelectedLeague = 'sports_selected_league';
 
+  /// The side picked in a fixture's match room (RN `useMatchSide`'s key).
+  static String sportsSide(String eventId) => 'sports_side_$eventId';
+
   /// The music player's queue and place. RN's zustand `persist` name.
   static const playerSession = 'player-store';
 

@@ -10,6 +10,7 @@ import '../../../app/router.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
@@ -89,24 +90,15 @@ class _RoomOverviewScreenState extends ConsumerState<RoomOverviewScreen> {
 
     final owner = _isOwner(members);
     if (owner) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Close this room?'),
-          content: const Text('You started it, so leaving closes it for everyone.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Stay'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Close room', style: TextStyle(color: ChummePalette.coral400)),
-            ),
-          ],
-        ),
+      final ok = await showChummeConfirm(
+        context,
+        title: 'Close this room?',
+        message: 'You started it, so leaving closes it for everyone.',
+        confirmLabel: 'Close room',
+        cancelLabel: 'Stay',
+        destructive: true,
       );
-      if (ok != true || !mounted) return;
+      if (!ok || !mounted) return;
     }
 
     setState(() => _leaving = true);

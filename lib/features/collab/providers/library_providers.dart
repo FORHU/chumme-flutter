@@ -44,16 +44,45 @@ final artistsProvider = FutureProvider.autoDispose<List<ArtistGroup>>((ref) asyn
   return withTitleArtists(server, await library ?? const []);
 }, retry: _noRetry);
 
-final playlistsProvider = FutureProvider.autoDispose<List<Playlist>>(
-  (ref) => ref.watch(musicRepositoryProvider).playlists(),
+final playlistsProvider = AsyncNotifierProvider.autoDispose<Playlists, List<Playlist>>(
+  Playlists.new,
   retry: _noRetry,
 );
 
+class Playlists extends AsyncNotifier<List<Playlist>> {
+  @override
+  Future<List<Playlist>> build() => ref.watch(musicRepositoryProvider).playlists();
+
+  /// Shows [change] to playlist [id] before the server has it. Nothing until
+  /// the list has loaded. `playlist_edits.dart` uses it.
+  void edit(String id, Playlist Function(Playlist playlist) change) {
+    final playlists = state.value;
+    if (playlists == null) return;
+    state = AsyncData([for (final p in playlists) p.id == id ? change(p) : p]);
+  }
+}
+
 /// One playlist with its tracks.
-final playlistProvider = FutureProvider.autoDispose.family<Playlist, String>(
-  (ref, id) => ref.watch(musicRepositoryProvider).playlist(id),
+final playlistProvider = AsyncNotifierProvider.autoDispose.family<PlaylistDetail, Playlist, String>(
+  PlaylistDetail.new,
   retry: _noRetry,
 );
+
+class PlaylistDetail extends AsyncNotifier<Playlist> {
+  PlaylistDetail(this.id);
+
+  final String id;
+
+  @override
+  Future<Playlist> build() => ref.watch(musicRepositoryProvider).playlist(id);
+
+  /// Shows [change] before the server has it. Nothing until the playlist has
+  /// loaded. `playlist_edits.dart` uses it.
+  void edit(Playlist Function(Playlist playlist) change) {
+    final playlist = state.value;
+    if (playlist != null) state = AsyncData(change(playlist));
+  }
+}
 
 /// Albums, grouped from the library's tracks.
 final albumsProvider = Provider.autoDispose<AsyncValue<List<AlbumGroup>>>(

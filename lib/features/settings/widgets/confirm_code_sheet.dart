@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/sheets.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../auth/data/auth_validation.dart';
@@ -22,10 +23,8 @@ Future<bool> showConfirmCodeSheet(
   required Future<void> Function(String code) onConfirm,
   Future<void> Function()? onResend,
 }) async {
-  final confirmed = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
+  final confirmed = await showChummeSheet<bool>(
+    context,
     builder: (_) => _ConfirmCodeSheet(
       title: title,
       message: message,
@@ -121,63 +120,58 @@ class _ConfirmCodeSheetState extends State<_ConfirmCodeSheet> {
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s5),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: ChummeSpace.s3,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(widget.title, style: t.titleLarge?.copyWith(color: c.textPrimary)),
-              ),
-              Text.rich(
-                TextSpan(
-                  text: '${widget.message} ',
-                  children: [
-                    // Verbatim, so a typo in the address is easy to spot.
-                    TextSpan(
-                      text: widget.sentTo,
-                      style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-                style: t.bodyMedium?.copyWith(color: c.textSecondary),
-              ),
-              const SizedBox(height: ChummeSpace.s1),
-              OtpInput(controller: _code, onCompleted: (_) => _submit()),
-              if (_error.isNotEmpty)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error,
-                    style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error),
-                  ),
-                ),
-              if (_resent && _error.isEmpty)
-                Text('We sent a new code.', style: t.bodySmall?.copyWith(color: c.textMuted)),
-              SizedBox(
-                width: double.infinity,
-                child: ChummeButton(
-                  label: widget.confirmLabel,
-                  size: ChummeButtonSize.lg,
-                  loading: _busy,
-                  onPressed: _complete ? _submit : null,
-                ),
-              ),
-              if (widget.onResend != null)
-                Center(
-                  child: TextButton(
-                    onPressed: _resending ? null : _resend,
-                    child: Text(_resending ? 'Sending…' : 'Send a new code'),
-                  ),
-                ),
-            ],
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: ChummeSpace.s3,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(widget.title, style: t.titleLarge?.copyWith(color: c.textPrimary)),
           ),
-        ),
+          Text.rich(
+            TextSpan(
+              text: '${widget.message} ',
+              children: [
+                // Verbatim, so a typo in the address is easy to spot.
+                TextSpan(
+                  text: widget.sentTo,
+                  style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+            style: t.bodyMedium?.copyWith(color: c.textSecondary),
+          ),
+          const SizedBox(height: ChummeSpace.s1),
+          OtpInput(controller: _code, onCompleted: (_) => _submit()),
+          if (_error.isNotEmpty)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _error,
+                style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          if (_resent && _error.isEmpty)
+            Text('We sent a new code.', style: t.bodySmall?.copyWith(color: c.textMuted)),
+          SizedBox(
+            width: double.infinity,
+            child: ChummeButton(
+              label: widget.confirmLabel,
+              size: ChummeButtonSize.lg,
+              loading: _busy,
+              onPressed: _complete ? _submit : null,
+            ),
+          ),
+          if (widget.onResend != null)
+            Center(
+              child: TextButton(
+                onPressed: _resending ? null : _resend,
+                child: Text(_resending ? 'Sending…' : 'Send a new code'),
+              ),
+            ),
+        ],
       ),
     );
   }

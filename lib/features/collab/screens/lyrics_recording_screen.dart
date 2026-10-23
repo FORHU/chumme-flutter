@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/router.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../data/studio_repository.dart';
@@ -136,11 +137,12 @@ class _LyricsRecordingScreenState extends ConsumerState<LyricsRecordingScreen> {
       showChummeToast(context, notice.message, title: notice.title);
 
   Future<void> _prompt(KaraokePrompt p) async {
-    final ok = await _confirm(
+    final ok = await showChummeConfirm(
+      context,
       title: p.title,
       message: p.message,
-      confirmText: p.confirmText,
-      cancelText: p.cancelText,
+      confirmLabel: p.confirmText,
+      cancelLabel: p.cancelText,
     );
     if (!ok || !mounted) return;
     switch (p.action) {
@@ -156,37 +158,6 @@ class _LyricsRecordingScreenState extends ConsumerState<LyricsRecordingScreen> {
   /// Back, or the Collab tab when this screen was opened with nowhere to go
   /// back to.
   void _exit() => context.canPop() ? context.pop() : context.go(Routes.collab);
-
-  /// RN `ConfirmModal`.
-  Future<bool> _confirm({
-    required String title,
-    required String message,
-    required String confirmText,
-    String cancelText = 'Cancel',
-    bool destructive = false,
-  }) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(cancelText),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(
-              confirmText,
-              style: destructive ? const TextStyle(color: ChummePalette.coral400) : null,
-            ),
-          ),
-        ],
-      ),
-    );
-    return ok == true;
-  }
 
   // ── Actions ──
 
@@ -204,13 +175,14 @@ class _LyricsRecordingScreenState extends ConsumerState<LyricsRecordingScreen> {
         if (state.isRecording) 'The take in progress will be lost.',
         if (unsaved > 0) '$unsaved unsaved take${unsaved == 1 ? '' : 's'} will be lost.',
       ];
-      final ok = await _confirm(
+      final ok = await showChummeConfirm(
+        context,
         title: 'Close Studio',
         message: [
           'Are you sure? Everyone will be disconnected, and the room will be deleted.',
           ...losses,
         ].join(' '),
-        confirmText: 'Close',
+        confirmLabel: 'Close',
         destructive: true,
       );
       if (!ok || !mounted) return;
@@ -221,10 +193,11 @@ class _LyricsRecordingScreenState extends ConsumerState<LyricsRecordingScreen> {
     }
 
     if (state.isRecording) {
-      final ok = await _confirm(
+      final ok = await showChummeConfirm(
+        context,
         title: 'Leave the take?',
         message: 'You are recording right now. Leaving stops your take and it will be lost.',
-        confirmText: 'Leave',
+        confirmLabel: 'Leave',
         destructive: true,
       );
       if (!ok || !mounted) return;
@@ -237,12 +210,13 @@ class _LyricsRecordingScreenState extends ConsumerState<LyricsRecordingScreen> {
     final next = state.queue.firstOrNull;
     if (next == null) return;
     final unsaved = state.takes.length;
-    final ok = await _confirm(
+    final ok = await showChummeConfirm(
+      context,
       title: 'Next song',
       message: unsaved > 0
           ? 'Switch to "${next.title}"? $unsaved unsaved take${unsaved == 1 ? '' : 's'} will be lost.'
           : 'Switch to "${next.title}"?',
-      confirmText: 'Switch',
+      confirmLabel: 'Switch',
       destructive: unsaved > 0,
     );
     // Advance in place: leaving this screen would close the host's room.
@@ -251,10 +225,11 @@ class _LyricsRecordingScreenState extends ConsumerState<LyricsRecordingScreen> {
 
   Future<void> _handleRetake(KaraokeState state) async {
     final n = state.takes.length;
-    final ok = await _confirm(
+    final ok = await showChummeConfirm(
+      context,
       title: 'Discard takes?',
       message: "Discard all $n take${n == 1 ? '' : 's'}? This can't be undone.",
-      confirmText: 'Discard',
+      confirmLabel: 'Discard',
       destructive: true,
     );
     if (ok && mounted) _controller.retake();
@@ -262,12 +237,13 @@ class _LyricsRecordingScreenState extends ConsumerState<LyricsRecordingScreen> {
 
   Future<void> _handleDeleteLastTake(KaraokeState state) async {
     final remaining = state.takes.length - 1;
-    final ok = await _confirm(
+    final ok = await showChummeConfirm(
+      context,
       title: 'Delete last take?',
       message: remaining > 0
           ? 'Your $remaining earlier take${remaining == 1 ? '' : 's'} will be kept.'
           : 'This is your only take.',
-      confirmText: 'Delete',
+      confirmLabel: 'Delete',
       destructive: true,
     );
     if (ok && mounted) _controller.deleteLastTake();

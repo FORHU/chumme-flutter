@@ -5,13 +5,14 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
-import '../data/music_repository.dart';
 import '../providers/library_providers.dart';
 import '../providers/liked_songs.dart';
+import '../providers/playlist_edits.dart';
 import '../widgets/collection_view.dart';
 import '../widgets/options_sheet.dart';
 import '../widgets/playlist_sheets.dart';
@@ -104,10 +105,6 @@ class PlaylistDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
-  /// What the list shows. Differs from the server's while a remove or a
-  /// reorder is on its way there.
-  List<Track>? _local;
-
   late final _provider = playlistProvider(widget.playlistId);
 
   Future<void> _refresh() async {
@@ -117,51 +114,42 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     await ref.read(_provider.future).then<void>((_) {}, onError: (_) {});
   }
 
+  /// The row goes at once; [PlaylistEdits] puts it back if the server
+  /// refuses.
   Future<void> _remove(Track track) async {
-    final before = _local ?? ref.read(_provider).value?.tracks ?? const [];
     final messenger = ScaffoldMessenger.of(context);
-    setState(() => _local = [...before.where((t) => t.id != track.id)]);
     try {
-      await ref.read(musicRepositoryProvider).removeTrack(widget.playlistId, track.id);
-      ref
-        ..invalidate(_provider)
-        ..invalidate(playlistsProvider);
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _local = before);
-      messenger.toast(e.message);
+      await ref.read(playlistEditsProvider).remove(widget.playlistId, track);
+    } on Object catch (e) {
+      messenger.toast(e is ApiException ? e.message : 'Could not remove "${track.title}".');
     }
   }
 
   Future<void> _reorder(int oldIndex, int newIndex) async {
-    final tracks = [...?_local];
+    final tracks = [...?ref.read(_provider).value?.tracks];
     if (oldIndex == newIndex || oldIndex >= tracks.length) return;
     final messenger = ScaffoldMessenger.of(context);
     tracks.insert(newIndex.clamp(0, tracks.length - 1), tracks.removeAt(oldIndex));
-    setState(() => _local = tracks);
     try {
-      await ref.read(musicRepositoryProvider).reorderTracks(widget.playlistId, [
-        for (final t in tracks) t.id,
-      ]);
-    } on ApiException catch (e) {
-      // The list shows the new order but the server kept the old one: show
-      // what's really saved.
-      messenger.toast('Could not save the new order. ${e.message}');
-      ref.invalidate(_provider);
+      await ref.read(playlistEditsProvider).reorder(widget.playlistId, tracks);
+    } on Object catch (e) {
+      messenger.toast(
+        e is ApiException
+            ? 'Could not save the new order. ${e.message}'
+            : 'Could not save the new order.',
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
-    ref.listen(_provider, (_, next) => next.whenData((p) => setState(() => _local = p.tracks)));
-
     final async = ref.watch(_provider);
     final playlist = async.value;
     if (playlist == null) {
       return _CollectionPlaceholder(error: async.error, onRetry: () => ref.invalidate(_provider));
     }
-    final tracks = _local ?? playlist.tracks;
+    final tracks = playlist.tracks;
 
     void options() => showOptionsSheet(
       context,
@@ -283,24 +271,14 @@ class _LikedSongsScreenState extends ConsumerState<LikedSongsScreen> {
   );
 
   Future<void> _confirmClear() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Unlike all songs?'),
-        content: const Text('Your Liked Songs list will be emptied.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Unlike all', style: TextStyle(color: ChummePalette.coral400)),
-          ),
-        ],
-      ),
+    final ok = await showChummeConfirm(
+      context,
+      title: 'Unlike all songs?',
+      message: 'Your Liked Songs list will be emptied.',
+      confirmLabel: 'Unlike all',
+      destructive: true,
     );
-    if (ok == true) await ref.read(likedSongsProvider.notifier).clear();
+    if (ok) await ref.read(likedSongsProvider.notifier).clear();
   }
 
   @override

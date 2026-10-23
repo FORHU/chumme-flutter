@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/sheets.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 
@@ -30,11 +31,8 @@ Future<void> showShareInviteSheet(
   BuildContext context, {
   required String inviteUrl,
   String? inviteCode,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
+}) => showChummeSheet<void>(
+  context,
   builder: (_) => _ShareInvite(inviteUrl: inviteUrl, inviteCode: inviteCode ?? ''),
 );
 

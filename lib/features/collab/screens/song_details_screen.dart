@@ -145,7 +145,7 @@ class SongDetailsScreen extends ConsumerWidget {
                   tooltip: isLiked ? 'Unlike song' : 'Like song',
                   iconSize: 26,
                   color: isLiked ? c.brandPrimary : c.textMuted,
-                  onPressed: () => ref.read(likedSongsProvider.notifier).toggle(track),
+                  onPressed: () => toggleLike(context, ref, track),
                   icon: Icon(isLiked ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart),
                 ),
               ],

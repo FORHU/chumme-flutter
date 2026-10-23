@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../../ds/chumme_theme.dart';
+import '../../../../ds/sheets.dart';
 import '../../../../ds/tokens.dart';
 import '../../../../ds/widgets/widgets.dart';
 import '../../data/studio_events.dart';
@@ -259,9 +260,9 @@ class _RecordingHeaderState extends State<RecordingHeader> {
 
   void _showParticipants() {
     unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
+      showChummeSheet<void>(
+        context,
+        maxHeightFactor: 0.6,
         builder: (_) => ParticipantsSheet(participants: widget.participants),
       ),
     );
@@ -533,101 +534,96 @@ class ParticipantsSheet extends StatelessWidget {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
 
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  'In This Room (${participants.length})',
-                  style: t.titleLarge?.copyWith(fontSize: 18),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              'In This Room (${participants.length})',
+              style: t.titleLarge?.copyWith(fontSize: 18),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (participants.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Center(
+                child: Column(
+                  spacing: 12,
+                  children: [
+                    Icon(
+                      PhosphorIconsRegular.users,
+                      size: 40,
+                      color: c.textPrimary.withValues(alpha: 0.3),
+                    ),
+                    Text(
+                      'No one else is here yet',
+                      style: t.bodyMedium?.copyWith(color: c.textSecondary),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
-              if (participants.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 32),
-                  child: Center(
-                    child: Column(
-                      spacing: 12,
-                      children: [
-                        Icon(
-                          PhosphorIconsRegular.users,
-                          size: 40,
-                          color: c.textPrimary.withValues(alpha: 0.3),
-                        ),
-                        Text(
-                          'No one else is here yet',
-                          style: t.bodyMedium?.copyWith(color: c.textSecondary),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: participants.length,
-                    itemBuilder: (_, i) {
-                      final p = participants[i];
-                      return Semantics(
-                        label: '${p.name}${p.isRecording ? ', recording' : ''}',
-                        excludeSemantics: true,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Row(
-                            spacing: 12,
-                            children: [
-                              ChummeAvatar(src: p.avatarUrl, name: p.name, size: 40),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      p.name,
-                                      style: t.titleSmall?.copyWith(fontWeight: FontWeight.w500),
-                                    ),
-                                    if (p.isRecording)
-                                      Row(
-                                        spacing: 4,
-                                        children: [
-                                          Container(
-                                            width: 6,
-                                            height: 6,
-                                            decoration: const BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: ChummePalette.coral400,
-                                            ),
-                                          ),
-                                          Text(
-                                            'Recording',
-                                            style: t.labelSmall?.copyWith(
-                                              color: ChummePalette.coral400,
-                                              letterSpacing: 0,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                  ],
+            )
+          else
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: participants.length,
+                itemBuilder: (_, i) {
+                  final p = participants[i];
+                  return Semantics(
+                    label: '${p.name}${p.isRecording ? ', recording' : ''}',
+                    excludeSemantics: true,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        spacing: 12,
+                        children: [
+                          ChummeAvatar(src: p.avatarUrl, name: p.name, size: 40),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  p.name,
+                                  style: t.titleSmall?.copyWith(fontWeight: FontWeight.w500),
                                 ),
-                              ),
-                            ],
+                                if (p.isRecording)
+                                  Row(
+                                    spacing: 4,
+                                    children: [
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: const BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: ChummePalette.coral400,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Recording',
+                                        style: t.labelSmall?.copyWith(
+                                          color: ChummePalette.coral400,
+                                          letterSpacing: 0,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-            ],
-          ),
-        ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
       ),
     );
   }

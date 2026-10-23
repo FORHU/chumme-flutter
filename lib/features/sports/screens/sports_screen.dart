@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/toast.dart';
@@ -18,8 +20,9 @@ import '../widgets/league_filter.dart';
 /// league filter that's remembered, and search by team, league or stadium.
 /// Port of RN `app/(tabs)/sports/index.tsx`.
 ///
-/// Not ported yet: the match room (tapping a team or the fan-room pill), the
-/// first-run tutorial, and refetching when the tab regains focus.
+/// Tapping a team opens its match room on that side; the fan-room pill opens
+/// it to pick one. Not ported yet: the first-run tutorial, and refetching
+/// when the tab regains focus.
 class SportsScreen extends ConsumerStatefulWidget {
   const SportsScreen({super.key});
 
@@ -50,8 +53,7 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
       messenger.toast('Not ready yet. This match is still syncing; try again shortly.');
       return;
     }
-    // TODO(sports): open the match room on [side] once it's ported.
-    messenger.toast('Match rooms are coming next.');
+    context.push(Routes.matchRoomLocation(fixture.id, sideTeamId: side?.id), extra: fixture);
   }
 
   @override

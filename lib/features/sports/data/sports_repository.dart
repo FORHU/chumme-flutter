@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/json.dart';
+import 'sport_message.dart';
 import 'sport_models.dart';
 
 final sportsRepositoryProvider = Provider((ref) => SportsRepository(ref.watch(dioProvider)));
@@ -42,5 +43,21 @@ class SportsRepository {
   Future<List<SportLeague>> leagues() async {
     final res = await guardApi(() => _dio.get<Object?>('/api/v1/sports/leagues'));
     return unwrapList(unwrapData(res.data)).map(SportLeague.fromJson).toList();
+  }
+
+  /// A match room's history, newest first; [before] pages further back.
+  Future<SportMessagePage> matchMessages(String eventId, {int? limit, String? before}) async {
+    final res = await guardApi(
+      () => _dio.get<Object?>(
+        '/api/v1/sports/fixtures/$eventId/messages',
+        queryParameters: {'limit': ?limit, 'before': ?before},
+      ),
+    );
+    final body = res.data is Map ? res.data! as Map : const {};
+    return (
+      items: unwrapList(body['items']).map(SportMessage.fromJson).toList(),
+      hasMore: body['hasMore'] == true,
+      nextCursor: body['nextCursor']?.toString(),
+    );
   }
 }

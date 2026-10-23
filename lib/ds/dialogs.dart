@@ -8,6 +8,7 @@ Future<bool> showChummeConfirm(
   required String title,
   required String message,
   required String confirmLabel,
+  String cancelLabel = 'Cancel',
   bool destructive = false,
 }) async {
   final ok = await showDialog<bool>(
@@ -16,7 +17,7 @@ Future<bool> showChummeConfirm(
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(cancelLabel)),
         TextButton(
           style: destructive
               ? TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error)

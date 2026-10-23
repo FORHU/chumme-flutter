@@ -8,6 +8,7 @@ import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/sheets.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../moderation/data/moderation_models.dart';
@@ -46,57 +47,54 @@ class UserProfileScreen extends ConsumerWidget {
 
   void _openOptions(BuildContext context, WidgetRef ref, PublicProfile user) {
     final target = user.target;
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
+    showChummeSheet<void>(
+      context,
       builder: (sheetContext) {
         final c = sheetContext.chumme.colors;
         final t = Theme.of(sheetContext).textTheme;
         final error = Theme.of(sheetContext).colorScheme.error;
         final blocked = ref.read(isBlockedProvider(user.id));
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: Icon(PhosphorIconsRegular.flag, color: error),
-                title: Text('Report ${target.label}', style: t.bodyLarge?.copyWith(color: error)),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  context.push(
-                    Routes.reportLocation(
-                      targetType: ReportTargetType.user,
-                      targetId: user.id,
-                      userId: user.id,
-                      name: user.name,
-                      username: user.username,
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(PhosphorIconsRegular.flag, color: error),
+              title: Text('Report ${target.label}', style: t.bodyLarge?.copyWith(color: error)),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                context.push(
+                  Routes.reportLocation(
+                    targetType: ReportTargetType.user,
+                    targetId: user.id,
+                    userId: user.id,
+                    name: user.name,
+                    username: user.username,
+                  ),
+                );
+              },
+            ),
+            blocked
+                ? ListTile(
+                    leading: Icon(PhosphorIconsRegular.lockOpen, color: c.textSecondary),
+                    title: Text('Unblock ${target.label}', style: t.bodyLarge),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      confirmUnblock(context, ref, target);
+                    },
+                  )
+                : ListTile(
+                    leading: Icon(PhosphorIconsRegular.prohibit, color: error),
+                    title: Text(
+                      'Block ${target.label}',
+                      style: t.bodyLarge?.copyWith(color: error),
                     ),
-                  );
-                },
-              ),
-              blocked
-                  ? ListTile(
-                      leading: Icon(PhosphorIconsRegular.lockOpen, color: c.textSecondary),
-                      title: Text('Unblock ${target.label}', style: t.bodyLarge),
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        confirmUnblock(context, ref, target);
-                      },
-                    )
-                  : ListTile(
-                      leading: Icon(PhosphorIconsRegular.prohibit, color: error),
-                      title: Text(
-                        'Block ${target.label}',
-                        style: t.bodyLarge?.copyWith(color: error),
-                      ),
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        confirmBlock(context, ref, target);
-                      },
-                    ),
-              const SizedBox(height: ChummeSpace.s2),
-            ],
-          ),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      confirmBlock(context, ref, target);
+                    },
+                  ),
+            const SizedBox(height: ChummeSpace.s2),
+          ],
         );
       },
     );
