@@ -65,15 +65,24 @@ class HeatLegend extends StatelessWidget {
 /// until the map itself has drawn, a planet silhouette (RN
 /// `GlobeLoadingSkeleton`). Not a spinner over a blank screen.
 class GlobeLoadingOverlay extends StatelessWidget {
-  const GlobeLoadingOverlay({super.key, required this.showPlanet, required this.legendBottom});
+  const GlobeLoadingOverlay({
+    super.key,
+    required this.showPlanet,
+    required this.planetDiameter,
+    required this.legendBottom,
+  });
 
   final bool showPlanet;
+
+  /// How wide the globe opens, so the silhouette hands over to the real map
+  /// without a jump in size.
+  final double planetDiameter;
   final double legendBottom;
 
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
-    final planet = MediaQuery.sizeOf(context).width * 1.2;
+    final planet = planetDiameter;
     return IgnorePointer(
       child: ChummeSkeleton(
         label: 'Loading circles',
@@ -94,7 +103,8 @@ class GlobeLoadingOverlay extends StatelessWidget {
               ),
             ],
             Positioned(
-              top: ChummeSpace.s4,
+              // Below the header, which the globe runs under.
+              top: MediaQuery.paddingOf(context).top + ChummeSpace.s4,
               left: 0,
               right: 0,
               child: Center(
