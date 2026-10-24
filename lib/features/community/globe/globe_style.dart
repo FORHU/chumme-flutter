@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/painting.dart' show Color;
@@ -26,7 +27,18 @@ abstract final class GlobeConfig {
 
   static const defaultLng = 122.0;
   static const defaultLat = 12.0;
+
+  /// RN's opening zoom. The Circles tab opens zoomed out to the whole globe
+  /// instead ([zoomForDiameter]); this is only the starting camera's zoom
+  /// until the map's size is known.
   static const defaultZoom = 1.6;
+
+  /// Space kept round the whole globe when the Circles tab opens.
+  static const fitMargin = 24.0;
+
+  /// The zoom at which the globe is [diameter] points across: Mapbox draws it
+  /// with radius worldSize / 2π, where worldSize = 512 · 2^zoom.
+  static double zoomForDiameter(double diameter) => math.log(math.pi * diameter / 512) / math.ln2;
   static const maxZoom = 11.0;
 
   /// Zoom a tap on a lone Circle flies to (RN `FOCUS_ZOOM`).

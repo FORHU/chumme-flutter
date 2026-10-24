@@ -83,6 +83,10 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
     final globe = _showGlobe && !categories.hasError;
 
     return Scaffold(
+      // The globe runs under the header, as in RN, so its rounded corners show
+      // the map rather than a black gap. The body's MediaQuery padding then
+      // carries the header's height, and HomeShell's carries the tab bar's.
+      extendBodyBehindAppBar: globe,
       appBar: ChummeSearchAppBar(
         title: 'Circles',
         onSearchPressed: _search,
@@ -94,21 +98,34 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          if (globe)
-            CirclesGlobe(
-              categories: categories.value ?? const [],
-              isLoading: categories.isLoading && !categories.hasValue,
-              focusRequest: _focus,
-              onOpenRoom: _openRoom,
-              onCreateRoom: (circle) => showCreateRoomSheet(context, circleId: circle.id),
-              onDeleteRoom: (room) => confirmDeleteRoom(context, ref, room),
-              onLongPressCircle: _delete,
-              onCreateCircle: _create,
-            )
-          else
-            CircleListView<RoomCategory>(
+      // A Builder, for the body's MediaQuery rather than the screen's.
+      body: Builder(builder: (context) => _body(context, categories, globe: globe)),
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    AsyncValue<List<RoomCategory>> categories, {
+    required bool globe,
+  }) {
+    return Stack(
+      children: [
+        if (globe)
+          CirclesGlobe(
+            categories: categories.value ?? const [],
+            isLoading: categories.isLoading && !categories.hasValue,
+            focusRequest: _focus,
+            onOpenRoom: _openRoom,
+            onCreateRoom: (circle) => showCreateRoomSheet(context, circleId: circle.id),
+            onDeleteRoom: (room) => confirmDeleteRoom(context, ref, room),
+            onLongPressCircle: _delete,
+            onCreateCircle: _create,
+          )
+        else
+          // The list stops above the tab bar instead of running under it.
+          SafeArea(
+            top: false,
+            child: CircleListView<RoomCategory>(
               items: categories,
               query: '',
               matches: (_, _) => true,
@@ -130,18 +147,19 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
                 longPressHint: 'Delete',
               ),
             ),
-          if (_globeAvailable)
-            Positioned(
-              top: 12,
-              right: 12,
-              child: IconButton.filledTonal(
-                tooltip: _showGlobe ? 'Show list' : 'Show globe',
-                icon: Icon(_showGlobe ? PhosphorIconsBold.list : PhosphorIconsBold.globe),
-                onPressed: () => setState(() => _showGlobe = !_showGlobe),
-              ),
+          ),
+        if (_globeAvailable)
+          Positioned(
+            // Below the header when the globe runs under it.
+            top: MediaQuery.paddingOf(context).top + 12,
+            right: 12,
+            child: IconButton.filledTonal(
+              tooltip: _showGlobe ? 'Show list' : 'Show globe',
+              icon: Icon(_showGlobe ? PhosphorIconsBold.list : PhosphorIconsBold.globe),
+              onPressed: () => setState(() => _showGlobe = !_showGlobe),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

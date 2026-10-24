@@ -24,7 +24,8 @@ class ChummeBottomNavItem {
 ///
 /// RN floats the bar over the screen (`position: absolute`) and screens pad for
 /// its height. Here it takes its own layout space in `Scaffold.bottomNavigationBar`
-/// so no screen has to; the gradient fades over that strip only.
+/// so no screen has to; the gradient fades over that strip only. The Circles
+/// globe is the exception and runs under it (see `HomeShell.navOverContent`).
 ///
 /// Hides while the keyboard is up, like RN.
 class ChummeBottomNav extends StatelessWidget {
@@ -39,15 +40,16 @@ class ChummeBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onSelected;
 
-  /// RN gradient: `[transparent, black@.35, black@.82, black]` at these stops.
+  /// RN's gradient shape (`[transparent, black@.35, black@.82, black]` at these
+  /// stops), lighter so the Circles globe shows through the bar.
   static final _fade = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [
       ChummePalette.black.withValues(alpha: 0),
-      ChummePalette.black.withValues(alpha: 0.35),
-      ChummePalette.black.withValues(alpha: 0.82),
-      ChummePalette.black,
+      ChummePalette.black.withValues(alpha: 0.25),
+      ChummePalette.black.withValues(alpha: 0.6),
+      ChummePalette.black.withValues(alpha: 0.8),
     ],
     stops: const [0, 0.25, 0.6, 1],
   );
