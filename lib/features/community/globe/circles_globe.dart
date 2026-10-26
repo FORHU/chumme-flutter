@@ -300,6 +300,15 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
     try {
       await addGlobeLayers(_map!.style, visible: _points, selected: _selected);
       if (!mounted) return;
+      // Loading a style can move the camera; start from the whole globe again.
+      // The loading planet still hides the map, so this doesn't show.
+      final viewport = _viewport;
+      if (!_ready && viewport != null) {
+        await _map!.setCamera(
+          CameraOptions(center: viewport.center, zoom: viewport.zoom, bearing: 0, pitch: 0),
+        );
+        if (!mounted) return;
+      }
       setState(() => _ready = true);
       _syncPulse();
       _settle();
