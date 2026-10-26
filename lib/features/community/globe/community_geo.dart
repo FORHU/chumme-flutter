@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
@@ -132,41 +131,3 @@ List<CommunityPoint> placeCommunities(List<RoomCategory> categories) {
 
 /// `#RRGGBB`, for data-driven `['get', 'color']` in the style.
 String cssHex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
-
-/// Clustered dots source: id for taps, name for labels, colour and size.
-String pointsGeoJson(Iterable<CommunityPoint> points) => _collection(
-  points.map(
-    (p) => _feature(p, {
-      'id': p.id,
-      'name': p.category.name,
-      'membersCount': p.category.membersCount,
-      'color': cssHex(p.color),
-      'size': p.size,
-    }),
-  ),
-);
-
-/// Heatmap source: weight only.
-String heatGeoJson(Iterable<CommunityPoint> points) =>
-    _collection(points.map((p) => _feature(p, {'membersCount': p.category.membersCount})));
-
-/// One Circle alone (or none), for the selection and focus rings.
-String pointGeoJson(CommunityPoint? p) => _collection(
-  p == null
-      ? const []
-      : [
-          _feature(p, {'color': cssHex(p.color), 'size': p.size}),
-        ],
-);
-
-Map<String, Object?> _feature(CommunityPoint p, Map<String, Object?> properties) => {
-  'type': 'Feature',
-  'geometry': {
-    'type': 'Point',
-    'coordinates': [p.lng, p.lat],
-  },
-  'properties': properties,
-};
-
-String _collection(Iterable<Map<String, Object?>> features) =>
-    jsonEncode({'type': 'FeatureCollection', 'features': features.toList()});

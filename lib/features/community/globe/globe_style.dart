@@ -1,7 +1,5 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:dio/dio.dart';
 import 'package:flutter/painting.dart' show Color;
 
 import '../../../ds/tokens.dart';
@@ -106,52 +104,3 @@ final List<Object> heatRamp = [
 String _rgba(Color c) =>
     'rgba(${(c.r * 255).round()}, ${(c.g * 255).round()}, '
     '${(c.b * 255).round()}, ${c.a.toStringAsFixed(2)})';
-
-/// RN `BASEMAP`: dark-v11's land and water recoloured.
-const _basemapLand = 'hsl(140, 28%, 29%)';
-const _basemapWater = 'hsl(205, 55%, 20%)';
-const _basemapPark = 'hsl(140, 30%, 33%)';
-
-String _rgb(Color c) =>
-    'rgb(${(c.r * 255).round()}, ${(c.g * 255).round()}, ${(c.b * 255).round()})';
-
-/// dark-v11 with the globe projection, the night atmosphere and the Chumme
-/// land/water palette baked in.
-///
-/// The Flutter plugin has no typed setter for the atmosphere (RN's
-/// `<Atmosphere>`), and recolouring layers after load flashes the stock
-/// palette first, so both go into the style JSON before it is loaded.
-Future<String> loadGlobeStyleJson(String accessToken) async {
-  final res = await Dio().get<Map<String, dynamic>>(
-    'https://api.mapbox.com/styles/v1/mapbox/dark-v11',
-    queryParameters: {'access_token': accessToken},
-  );
-  final style = res.data!;
-
-  // The style's own default camera would move the map off the opening one.
-  for (final key in const ['center', 'zoom', 'bearing', 'pitch']) {
-    style.remove(key);
-  }
-  style['projection'] = {'name': 'globe'};
-  style['fog'] = {
-    'color': _rgb(ChummePalette.globeFog),
-    'high-color': _rgb(ChummePalette.globeHorizon),
-    'space-color': _rgb(ChummePalette.globeSpace),
-    'star-intensity': 0.1,
-  };
-
-  const recolor = <String, (String, String)>{
-    'land': ('background-color', _basemapLand),
-    'national-park': ('fill-color', _basemapPark),
-    'landuse': ('fill-color', _basemapPark),
-    'water': ('fill-color', _basemapWater),
-    'waterway': ('line-color', _basemapWater),
-  };
-  for (final layer in (style['layers'] as List).cast<Map<String, dynamic>>()) {
-    final change = recolor[layer['id']];
-    if (change == null) continue;
-    (layer['paint'] ??= <String, dynamic>{})[change.$1] = change.$2;
-  }
-
-  return jsonEncode(style);
-}

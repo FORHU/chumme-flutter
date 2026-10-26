@@ -298,73 +298,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
     ),
   );
 
-  // ── "In view" sheet ───────────────────────────────────────────────────────
-
-  /// The Circles on screen as a carousel, or with "See all" as a list.
-  Widget inViewSheet(BuildContext context, double bottomInset) {
-    final count = inView.length;
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.bottomCenter,
-      child: Container(
-        // No sheet behind the cards: they float over the globe.
-        padding: EdgeInsets.only(bottom: 16 + bottomInset),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: 44,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
-                child: Row(
-                  children: [
-                    const Text(
-                      'In view',
-                      style: TextStyle(
-                        shadows: [Shadow(color: ChummePalette.shadow80, blurRadius: 8)],
-                        color: D1Colors.text,
-                        fontSize: ChummeType.subtitle,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '$count ${count == 1 ? 'circle' : 'circles'}',
-                      style: const TextStyle(
-                        color: D1Colors.textMuted,
-                        fontSize: ChummeType.bodySm,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (count > 0) seeAllButton(),
-                  ],
-                ),
-              ),
-            ),
-            if (count == 0)
-              SizedBox(
-                height: D1CircleCard.height,
-                child: Center(
-                  child: Text(
-                    filtered.isEmpty
-                        ? 'No circles here yet. Tap + to start one.'
-                        : 'Spin the globe to find circles.',
-                    style: const TextStyle(color: D1Colors.textMuted, fontSize: ChummeType.bodySm),
-                  ),
-                ),
-              )
-            else if (expanded)
-              cardList(context, inView)
-            else
-              cardRow(context, inView, controller: _carousel),
-          ],
-        ),
-      ),
-    );
-  }
+  // ── Card lists ────────────────────────────────────────────────────────────
 
   /// "See all" / "Show less": opens [expanded] into the [cardList].
   Widget seeAllButton() => TextButton.icon(
