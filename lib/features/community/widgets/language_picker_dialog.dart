@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/chat_languages.dart';
@@ -14,35 +15,17 @@ import '../data/chat_languages.dart';
 /// A floating dialog in the middle of the screen (RN uses a bottom sheet).
 /// Thirty languages scroll, so a tap stages a choice rather than closing; the
 /// footer button commits it. Returns the code, or null if dismissed.
-Future<String?> showLanguagePicker(BuildContext context, {required String selected}) {
-  return showDialog<String>(
-    context: context,
-    builder: (context) {
-      final c = context.chumme.colors;
-      return Dialog(
-        backgroundColor: c.surfaceCard,
-        surfaceTintColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(
-          horizontal: ChummeSpace.s4,
-          vertical: ChummeSpace.s6,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(ChummeRadius.lg),
-          side: BorderSide(color: c.hairlineLight),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ConstrainedBox(
-          // Leaves the chat visible around it, so it reads as part of the room.
-          constraints: BoxConstraints(
-            maxWidth: 440,
-            maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-          ),
-          child: _LanguagePicker(selected: selected),
-        ),
-      );
-    },
-  );
-}
+Future<String?> showLanguagePicker(BuildContext context, {required String selected}) =>
+    showChummeDialog<String>(
+      context,
+      // Leaves the chat visible around it, so it reads as part of the room.
+      maxHeightFactor: 0.8,
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: ChummeSpace.s4,
+        vertical: ChummeSpace.s6,
+      ),
+      builder: (_) => _LanguagePicker(selected: selected),
+    );
 
 class _LanguagePicker extends StatefulWidget {
   const _LanguagePicker({required this.selected});

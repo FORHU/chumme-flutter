@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../../ds/chumme_theme.dart';
+import '../../../../ds/dialogs.dart';
 import '../../../../ds/sheets.dart';
 import '../../../../ds/tokens.dart';
 import '../../../../ds/widgets/widgets.dart';
@@ -270,8 +271,9 @@ class _RecordingHeaderState extends State<RecordingHeader> {
 
   void _showMenu() {
     unawaited(
-      showDialog<void>(
-        context: context,
+      showChummeDialog<void>(
+        context,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40),
         builder: (dialogContext) => _ActionsMenu(
           participantCount: widget.participants.length,
           canPreview: widget.canPreview,
@@ -428,96 +430,90 @@ class _ActionsMenuState extends State<_ActionsMenu> {
       action();
     }
 
-    return Dialog(
-      backgroundColor: c.surfaceCard,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 40),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ChummeRadius.md)),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: ChummeSpace.s2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.canPreview)
-              item(
-                icon: PhosphorIconsBold.playCircle,
-                title: 'Preview',
-                semanticLabel: widget.isPreviewing ? 'Preparing preview' : 'Preview recording',
-                leading: widget.isPreviewing
-                    ? SizedBox.square(
-                        dimension: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: c.brandPrimary),
-                      )
-                    : null,
-                onTap: widget.isPreviewing ? null : () => then(widget.onPreview),
-              ),
-            if (widget.onDeleteLastTake != null)
-              item(
-                icon: PhosphorIconsBold.arrowUUpLeft,
-                title: 'Delete last take',
-                semanticLabel: 'Delete last take. Keeps your earlier takes',
-                onTap: () => then(widget.onDeleteLastTake!),
-              ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: ChummeSpace.s2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.canPreview)
             item(
-              icon: PhosphorIconsBold.users,
-              title: 'Participants (${widget.participantCount})',
-              semanticLabel: 'Participants, ${widget.participantCount} in room',
-              onTap: () => then(widget.onShowParticipants),
+              icon: PhosphorIconsBold.playCircle,
+              title: 'Preview',
+              semanticLabel: widget.isPreviewing ? 'Preparing preview' : 'Preview recording',
+              leading: widget.isPreviewing
+                  ? SizedBox.square(
+                      dimension: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: c.brandPrimary),
+                    )
+                  : null,
+              onTap: widget.isPreviewing ? null : () => then(widget.onPreview),
             ),
-            if (widget.studioId != null)
-              item(
-                icon: PhosphorIconsBold.shareNetwork,
-                title: 'Share Room',
-                subtitle: hasCode ? 'Send an invite link & code' : 'Send an invite link',
-                semanticLabel:
-                    'Share room. ${hasCode ? 'Sends an invite link and room code' : 'Sends an invite link'}',
-                onTap: () {
-                  final studioId = widget.studioId!;
-                  Navigator.of(context).pop();
-                  if (!widget.shareContext.mounted) return;
-                  unawaited(
-                    showShareInviteSheet(
-                      widget.shareContext,
-                      inviteUrl: studioInviteUrl(studioId, inviteCode: code),
-                      inviteCode: code,
-                    ),
-                  );
-                },
-              ),
-            if (hasCode)
-              item(
-                icon: PhosphorIconsBold.key,
-                title: _codeCopied ? 'Code Copied!' : 'Room Code',
-                semanticLabel: _codeCopied
-                    ? 'Room code copied'
-                    : 'Room code $code. Copy to clipboard',
-                onTap: _copyCode,
-                body: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_codeCopied ? 'Code Copied!' : 'Room Code', style: t.titleSmall),
-                    Text(
-                      code,
-                      style: t.titleLarge?.copyWith(
-                        fontSize: 18,
-                        color: c.brandPrimary,
-                        letterSpacing: 3,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          if (widget.onDeleteLastTake != null)
             item(
-              icon: PhosphorIconsBold.x,
-              title: 'Cancel',
-              semanticLabel: 'Close menu',
-              color: c.textPrimary.withValues(alpha: 0.5),
-              last: true,
-              onTap: () => Navigator.of(context).pop(),
+              icon: PhosphorIconsBold.arrowUUpLeft,
+              title: 'Delete last take',
+              semanticLabel: 'Delete last take. Keeps your earlier takes',
+              onTap: () => then(widget.onDeleteLastTake!),
             ),
-          ],
-        ),
+          item(
+            icon: PhosphorIconsBold.users,
+            title: 'Participants (${widget.participantCount})',
+            semanticLabel: 'Participants, ${widget.participantCount} in room',
+            onTap: () => then(widget.onShowParticipants),
+          ),
+          if (widget.studioId != null)
+            item(
+              icon: PhosphorIconsBold.shareNetwork,
+              title: 'Share Room',
+              subtitle: hasCode ? 'Send an invite link & code' : 'Send an invite link',
+              semanticLabel:
+                  'Share room. ${hasCode ? 'Sends an invite link and room code' : 'Sends an invite link'}',
+              onTap: () {
+                final studioId = widget.studioId!;
+                Navigator.of(context).pop();
+                if (!widget.shareContext.mounted) return;
+                unawaited(
+                  showShareInviteSheet(
+                    widget.shareContext,
+                    inviteUrl: studioInviteUrl(studioId, inviteCode: code),
+                    inviteCode: code,
+                  ),
+                );
+              },
+            ),
+          if (hasCode)
+            item(
+              icon: PhosphorIconsBold.key,
+              title: _codeCopied ? 'Code Copied!' : 'Room Code',
+              semanticLabel: _codeCopied
+                  ? 'Room code copied'
+                  : 'Room code $code. Copy to clipboard',
+              onTap: _copyCode,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_codeCopied ? 'Code Copied!' : 'Room Code', style: t.titleSmall),
+                  Text(
+                    code,
+                    style: t.titleLarge?.copyWith(
+                      fontSize: 18,
+                      color: c.brandPrimary,
+                      letterSpacing: 3,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          item(
+            icon: PhosphorIconsBold.x,
+            title: 'Cancel',
+            semanticLabel: 'Close menu',
+            color: c.textPrimary.withValues(alpha: 0.5),
+            last: true,
+            onTap: () => Navigator.of(context).pop(),
+          ),
+        ],
       ),
     );
   }

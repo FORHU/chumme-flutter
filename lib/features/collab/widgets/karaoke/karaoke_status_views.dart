@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../../ds/chumme_theme.dart';
+import '../../../../ds/dialogs.dart';
 import '../../../../ds/tokens.dart';
 import '../../../../ds/widgets/widgets.dart';
 
@@ -180,54 +181,18 @@ class KaraokeNoLyricsView extends StatelessWidget {
   }
 }
 
-/// The room's key was wrong. RN `InvalidKeyModal`.
-Future<void> showInvalidKeyDialog(BuildContext context) => showDialog<void>(
-  context: context,
-  barrierDismissible: false,
-  builder: (dialogContext) {
-    final c = dialogContext.chumme.colors;
-    final t = Theme.of(dialogContext).textTheme;
-    return Dialog(
-      backgroundColor: c.surfaceCard,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: ChummePalette.coral500,
-              ),
-              child: Icon(PhosphorIconsFill.lockKey, size: 28, color: c.textPrimary),
-            ),
-            const SizedBox(height: ChummeSpace.s4),
-            Semantics(
-              header: true,
-              child: Text(
-                'Invalid Room Key',
-                textAlign: TextAlign.center,
-                style: t.titleLarge?.copyWith(fontSize: 18),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'The studio key you entered is incorrect. Please check your invite code and try again.',
-              textAlign: TextAlign.center,
-              style: t.bodyMedium?.copyWith(color: c.textSecondary, height: 1.4),
-            ),
-            const SizedBox(height: 20),
-            ChummeButton(
-              label: 'Go Back',
-              semanticLabel: 'Go back',
-              onPressed: () => Navigator.of(dialogContext).pop(),
-            ),
-          ],
-        ),
-      ),
-    );
-  },
+/// The room's key was wrong. RN `InvalidKeyModal`. Stays up until Go Back:
+/// the room can't be entered, so there's nothing behind it to return to.
+Future<void> showInvalidKeyDialog(BuildContext context) => showChummeNotice(
+  context,
+  title: 'Invalid Room Key',
+  message: 'The studio key you entered is incorrect. Please check your invite code and try again.',
+  actionLabel: 'Go Back',
+  dismissible: false,
+  icon: Container(
+    width: 56,
+    height: 56,
+    decoration: const BoxDecoration(shape: BoxShape.circle, color: ChummePalette.coral500),
+    child: Icon(PhosphorIconsFill.lockKey, size: 28, color: context.chumme.colors.textPrimary),
+  ),
 );

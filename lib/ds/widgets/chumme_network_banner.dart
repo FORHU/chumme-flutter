@@ -63,10 +63,8 @@ class ChummeNetworkBanner extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: c.textPrimary,
-                        fontWeight: ChummeType.bold,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: c.textPrimary, fontWeight: ChummeType.bold),
                     ),
                   ),
                 ],

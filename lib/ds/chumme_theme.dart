@@ -69,6 +69,7 @@ ThemeData buildChummeTheme() {
     filledButtonTheme: _filledButtonTheme(chumme, t),
     snackBarTheme: _snackBarTheme(c, t),
     bottomSheetTheme: _bottomSheetTheme(c, scheme),
+    dialogTheme: _dialogTheme(c, scheme),
   );
 }
 
@@ -211,6 +212,22 @@ BottomSheetThemeData _bottomSheetTheme(ChummeThemeColors c, ColorScheme scheme) 
     ),
     clipBehavior: Clip.antiAlias,
     dragHandleColor: c.fog700,
+  );
+}
+
+/// The same surface, corners and hairline as a sheet, so a dialog and a sheet
+/// read as one family. No surface tint: M3 would wash the card towards the
+/// primary colour.
+DialogThemeData _dialogTheme(ChummeThemeColors c, ColorScheme scheme) {
+  return DialogThemeData(
+    backgroundColor: c.surfaceCard,
+    surfaceTintColor: Colors.transparent,
+    barrierColor: scheme.scrim.withValues(alpha: 0.54),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(ChummeRadius.lg),
+      side: BorderSide(color: c.hairlineLight),
+    ),
+    clipBehavior: Clip.antiAlias,
   );
 }
 
