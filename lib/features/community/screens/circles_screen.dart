@@ -7,6 +7,10 @@ import '../../../app/env.dart';
 import '../../../app/router.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/room_category.dart';
+import '../designs/circles_design.dart';
+import '../designs/design01/design01_circles_view.dart';
+import '../designs/design02/design02_circles_view.dart';
+import '../designs/design03/design03_circles_view.dart';
 import '../globe/circles_globe.dart';
 import '../providers/circle_actions.dart';
 import '../providers/circles_providers.dart';
@@ -17,8 +21,9 @@ import '../widgets/circle_row.dart';
 import 'circle_search_screen.dart';
 
 /// The Circles tab. Port of RN `app/(tabs)/community/index.tsx`: the globe
-/// when a Mapbox token is configured, else (or on demand) the list. + starts a
-/// Circle, search finds one, long-press deletes one.
+/// when a Mapbox token is configured, else the list. + starts a Circle, search
+/// finds one, long-press deletes one. The swatch button switches between the
+/// tab's designs ([CirclesDesign]).
 class CirclesScreen extends ConsumerStatefulWidget {
   const CirclesScreen({super.key});
 
@@ -29,7 +34,9 @@ class CirclesScreen extends ConsumerStatefulWidget {
 class _CirclesScreenState extends ConsumerState<CirclesScreen> {
   static const _globeAvailable = Env.mapboxToken != '';
 
-  bool _showGlobe = _globeAvailable;
+  /// The Designs button's distance below the status bar: past every
+  /// design's header, over the globe's top-left.
+  static const _designsButtonTop = 172.0;
 
   /// Asks the globe to open and fly to a Circle; a new record asks again.
   ({String id})? _focus;
@@ -47,9 +54,12 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
     ),
   );
 
-  /// On the globe, fly there and open it; in the list, open its rooms.
+  /// On a globe, fly there and open it; in the list, open its rooms. Design 01
+  /// has its own fallback when there's no globe.
   void _show(RoomCategory circle) =>
-      _showGlobe ? setState(() => _focus = (id: circle.id)) : _openRooms(circle);
+      _globeAvailable || ref.read(circlesDesignProvider) != CirclesDesign.main
+      ? setState(() => _focus = (id: circle.id))
+      : _openRooms(circle);
 
   Future<void> _create() async {
     final created = await showCreateCircleSheet(
@@ -75,12 +85,67 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
   void _delete(RoomCategory circle) => confirmDeleteCircle(context, ref, circle);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Stack(
+    children: [
+      _design(context),
+      // One spot for every design, so flipping between them to compare
+      // leaves the button under the finger.
+      Positioned(
+        top: MediaQuery.paddingOf(context).top + _designsButtonTop,
+        left: 16,
+        child: Material(
+          type: MaterialType.transparency,
+          child: IconButton.filledTonal(
+            tooltip: 'Designs',
+            icon: const Icon(PhosphorIconsBold.swatches),
+            onPressed: () => showCirclesDesignPicker(context, ref),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _design(BuildContext context) {
     ref.watch(circleLiveUpdatesProvider);
     final categories = ref.watch(categoriesProvider);
 
+    switch (ref.watch(circlesDesignProvider)) {
+      case CirclesDesign.design01:
+        return Scaffold(
+          body: Design01CirclesView(
+            onSearch: _search,
+            onCreate: _create,
+            onOpenRooms: _openRooms,
+            onDelete: _delete,
+            focusRequest: _focus,
+          ),
+        );
+      case CirclesDesign.design02:
+        return Scaffold(
+          body: Design02CirclesView(
+            onSearch: _search,
+            onCreate: _create,
+            onOpenRooms: _openRooms,
+            onDelete: _delete,
+            focusRequest: _focus,
+          ),
+        );
+      case CirclesDesign.design03:
+        return Scaffold(
+          body: Design03CirclesView(
+            onSearch: _search,
+            onCreate: _create,
+            onOpenRooms: _openRooms,
+            onDelete: _delete,
+            focusRequest: _focus,
+          ),
+        );
+      case CirclesDesign.main:
+        break;
+    }
+
     // A failed load falls through to the list, which has the error state and Retry.
-    final globe = _showGlobe && !categories.hasError;
+    final globe = _globeAvailable && !categories.hasError;
 
     return Scaffold(
       // The globe runs under the header, as in RN, so its rounded corners show
@@ -146,17 +211,6 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
                 onLongPress: () => _delete(category),
                 longPressHint: 'Delete',
               ),
-            ),
-          ),
-        if (_globeAvailable)
-          Positioned(
-            // Below the header when the globe runs under it.
-            top: MediaQuery.paddingOf(context).top + 12,
-            right: 12,
-            child: IconButton.filledTonal(
-              tooltip: _showGlobe ? 'Show list' : 'Show globe',
-              icon: Icon(_showGlobe ? PhosphorIconsBold.list : PhosphorIconsBold.globe),
-              onPressed: () => setState(() => _showGlobe = !_showGlobe),
             ),
           ),
       ],

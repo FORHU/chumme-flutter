@@ -162,6 +162,7 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
   bool _heatVisible = true;
   DateTime _lastPickAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _settleTimer;
+  double _loggedZoom = -1; // TEMP zoom log
 
   /// The map's size, from the last layout.
   Size _size = Size.zero;
@@ -299,6 +300,15 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
     try {
       await addGlobeLayers(_map!.style, visible: _points, selected: _selected);
       if (!mounted) return;
+      // Loading a style can move the camera; start from the whole globe again.
+      // The loading planet still hides the map, so this doesn't show.
+      final viewport = _viewport;
+      if (!_ready && viewport != null) {
+        await _map!.setCamera(
+          CameraOptions(center: viewport.center, zoom: viewport.zoom, bearing: 0, pitch: 0),
+        );
+        if (!mounted) return;
+      }
       setState(() => _ready = true);
       _syncPulse();
       _settle();
@@ -359,6 +369,11 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
   /// frozen during the gesture, and close an opened Circle that scrolled away.
   void _settle() {
     if (!mounted || !_ready) return;
+    // TEMP zoom log: remove once the zoom levels are tuned.
+    if ((_camera.zoom - _loggedZoom).abs() > 0.01) {
+      _loggedZoom = _camera.zoom;
+      Log.debug('[Zoom] ${_camera.zoom.toStringAsFixed(2)} (main globe)');
+    }
     _cameraMoving = false;
     _settledCamera = _camera;
     _computeInView();

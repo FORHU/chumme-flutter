@@ -128,6 +128,10 @@ Future<String> loadGlobeStyleJson(String accessToken) async {
   );
   final style = res.data!;
 
+  // The style's own default camera would move the map off the opening one.
+  for (final key in const ['center', 'zoom', 'bearing', 'pitch']) {
+    style.remove(key);
+  }
   style['projection'] = {'name': 'globe'};
   style['fog'] = {
     'color': _rgb(ChummePalette.globeFog),

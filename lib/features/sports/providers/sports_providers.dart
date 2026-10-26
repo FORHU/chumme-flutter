@@ -54,18 +54,18 @@ class SelectedLeague extends AsyncNotifier<String?> {
   }
 }
 
-/// Today (from local midnight) through [fixtureWindowDays] ahead, for the
+/// Yesterday (from local midnight) through [fixtureWindowDays] ahead, for the
 /// picked league. Refetches on its own every [liveRefreshInterval] while a
 /// match is live; a failed background refetch keeps the last list.
 final fixturesProvider = FutureProvider.autoDispose<List<SportFixture>>((ref) async {
   final leagueId = await ref.watch(selectedLeagueProvider.future);
   final now = DateTime.now();
-  final from = DateTime(now.year, now.month, now.day);
+  final today = DateTime(now.year, now.month, now.day);
   final fixtures = await ref
       .watch(sportsRepositoryProvider)
       .fixtures(
-        from: from,
-        to: from.add(const Duration(days: fixtureWindowDays)),
+        from: DateTime(now.year, now.month, now.day - 1),
+        to: today.add(const Duration(days: fixtureWindowDays)),
         leagueId: leagueId,
       );
 
