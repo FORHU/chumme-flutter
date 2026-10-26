@@ -15,8 +15,7 @@ import '../design02/regions.dart';
 import 'design03_widgets.dart';
 
 /// Design 03 of the Circles tab: Design 01's chips and Design 02's search
-/// over a living globe (medium heat, ripples on the busiest Circles, a slow
-/// turn while idle), with a bottom that follows what the user is doing:
+/// over a living globe (medium heat, a slow turn while idle), with a bottom that follows what the user is doing:
 ///
 /// - whole globe: "Trending" Circles or "Top regions", one tap apart;
 /// - zoomed in: the Circles "In view";
@@ -92,7 +91,6 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                   categories,
                   heat: GlobeHeat.medium,
                   lift: 90,
-                  ripples: true,
                   idleSpin: true,
                   onZoomedOutChanged: (out) => setState(() {
                     _zoomedOut = out;
