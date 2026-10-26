@@ -137,7 +137,10 @@ class _CreateRoomFormState extends ConsumerState<_CreateRoomForm> {
                     name.isEmpty ? 'Subcategory Name' : name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: t.titleSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                    style: t.titleSmall?.copyWith(
+                      color: ChummePalette.white,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   Text('0 members', style: t.labelSmall?.copyWith(color: c.textOnBrand)),
                 ],

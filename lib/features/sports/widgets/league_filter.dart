@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/tokens.dart';
 import '../data/sport_models.dart';
 
 /// "All" plus one chip per league, scrolling sideways. Hidden with fewer than
@@ -92,7 +93,7 @@ class _LeagueChip extends StatelessWidget {
                     label,
                     maxLines: 1,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: ChummeType.bodySm,
                       fontWeight: FontWeight.w600,
                       color: selected ? accent : c.textMuted,
                     ),

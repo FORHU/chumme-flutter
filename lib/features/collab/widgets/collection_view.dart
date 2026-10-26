@@ -377,7 +377,7 @@ class _TrackRow extends StatelessWidget {
       onLongPress: onOptions,
       excludeSemantics: true,
       child: Material(
-        color: isCurrent ? c.textPrimary.withValues(alpha: 0.06) : Colors.transparent,
+        color: isCurrent ? c.textPrimary.withValues(alpha: 0.06) : ChummePalette.transparent,
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -405,13 +405,16 @@ class _TrackRow extends StatelessWidget {
                         track.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: t.labelLarge?.copyWith(fontSize: 14),
+                        style: t.labelLarge?.copyWith(fontSize: ChummeType.body),
                       ),
                       Text(
                         track.artistLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                        style: t.bodySmall?.copyWith(
+                          color: c.textMuted,
+                          fontSize: ChummeType.bodySm,
+                        ),
                       ),
                     ],
                   ),

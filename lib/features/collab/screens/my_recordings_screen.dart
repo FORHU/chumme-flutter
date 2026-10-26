@@ -12,7 +12,6 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
-import '../../../ds/dialogs.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
@@ -155,25 +154,23 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
     await _engine.pause();
   }
 
-  Future<void> _confirmDelete(MusicRecording recording) async {
-    final ok = await showChummeConfirm(
-      context,
-      title: 'Delete Recording',
-      message: 'Are you sure you want to delete this recording? This action cannot be undone.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    );
-    if (!ok || !mounted) return;
-
+  /// The row goes at once and the server delete waits out the Undo window,
+  /// instead of RN's "cannot be undone" confirmation. A refused delete puts
+  /// the row back and says why.
+  Future<void> _delete(MusicRecording recording) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final records = ref.read(myRecordingsProvider.notifier);
     await _stopIfActive(recording.id);
-    try {
-      await ref.read(myRecordingsProvider.notifier).delete(recording.id);
-      unawaited(HapticFeedback.mediumImpact());
-      if (mounted) _say('Recording deleted successfully');
-    } on Object catch (e, st) {
-      Log.error('[MyRecordings] Delete failed', e, st);
-      if (mounted) _say(e is ApiException ? e.message : 'Failed to delete recording');
-    }
+    records.deleteLater(
+      recording,
+      after: undoWindow,
+      onFailed: (e) {
+        Log.error('[MyRecordings] Delete failed', e);
+        messenger.toast(e is ApiException ? e.message : 'Failed to delete recording');
+      },
+    );
+    unawaited(HapticFeedback.mediumImpact());
+    messenger.undoToast('Recording deleted', () => records.undoDelete(recording.id));
   }
 
   Future<void> _share(MusicRecording recording) async {
@@ -207,7 +204,7 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
             icon: PhosphorIconsRegular.trash,
             label: 'Delete',
             destructive: true,
-            onPressed: () => _confirmDelete(recording),
+            onPressed: () => _delete(recording),
           ),
         ],
       ),
@@ -255,7 +252,7 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
             duration: _duration,
             onPlayPause: () => _toggle(r),
             onSeek: _seek,
-            onDelete: () => _confirmDelete(r),
+            onDelete: () => _delete(r),
             onOptions: () => _options(r),
           );
         },
@@ -508,7 +505,7 @@ class _RecordingCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: t.titleSmall?.copyWith(
-                                fontSize: 15,
+                                fontSize: ChummeType.body,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -518,7 +515,7 @@ class _RecordingCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: t.bodySmall?.copyWith(
-                                fontSize: 13,
+                                fontSize: ChummeType.bodySm,
                                 color: white.withValues(alpha: 0.5),
                               ),
                             ),
@@ -528,7 +525,7 @@ class _RecordingCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: t.bodySmall?.copyWith(
-                                fontSize: 12,
+                                fontSize: ChummeType.bodySm,
                                 color: white.withValues(alpha: 0.6),
                               ),
                             ),

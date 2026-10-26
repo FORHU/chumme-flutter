@@ -170,7 +170,7 @@ class _Strip extends StatelessWidget {
     final live = fixture.isLive;
     final status = statusLabel(fixture);
     final name = t.labelLarge?.copyWith(
-      fontSize: 13,
+      fontSize: ChummeType.bodySm,
       fontWeight: FontWeight.w700,
       letterSpacing: 0,
       color: c.textPrimary,
@@ -187,13 +187,17 @@ class _Strip extends StatelessWidget {
                   TextSpan(text: '${left.goals}'),
                   TextSpan(
                     text: '–',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: c.textMuted),
+                    style: TextStyle(
+                      fontSize: ChummeType.subtitle,
+                      fontWeight: FontWeight.w700,
+                      color: c.textMuted,
+                    ),
                   ),
                   TextSpan(text: '${right.goals}'),
                 ],
               ),
               style: TextStyle(
-                fontSize: 21,
+                fontSize: ChummeType.title,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.5,
                 // Gold while it can still change; plain once it's history.
@@ -208,7 +212,11 @@ class _Strip extends StatelessWidget {
             excludeSemantics: true,
             child: Text(
               '—',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: c.textMuted),
+              style: TextStyle(
+                fontSize: ChummeType.subtitle,
+                fontWeight: FontWeight.w700,
+                color: c.textMuted,
+              ),
             ),
           );
 
@@ -286,7 +294,7 @@ class _Strip extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: ChummeType.caption,
                             fontWeight: FontWeight.w700,
                             color: live ? ChummeColors.live : c.textMuted,
                           ),
@@ -487,7 +495,7 @@ class _ActivityBarState extends State<_ActivityBar> with TickerProviderStateMixi
                           'VS',
                           textScaler: TextScaler.noScaling,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: ChummeType.caption,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.8,
                             color: c.textPrimary,

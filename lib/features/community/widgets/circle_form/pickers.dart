@@ -48,7 +48,9 @@ class ColorThemePicker extends StatelessWidget {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: theme.id == selected.id ? c.textPrimary : Colors.transparent,
+                                color: theme.id == selected.id
+                                    ? c.textPrimary
+                                    : ChummePalette.transparent,
                                 width: 2,
                               ),
                             ),
@@ -58,7 +60,7 @@ class ColorThemePicker extends StatelessWidget {
                                   ? const Icon(
                                       PhosphorIconsBold.check,
                                       size: 18,
-                                      color: Colors.white,
+                                      color: ChummePalette.white,
                                     )
                                   : null,
                             ),
@@ -67,7 +69,10 @@ class ColorThemePicker extends StatelessWidget {
                             theme.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: t.labelSmall?.copyWith(color: c.textMuted, fontSize: 10),
+                            style: t.labelSmall?.copyWith(
+                              color: c.textMuted,
+                              fontSize: ChummeType.caption,
+                            ),
                           ),
                         ],
                       ),
@@ -127,7 +132,7 @@ class CircleEmojiPicker extends StatelessWidget {
                         child: Text(
                           emoji,
                           textScaler: TextScaler.noScaling,
-                          style: const TextStyle(fontSize: 22),
+                          style: const TextStyle(fontSize: ChummeType.title),
                         ),
                       ),
                     ),

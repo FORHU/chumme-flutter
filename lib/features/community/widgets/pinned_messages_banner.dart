@@ -134,7 +134,7 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: t.labelSmall?.copyWith(
-                                  fontSize: 12,
+                                  fontSize: ChummeType.bodySm,
                                   letterSpacing: 0,
                                   color: c.brandPrimary,
                                 ),
@@ -155,7 +155,10 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner> {
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: t.bodySmall?.copyWith(fontSize: 13, color: c.textSecondary),
+                                style: t.bodySmall?.copyWith(
+                                  fontSize: ChummeType.bodySm,
+                                  color: c.textSecondary,
+                                ),
                               ),
                             ],
                           ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../../ds/tokens.dart';
 import '../../data/meta_embed.dart';
 import '../../providers/inline_video.dart';
 import '../../providers/link_previews.dart';
@@ -125,7 +126,7 @@ class _MetaPreviewCardState extends ConsumerState<MetaPreviewCard> {
       title: link.label,
       source: PreviewSource(
         icon: logo,
-        iconColor: isInstagram ? const Color(0xFFE1306C) : const Color(0xFF1877F2),
+        iconColor: isInstagram ? ChummePalette.instagramPink : ChummePalette.facebookBlue,
         label: isInstagram ? 'instagram.com' : 'facebook.com',
         appName: platformName,
       ),
@@ -191,7 +192,7 @@ class _ScaledEmbed extends StatelessWidget {
         if (!rendered)
           IgnorePointer(
             child: ColoredBox(
-              color: Colors.black,
+              color: ChummePalette.black,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: 12,

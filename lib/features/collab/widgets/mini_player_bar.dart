@@ -63,11 +63,14 @@ class MiniPlayerBar extends ConsumerWidget {
                     child: Row(
                       spacing: 10,
                       children: [
-                        Artwork(
-                          imageUrl: track.coverUrl,
-                          size: 40,
-                          radius: 6,
-                          fallbackKey: track.title,
+                        Hero(
+                          tag: nowPlayingArtworkTag,
+                          child: Artwork(
+                            imageUrl: track.coverUrl,
+                            size: 40,
+                            radius: 6,
+                            fallbackKey: track.title,
+                          ),
                         ),
                         Expanded(
                           child: Column(
@@ -86,7 +89,7 @@ class MiniPlayerBar extends ConsumerWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: t.bodySmall?.copyWith(
                                   color: c.textPrimary.withValues(alpha: 0.65),
-                                  fontSize: 11,
+                                  fontSize: ChummeType.caption,
                                 ),
                               ),
                             ],

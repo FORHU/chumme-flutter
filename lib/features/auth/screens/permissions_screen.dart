@@ -130,7 +130,7 @@ class _MicIllustrationState extends State<_MicIllustration> with SingleTickerPro
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: alpha),
+        color: ChummePalette.white.withValues(alpha: alpha),
       ),
       child: child,
     );
@@ -144,7 +144,7 @@ class _MicIllustrationState extends State<_MicIllustration> with SingleTickerPro
           width: 64,
           height: 64,
           decoration: BoxDecoration(shape: BoxShape.circle, gradient: chumme.gradients.brandIcon),
-          child: const Icon(PhosphorIconsFill.microphone, color: Colors.white, size: 32),
+          child: const Icon(PhosphorIconsFill.microphone, color: ChummePalette.white, size: 32),
         ),
       ),
     );

@@ -64,7 +64,7 @@ class SidePicker extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: ChummeType.bodySm,
                                 fontWeight: FontWeight.w700,
                                 color: c.textPrimary,
                               ),

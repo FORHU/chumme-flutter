@@ -99,6 +99,10 @@ class _CreateRoomFormState extends State<CreateRoomForm> {
                 maxLengthEnforcement: MaxLengthEnforcement.enforced,
                 textInputAction: TextInputAction.done,
                 onChanged: (_) => setState(() {}),
+                // Done creates the room once the form is complete, like the button.
+                onSubmitted: (_) {
+                  if (_valid) _create();
+                },
                 decoration: const InputDecoration(
                   hintText: 'Name your room',
                   // The count is shown below, beside the hint.
@@ -115,12 +119,15 @@ class _CreateRoomFormState extends State<CreateRoomForm> {
                         'Shown in the rooms list',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                        style: t.bodySmall?.copyWith(
+                          color: c.textMuted,
+                          fontSize: ChummeType.bodySm,
+                        ),
                       ),
                     ),
                     Text(
                       '${_name.text.length}/${CreateRoomForm.maxNameLength}',
-                      style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                      style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
                     ),
                   ],
                 ),
@@ -169,7 +176,7 @@ class _CreateRoomFormState extends State<CreateRoomForm> {
                 child: Text(
                   hint,
                   textAlign: TextAlign.center,
-                  style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                  style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
                 ),
               ),
             ],
@@ -253,14 +260,17 @@ class _SongSlot extends StatelessWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: t.titleSmall?.copyWith(fontSize: 15),
+                        style: t.titleSmall?.copyWith(fontSize: ChummeType.body),
                       ),
                       if (subtitle.isNotEmpty)
                         Text(
                           subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: 13),
+                          style: t.bodySmall?.copyWith(
+                            color: c.textSecondary,
+                            fontSize: ChummeType.bodySm,
+                          ),
                         ),
                     ],
                   ),
@@ -269,7 +279,7 @@ class _SongSlot extends StatelessWidget {
                   padding: const EdgeInsets.only(right: 4),
                   child: Text(
                     action,
-                    style: t.labelLarge?.copyWith(color: c.brandPrimary, fontSize: 14),
+                    style: t.labelLarge?.copyWith(color: c.brandPrimary, fontSize: ChummeType.body),
                   ),
                 ),
               ],
@@ -351,10 +361,13 @@ class _AccessOption extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 2,
                     children: [
-                      Text(title, style: t.titleSmall?.copyWith(fontSize: 15)),
+                      Text(title, style: t.titleSmall?.copyWith(fontSize: ChummeType.body)),
                       Text(
                         description,
-                        style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: 13),
+                        style: t.bodySmall?.copyWith(
+                          color: c.textSecondary,
+                          fontSize: ChummeType.bodySm,
+                        ),
                       ),
                     ],
                   ),

@@ -50,7 +50,7 @@ Future<void> showCoachMarks(BuildContext context, List<CoachStep> steps) {
     context: context,
     barrierDismissible: false,
     barrierLabel: 'Tutorial',
-    barrierColor: Colors.transparent,
+    barrierColor: ChummePalette.transparent,
     transitionDuration: MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 200),
@@ -176,7 +176,7 @@ class _CoachMarksState extends State<_CoachMarks> {
           Text(
             step.body,
             style: t.bodySmall?.copyWith(
-              fontSize: 13.5,
+              fontSize: ChummeType.bodySm,
               height: 1.5,
               color: c.textPrimary.withValues(alpha: 0.7),
             ),
@@ -217,7 +217,10 @@ class _CoachMarksState extends State<_CoachMarks> {
                     ),
                     child: Text(
                       isLast ? 'Got it' : 'Next',
-                      style: t.labelLarge?.copyWith(fontSize: 14, color: c.textOnBrand),
+                      style: t.labelLarge?.copyWith(
+                        fontSize: ChummeType.body,
+                        color: c.textOnBrand,
+                      ),
                     ),
                   ),
                 ),
@@ -233,7 +236,9 @@ class _CoachMarksState extends State<_CoachMarks> {
       child: Stack(
         children: [
           // Swallows touches meant for the screen behind.
-          const Positioned.fill(child: ModalBarrier(dismissible: false, color: Colors.transparent)),
+          const Positioned.fill(
+            child: ModalBarrier(dismissible: false, color: ChummePalette.transparent),
+          ),
           Positioned.fill(
             child: IgnorePointer(
               child: CustomPaint(
@@ -288,8 +293,10 @@ class _TextAction extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           child: Text(
             label,
-            style: Theme.of(context).textTheme.labelLarge
-                ?.copyWith(fontSize: 14, color: c.textPrimary.withValues(alpha: dim)),
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              fontSize: ChummeType.body,
+              color: c.textPrimary.withValues(alpha: dim),
+            ),
           ),
         ),
       ),

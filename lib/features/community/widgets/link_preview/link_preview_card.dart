@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../../ds/tokens.dart';
 import '../../data/link_preview.dart';
 import '../../data/meta_embed.dart';
 import '../../providers/inline_video.dart';
@@ -68,7 +69,7 @@ class _YouTubeCard extends ConsumerWidget {
       title: title ?? (link.isShort ? 'YouTube Short' : 'YouTube video'),
       source: PreviewSource(
         icon: PhosphorIconsFill.youtubeLogo,
-        iconColor: const Color(0xFFFF0000),
+        iconColor: ChummePalette.pureRed,
         label: preview?.author ?? 'youtube.com',
         appName: 'YouTube',
       ),
@@ -109,7 +110,7 @@ class _TikTokCard extends ConsumerWidget {
       title: title ?? (isPhoto ? 'TikTok photo' : 'TikTok video'),
       source: PreviewSource(
         icon: PhosphorIconsFill.tiktokLogo,
-        iconColor: Colors.white,
+        iconColor: ChummePalette.white,
         label: preview?.author ?? 'tiktok.com',
         appName: 'TikTok',
       ),

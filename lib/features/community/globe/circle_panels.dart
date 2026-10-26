@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/color_utils.dart';
+import '../../../ds/debouncer.dart';
 import '../../../ds/tokens.dart';
 import '../data/room_category.dart';
 import '../providers/circles_providers.dart';
@@ -51,10 +52,20 @@ class CircleDetailPanel extends ConsumerStatefulWidget {
 class _CircleDetailPanelState extends ConsumerState<CircleDetailPanel> {
   bool _searching = false;
   String _query = '';
+  final _debounce = Debouncer();
+
+  @override
+  void dispose() {
+    _debounce.cancel();
+    super.dispose();
+  }
 
   void _toggleSearch() => setState(() {
     _searching = !_searching;
-    if (!_searching) _query = '';
+    if (!_searching) {
+      _debounce.cancel();
+      _query = '';
+    }
   });
 
   @override
@@ -175,7 +186,7 @@ class _CircleDetailPanelState extends ConsumerState<CircleDetailPanel> {
                             ? TextField(
                                 autofocus: true,
                                 autocorrect: false,
-                                onChanged: (q) => setState(() => _query = q),
+                                onChanged: (q) => _debounce(() => setState(() => _query = q)),
                                 style: HudText.regular(11, ChummeColors.textPrimary),
                                 decoration: const InputDecoration(
                                   isDense: true,

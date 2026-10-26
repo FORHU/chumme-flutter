@@ -99,7 +99,10 @@ class RoomList extends ConsumerWidget {
                       Expanded(child: RoomSectionLabel('LIVE NOW · ${shown.length}')),
                       Text(
                         'Pull to refresh',
-                        style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                        style: t.bodySmall?.copyWith(
+                          color: c.textMuted,
+                          fontSize: ChummeType.bodySm,
+                        ),
                       ),
                     ],
                   ),
@@ -163,13 +166,17 @@ class _EmptyRooms extends StatelessWidget {
                 Text(
                   'No rooms live right now',
                   textAlign: TextAlign.center,
-                  style: t.titleMedium?.copyWith(fontSize: 20),
+                  style: t.titleMedium?.copyWith(fontSize: ChummeType.title),
                 ),
                 const SizedBox(height: ChummeSpace.s4),
                 Text(
                   'Start one, pick a song and invite your friends. It takes a few seconds.',
                   textAlign: TextAlign.center,
-                  style: t.bodyMedium?.copyWith(color: c.textSecondary, fontSize: 15, height: 1.5),
+                  style: t.bodyMedium?.copyWith(
+                    color: c.textSecondary,
+                    fontSize: ChummeType.body,
+                    height: 1.5,
+                  ),
                 ),
                 const SizedBox(height: ChummeSpace.s6),
                 ChummeButton(size: ChummeButtonSize.lg, label: 'Start a room', onPressed: onStart),

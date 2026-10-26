@@ -78,7 +78,7 @@ class SongRow extends StatelessWidget {
               ),
               Text(
                 formatSeconds(track.durationSeconds),
-                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
               ),
               if (onOptions != null)
                 IconButton(
@@ -158,7 +158,7 @@ class PlaylistRow extends StatelessWidget {
                     meta,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                    style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
                   ),
                 ],
               ),
@@ -221,14 +221,14 @@ class ShelfCard extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: t.labelLarge?.copyWith(fontSize: 14),
+                style: t.labelLarge?.copyWith(fontSize: ChummeType.body),
               ),
               const SizedBox(height: 4),
               Text(
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
               ),
             ],
           ),

@@ -80,7 +80,10 @@ class LevelCard extends StatelessWidget {
             value: p.isMaxLevel ? '$xpLabel. Top level reached.' : '$xpLabel. $nextUp.',
           ),
           const SizedBox(height: ChummeSpace.s2),
-          Text(nextUp, style: t.bodySmall?.copyWith(fontSize: 12, color: c.textMuted)),
+          Text(
+            nextUp,
+            style: t.bodySmall?.copyWith(fontSize: ChummeType.bodySm, color: c.textMuted),
+          ),
           const SizedBox(height: ChummeSpace.s3),
           Divider(height: 1, color: c.hairlineFaint),
           const SizedBox(height: ChummeSpace.s3),
@@ -115,7 +118,7 @@ class LevelCard extends StatelessWidget {
             Text(
               'Sample numbers for now. Your real activity will show here soon.',
               textAlign: TextAlign.center,
-              style: t.bodySmall?.copyWith(fontSize: 11, color: c.textMuted),
+              style: t.bodySmall?.copyWith(fontSize: ChummeType.caption, color: c.textMuted),
             ),
           ],
         ],

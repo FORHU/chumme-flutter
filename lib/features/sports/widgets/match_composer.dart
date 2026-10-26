@@ -72,7 +72,10 @@ class _MatchComposerState extends ConsumerState<MatchComposer> {
     final showOffline = widget.offlineNotice != null && !recording.isActive && !_isUploading;
     final blocked = _isUploading || showOffline;
     final seconds = ((recording.remaining ?? Duration.zero).inMilliseconds / 1000).ceil();
-    final caption = TextStyle(fontSize: 12, color: c.textPrimary.withValues(alpha: 0.6));
+    final caption = TextStyle(
+      fontSize: ChummeType.bodySm,
+      color: c.textPrimary.withValues(alpha: 0.6),
+    );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(

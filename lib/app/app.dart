@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../ds/chumme_theme.dart';
 import 'deep_links.dart';
+import 'keyboard_dismiss.dart';
 import 'network_banner.dart';
 import 'router.dart';
 
@@ -19,7 +20,7 @@ class ChummeApp extends ConsumerWidget {
       theme: buildChummeTheme(),
       themeMode: ThemeMode.dark,
       routerConfig: ref.watch(routerProvider),
-      builder: (context, child) => NetworkBanner(child: child!),
+      builder: (context, child) => TapOutsideClosesKeyboard(child: NetworkBanner(child: child!)),
     );
   }
 }

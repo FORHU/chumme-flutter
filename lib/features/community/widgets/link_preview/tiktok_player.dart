@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../../../ds/tokens.dart';
 import '../../data/link_preview.dart';
 import 'embed_web_view.dart';
 
@@ -36,7 +37,7 @@ class _TikTokPlayerState extends State<TikTokPlayer> {
   late final WebViewController _controller = embedWebViewController(
     html: _wrapperHtml(tiktokPlayerUrl(widget.videoId)),
     baseUrl: _baseUrl,
-    background: Colors.black,
+    background: ChummePalette.black,
     onMessage: _onMessage,
   );
   bool _ready = false;

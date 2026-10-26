@@ -30,7 +30,7 @@ class MessageTranslationView extends ConsumerWidget {
     final state = ref.watch(messageTranslationsProvider.select((m) => m[id]));
     final notifier = ref.read(messageTranslationsProvider.notifier);
     final meta = t.labelSmall?.copyWith(
-      fontSize: 11,
+      fontSize: ChummeType.caption,
       fontWeight: FontWeight.w400,
       letterSpacing: 0,
       color: c.textMuted,
@@ -59,7 +59,11 @@ class MessageTranslationView extends ConsumerWidget {
             if (!result.sameLanguage && result.translation.isNotEmpty)
               SelectableText(
                 result.translation,
-                style: t.bodySmall?.copyWith(fontSize: 13, height: 18 / 13, color: c.textSecondary),
+                style: t.bodySmall?.copyWith(
+                  fontSize: ChummeType.bodySm,
+                  height: 18 / 13,
+                  color: c.textSecondary,
+                ),
               ),
             Wrap(
               spacing: ChummeSpace.s2,

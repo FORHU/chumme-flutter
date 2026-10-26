@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../../../ds/tokens.dart';
 import '../../data/meta_embed.dart';
 import 'embed_web_view.dart';
 
@@ -41,7 +42,7 @@ class _MetaEmbedViewState extends State<MetaEmbedView> {
   // legal first.
   late final WebViewController _controller = embedWebViewController(
     html: _wrapperHtml(widget.platform, widget.html),
-    background: Colors.transparent,
+    background: ChummePalette.transparent,
     onMessage: (data) {
       if (!mounted) return;
       if (data['type'] == 'rendered') {

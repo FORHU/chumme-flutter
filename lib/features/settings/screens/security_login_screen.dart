@@ -425,7 +425,7 @@ class _ChangePasswordState extends ConsumerState<_ChangePassword> {
               child: Text(
                 'Changing your password signs out your other devices.',
                 textAlign: TextAlign.center,
-                style: t.bodySmall?.copyWith(fontSize: 12, color: c.textMuted),
+                style: t.bodySmall?.copyWith(fontSize: ChummeType.bodySm, color: c.textMuted),
               ),
             ),
           ],

@@ -5,6 +5,10 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 
+/// The [Hero] tag on the playing song's cover in the mini player and the full
+/// player, so opening the player flies the cover up into place.
+const nowPlayingArtworkTag = 'now-playing-artwork';
+
 /// Cover art, square. Without an image (or when it fails to load) a tinted tile
 /// with a note stands in, the tint picked from [fallbackKey] so a given song
 /// keeps its colour. RN `ArtworkSquare` / `AlbumArt`.

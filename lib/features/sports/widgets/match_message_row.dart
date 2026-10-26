@@ -57,7 +57,11 @@ class MatchMessageRow extends StatelessWidget {
             message.author?.displayName ?? 'Fan',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: accent),
+            style: TextStyle(
+              fontSize: ChummeType.caption,
+              fontWeight: FontWeight.w600,
+              color: accent,
+            ),
           ),
         ),
         if (message.isVoice)
@@ -94,7 +98,7 @@ class _TextBubble extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: TextStyle(fontSize: 14, height: 19 / 14, color: c.textPrimary),
+        style: TextStyle(fontSize: ChummeType.body, height: 19 / 14, color: c.textPrimary),
       ),
     );
   }
@@ -121,7 +125,11 @@ class _SystemLine extends StatelessWidget {
             child: Text(
               text,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.textMuted),
+              style: TextStyle(
+                fontSize: ChummeType.caption,
+                fontWeight: FontWeight.w600,
+                color: c.textMuted,
+              ),
             ),
           ),
         ),

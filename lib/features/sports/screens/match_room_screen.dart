@@ -124,7 +124,11 @@ class _Room extends ConsumerWidget {
         centerTitle: true,
         title: Text(
           count != null ? '${formatListenerCount(count)} here' : 'Match room',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.textMuted),
+          style: TextStyle(
+            fontSize: ChummeType.bodySm,
+            fontWeight: FontWeight.w600,
+            color: c.textMuted,
+          ),
         ),
         actions: [
           if (mine != null)
@@ -212,7 +216,7 @@ class _MessageList extends StatelessWidget {
           child: Text(
             emptyText,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: context.chumme.colors.textMuted),
+            style: TextStyle(fontSize: ChummeType.bodySm, color: context.chumme.colors.textMuted),
           ),
         ),
       );
@@ -280,7 +284,7 @@ class _SideChip extends StatelessWidget {
           name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
+          style: TextStyle(fontSize: ChummeType.caption, fontWeight: FontWeight.w700, color: color),
         ),
       ),
     ),

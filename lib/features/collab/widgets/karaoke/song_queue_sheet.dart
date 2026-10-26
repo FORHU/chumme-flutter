@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../../core/logging/logger.dart';
 import '../../../../ds/chumme_theme.dart';
+import '../../../../ds/debouncer.dart';
 import '../../../../ds/sheets.dart';
 import '../../../../ds/tokens.dart';
 import '../../../../ds/widgets/widgets.dart';
@@ -169,7 +170,7 @@ class _QueueList extends StatelessWidget {
                   header: true,
                   child: Text(
                     'Song Queue (${queue.length})',
-                    style: t.titleLarge?.copyWith(fontSize: 18),
+                    style: t.titleLarge?.copyWith(fontSize: ChummeType.subtitle),
                   ),
                 ),
               ),
@@ -377,12 +378,11 @@ class _QueueSongSearch extends ConsumerStatefulWidget {
 
 class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
   static const _pageSize = 20;
-  static const _debounce = Duration(milliseconds: 400);
 
   final _controller = TextEditingController();
   final _scroll = ScrollController();
   final List<Track> _songs = [];
-  Timer? _timer;
+  final _debounce = Debouncer();
   String _query = '';
   int _page = 0;
   bool _loading = true;
@@ -403,7 +403,7 @@ class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _debounce.cancel();
     _controller.dispose();
     _scroll.dispose();
     super.dispose();
@@ -411,8 +411,7 @@ class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
 
   void _onChanged(String text) {
     setState(() {});
-    _timer?.cancel();
-    _timer = Timer(_debounce, () => unawaited(_search(text)));
+    _debounce(() => unawaited(_search(text)));
   }
 
   Future<void> _search(String text) async {
@@ -477,7 +476,10 @@ class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
               ),
               Semantics(
                 header: true,
-                child: Text('Add Song', style: t.titleLarge?.copyWith(fontSize: 18)),
+                child: Text(
+                  'Add Song',
+                  style: t.titleLarge?.copyWith(fontSize: ChummeType.subtitle),
+                ),
               ),
             ],
           ),

@@ -115,14 +115,26 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   }
 
   /// The row goes at once; [PlaylistEdits] puts it back if the server
-  /// refuses.
+  /// refuses. Once it's gone, Undo puts it back where it was.
   Future<void> _remove(Track track) async {
     final messenger = ScaffoldMessenger.of(context);
+    final edits = ref.read(playlistEditsProvider);
+    final playlistId = widget.playlistId;
+    final index = ref.read(_provider).value?.tracks.indexWhere((t) => t.id == track.id) ?? -1;
     try {
-      await ref.read(playlistEditsProvider).remove(widget.playlistId, track);
+      await edits.remove(playlistId, track);
     } on Object catch (e) {
       messenger.toast(e is ApiException ? e.message : 'Could not remove "${track.title}".');
+      return;
     }
+    messenger.undoToast('Removed "${track.title}"', () async {
+      try {
+        await edits.restore(playlistId, track, index < 0 ? 0 : index);
+      } on Object catch (e) {
+        final what = 'Could not put "${track.title}" back.';
+        messenger.toast(e is ApiException ? '$what ${e.message}' : what);
+      }
+    });
   }
 
   Future<void> _reorder(int oldIndex, int newIndex) async {

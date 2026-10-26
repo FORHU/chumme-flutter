@@ -222,7 +222,7 @@ class _RoomOverviewScreenState extends ConsumerState<RoomOverviewScreen> {
                                 name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: t.titleMedium?.copyWith(fontSize: 18),
+                                style: t.titleMedium?.copyWith(fontSize: ChummeType.subtitle),
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -243,7 +243,10 @@ class _RoomOverviewScreenState extends ConsumerState<RoomOverviewScreen> {
                                     ].join(' · '),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 13),
+                                    style: t.bodySmall?.copyWith(
+                                      color: c.textMuted,
+                                      fontSize: ChummeType.bodySm,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -317,7 +320,10 @@ class _RoomOverviewScreenState extends ConsumerState<RoomOverviewScreen> {
                               ? 'Pick a song to start singing'
                               : 'Leaving closes the room for everyone',
                           textAlign: TextAlign.center,
-                          style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                          style: t.bodySmall?.copyWith(
+                            color: c.textMuted,
+                            fontSize: ChummeType.bodySm,
+                          ),
                         ),
                     ],
                   ),
@@ -390,11 +396,14 @@ class _InviteCardState extends State<_InviteCard> {
             children: [
               Semantics(
                 header: true,
-                child: Text('Invite friends', style: t.titleSmall?.copyWith(fontSize: 16)),
+                child: Text(
+                  'Invite friends',
+                  style: t.titleSmall?.copyWith(fontSize: ChummeType.subtitle),
+                ),
               ),
               Text(
                 hasCode ? "They'll need this code to join" : 'Anyone with the link can join',
-                style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: 13),
+                style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: ChummeType.bodySm),
               ),
             ],
           ),
@@ -413,7 +422,7 @@ class _InviteCardState extends State<_InviteCard> {
                       child: Text(
                         code,
                         style: t.displaySmall?.copyWith(
-                          fontSize: 34,
+                          fontSize: ChummeType.displayLg,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 6,
                         ),
@@ -427,7 +436,7 @@ class _InviteCardState extends State<_InviteCard> {
                   excludeSemantics: true,
                   onTap: () => _copy(code),
                   child: Material(
-                    color: Colors.transparent,
+                    color: ChummePalette.transparent,
                     shape: StadiumBorder(
                       side: BorderSide(color: c.textPrimary.withValues(alpha: 0.2)),
                     ),
@@ -448,7 +457,7 @@ class _InviteCardState extends State<_InviteCard> {
                             ),
                             Text(
                               _copied ? 'Copied' : 'Copy',
-                              style: t.labelLarge?.copyWith(fontSize: 14),
+                              style: t.labelLarge?.copyWith(fontSize: ChummeType.body),
                             ),
                           ],
                         ),
@@ -476,7 +485,10 @@ class _InviteCardState extends State<_InviteCard> {
                     spacing: ChummeSpace.s2,
                     children: [
                       Icon(PhosphorIconsBold.shareNetwork, size: 18, color: c.textPrimary),
-                      Text('Share invite link', style: t.labelLarge?.copyWith(fontSize: 15)),
+                      Text(
+                        'Share invite link',
+                        style: t.labelLarge?.copyWith(fontSize: ChummeType.body),
+                      ),
                     ],
                   ),
                 ),
@@ -528,7 +540,7 @@ class _Songs extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: t.titleSmall?.copyWith(
-                      fontSize: 15,
+                      fontSize: ChummeType.body,
                       color: first ? c.textPrimary : c.textSecondary,
                     ),
                   ),
@@ -538,7 +550,7 @@ class _Songs extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: t.bodySmall?.copyWith(
                       color: first ? c.textSecondary : c.textMuted,
-                      fontSize: 13,
+                      fontSize: ChummeType.bodySm,
                     ),
                   ),
                 ],
@@ -601,10 +613,16 @@ class _Songs extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           spacing: 2,
                           children: [
-                            Text('Pick songs', style: t.titleSmall?.copyWith(fontSize: 15)),
+                            Text(
+                              'Pick songs',
+                              style: t.titleSmall?.copyWith(fontSize: ChummeType.body),
+                            ),
                             Text(
                               'First pick plays first',
-                              style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: 13),
+                              style: t.bodySmall?.copyWith(
+                                color: c.textSecondary,
+                                fontSize: ChummeType.bodySm,
+                              ),
                             ),
                           ],
                         ),
@@ -687,7 +705,7 @@ class _People extends StatelessWidget {
                 summary,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: t.bodyMedium?.copyWith(color: c.textSecondary, fontSize: 14),
+                style: t.bodyMedium?.copyWith(color: c.textSecondary, fontSize: ChummeType.body),
               ),
             ),
           ],

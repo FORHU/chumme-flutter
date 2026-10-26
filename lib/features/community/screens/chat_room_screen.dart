@@ -144,7 +144,7 @@ class ChatRoomScreen extends ConsumerWidget {
             Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleMedium),
             Text(
               online > 0 ? '$online member${online == 1 ? '' : 's'} online' : 'Connecting...',
-              style: t.bodySmall?.copyWith(fontSize: 12, color: c.textMuted),
+              style: t.bodySmall?.copyWith(fontSize: ChummeType.bodySm, color: c.textMuted),
             ),
           ],
         ),
@@ -224,8 +224,12 @@ class _LanguageButton extends ConsumerWidget {
               child: Text(
                 badge,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(fontSize: 9, height: 1.2, letterSpacing: 0, color: c.textOnBrand),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontSize: ChummeType.caption,
+                  height: 1.2,
+                  letterSpacing: 0,
+                  color: c.textOnBrand,
+                ),
               ),
             ),
           ),

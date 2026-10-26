@@ -69,10 +69,10 @@ const _scrim = LinearGradient(
   begin: Alignment.topCenter,
   end: Alignment.bottomCenter,
   colors: [
-    Color(0x00080406),
-    Color(0x4D080406),
-    Color(0xBF080406),
-    Color(0xF7080406),
+    ChummePalette.scrim0,
+    ChummePalette.scrim30,
+    ChummePalette.scrim75,
+    ChummePalette.scrim97,
     ChummePalette.scrim,
   ],
   stops: [0, 0.3, 0.55, 0.75, 1],
@@ -128,7 +128,7 @@ class _OnboardingIntroScreenState extends State<OnboardingIntroScreen> {
                             decoration: BoxDecoration(
                               color: i <= _index
                                   ? colors.brandPrimary
-                                  : Colors.white.withValues(alpha: 0.2),
+                                  : ChummePalette.white.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(ChummeRadius.pill),
                             ),
                           ),

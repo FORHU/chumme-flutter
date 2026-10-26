@@ -70,7 +70,7 @@ class _DesignSystemScreenState extends State<DesignSystemScreen> {
       appBar: AppBar(
         title: const Text('Design system'),
         backgroundColor: c.bgApp,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: ChummePalette.transparent,
       ),
       // Overriding the media query lets "Reduce motion" act like the OS
       // setting for everything below it.

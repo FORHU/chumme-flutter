@@ -181,7 +181,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
           padding: const EdgeInsets.fromLTRB(ChummeSpace.s6, ChummeSpace.s5, ChummeSpace.s6, 0),
           child: Text(
             'Visibility and interaction choices are saved on this device.',
-            style: t.bodySmall?.copyWith(fontSize: 12, color: c.textMuted),
+            style: t.bodySmall?.copyWith(fontSize: ChummeType.bodySm, color: c.textMuted),
           ),
         ),
       ],

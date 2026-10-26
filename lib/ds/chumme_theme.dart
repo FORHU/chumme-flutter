@@ -70,8 +70,24 @@ ThemeData buildChummeTheme() {
     snackBarTheme: _snackBarTheme(c, t),
     bottomSheetTheme: _bottomSheetTheme(c, scheme),
     dialogTheme: _dialogTheme(c, scheme),
+    pageTransitionsTheme: _pageTransitions,
   );
 }
+
+/// One way to push a screen on every platform: it slides in from the right,
+/// and swiping from the left edge goes back. Android's default (a zoom) would
+/// make the same app move differently on two phones. Sheets rise from the
+/// bottom on their own ([showChummeSheet]).
+const _pageTransitions = PageTransitionsTheme(
+  builders: {
+    TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.fuchsia: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.linux: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
+  },
+);
 
 /// Flutter has no whole-widget opacity in a theme, so disabled colours carry
 /// RN Button's `disabled` opacity as alpha instead.

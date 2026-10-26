@@ -97,6 +97,22 @@ class PlaylistEdits {
     );
   }
 
+  /// Undoes a [remove]: adds [track] back, then moves it to [index], where it
+  /// was. Rethrows like [add].
+  Future<void> restore(String playlistId, Track track, int index) async {
+    await add(playlistId, [track]);
+    final tracks = [...?_detail(playlistId)?.tracks];
+    final at = tracks.lastIndexWhere((t) => t.id == track.id);
+    if (at == -1 || at == index) return;
+    tracks.insert(index.clamp(0, tracks.length - 1), tracks.removeAt(at));
+    await reorder(playlistId, tracks);
+  }
+
+  Playlist? _detail(String playlistId) {
+    final provider = playlistProvider(playlistId);
+    return _ref.exists(provider) ? _ref.read(provider).value : null;
+  }
+
   Future<void> _send(
     String playlistId,
     Future<void> Function() request, {

@@ -115,17 +115,29 @@ Future<void> showTrackOptions(
 }
 
 /// Likes or unlikes [track]. The heart changes at once; if the server
-/// refuses, it goes back and a toast says so.
+/// refuses, it goes back and a toast says so. An unlike offers Undo.
 Future<void> toggleLike(BuildContext context, WidgetRef ref, Track track) async {
   final messenger = ScaffoldMessenger.of(context);
+  // The app's container, not [ref]: Undo can come after this widget has gone.
+  final container = ProviderScope.containerOf(context, listen: false);
   final wasLiked = ref.read(likedIdsProvider).contains(track.id);
-  try {
-    await ref.read(likedSongsProvider.notifier).toggle(track);
-  } on Object catch (e) {
-    final what = wasLiked
-        ? 'Could not remove "${track.title}" from Liked Songs.'
-        : 'Could not add "${track.title}" to Liked Songs.';
-    messenger.toast(e is ApiException ? '$what ${e.message}' : what);
+
+  Future<bool> toggle() async {
+    try {
+      await container.read(likedSongsProvider.notifier).toggle(track);
+      return true;
+    } on Object catch (e) {
+      final liked = container.read(likedIdsProvider).contains(track.id);
+      final what = liked
+          ? 'Could not remove "${track.title}" from Liked Songs.'
+          : 'Could not add "${track.title}" to Liked Songs.';
+      messenger.toast(e is ApiException ? '$what ${e.message}' : what);
+      return false;
+    }
+  }
+
+  if (await toggle() && wasLiked) {
+    messenger.undoToast('Removed "${track.title}" from Liked Songs', toggle);
   }
 }
 

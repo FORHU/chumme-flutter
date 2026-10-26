@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../ds/chumme_theme.dart';
+import '../../../../ds/debouncer.dart';
 import '../../../../ds/tokens.dart';
 import '../../globe/country_centroids.dart';
 
@@ -22,6 +23,13 @@ class CountryPicker extends StatefulWidget {
 
 class _CountryPickerState extends State<CountryPicker> {
   String _query = '';
+  final _debounce = Debouncer();
+
+  @override
+  void dispose() {
+    _debounce.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +52,7 @@ class _CountryPickerState extends State<CountryPicker> {
         ),
         TextField(
           autocorrect: false,
-          onChanged: (v) => setState(() => _query = v),
+          onChanged: (v) => _debounce(() => setState(() => _query = v)),
           decoration: const InputDecoration(hintText: 'Search countries', isDense: true),
         ),
         SizedBox(

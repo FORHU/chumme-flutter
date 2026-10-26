@@ -1,3 +1,4 @@
+import 'package:chumme/ds/debouncer.dart';
 import 'package:chumme/app/router.dart';
 import 'package:chumme/core/api/api_exception.dart';
 import 'package:chumme/core/auth/app_user.dart';
@@ -141,12 +142,12 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), 'music');
-    await tester.pump();
+    await tester.pump(searchDebounce);
     expect(find.text('K-pop'), findsOneWidget);
     expect(find.text('Soccer'), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'chess');
-    await tester.pump();
+    await tester.pump(searchDebounce);
     expect(find.text('No circles match “chess”'), findsOneWidget);
     expect(find.text('Start a circle'), findsOneWidget);
 
