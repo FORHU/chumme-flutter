@@ -209,10 +209,20 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
           right: 16,
           // Top corner: the cards float over the bottom of the globe.
           top: headerH + 12,
-          child: D1MapButton(
-            tooltip: 'My location',
-            icon: PhosphorIconsBold.crosshair,
-            onPressed: _locate,
+          // Steps aside while "See all" is open: the list grows up over it.
+          child: IgnorePointer(
+            ignoring: expanded,
+            child: AnimatedOpacity(
+              opacity: expanded ? 0 : 1,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              child: D1MapButton(
+                tooltip: 'My location',
+                icon: PhosphorIconsBold.crosshair,
+                onPressed: _locate,
+              ),
+            ),
           ),
         ),
       ],
@@ -234,7 +244,6 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
   /// The Circles on screen as a carousel, or with "See all" as a list.
   Widget inViewSheet(BuildContext context, double bottomInset) {
     final count = inView.length;
-    final maxExpanded = MediaQuery.sizeOf(context).height * 0.55;
     return AnimatedSize(
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOutCubic,
@@ -271,24 +280,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
                       ),
                     ),
                     const Spacer(),
-                    if (count > 0)
-                      TextButton.icon(
-                        onPressed: () => setState(() => expanded = !expanded),
-                        iconAlignment: IconAlignment.end,
-                        icon: Icon(
-                          expanded ? PhosphorIconsBold.caretDown : PhosphorIconsBold.caretUp,
-                          size: 14,
-                          color: D1Colors.accent,
-                        ),
-                        label: Text(
-                          expanded ? 'Show less' : 'See all',
-                          style: const TextStyle(
-                            color: D1Colors.accent,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
+                    if (count > 0) seeAllButton(),
                   ],
                 ),
               ),
@@ -306,17 +298,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
                 ),
               )
             else if (expanded)
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxExpanded),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
-                  itemCount: count,
-                  separatorBuilder: (_, _) => const SizedBox(height: _cardGap),
-                  itemBuilder: (context, i) =>
-                      SizedBox(height: D1CircleCard.height, child: _card(inView[i])),
-                ),
-              )
+              cardList(context, inView)
             else
               cardRow(context, inView, controller: _carousel),
           ],
@@ -324,6 +306,34 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
       ),
     );
   }
+
+  /// "See all" / "Show less": opens [expanded] into the [cardList].
+  Widget seeAllButton() => TextButton.icon(
+    onPressed: () => setState(() => expanded = !expanded),
+    iconAlignment: IconAlignment.end,
+    icon: Icon(
+      expanded ? PhosphorIconsBold.caretDown : PhosphorIconsBold.caretUp,
+      size: 14,
+      color: D1Colors.accent,
+    ),
+    label: Text(
+      expanded ? 'Show less' : 'See all',
+      style: const TextStyle(color: D1Colors.accent, fontSize: 13, fontWeight: FontWeight.w700),
+    ),
+  );
+
+  /// [points] as full-width floating cards in a list, up to just over half
+  /// the screen tall, then scrolling.
+  Widget cardList(BuildContext context, List<CommunityPoint> points) => ConstrainedBox(
+    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.55),
+    child: ListView.separated(
+      shrinkWrap: true,
+      padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
+      itemCount: points.length,
+      separatorBuilder: (_, _) => const SizedBox(height: _cardGap),
+      itemBuilder: (context, i) => SizedBox(height: D1CircleCard.height, child: _card(points[i])),
+    ),
+  );
 
   /// [points] as floating cards, two and a bit across, scrolling sideways.
   Widget cardRow(

@@ -45,6 +45,9 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
 
   // Derived from [filtered], rebuilt only when it changes.
   Object? _derivedFrom;
+
+  /// Every Circle the filter lets through, busiest first, for "See all".
+  List<CommunityPoint> _all = const [];
   List<CommunityPoint> _trending = const [];
   List<RegionSummary> _regions = const [];
   Map<String?, int> _counts = const {};
@@ -52,10 +55,9 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
   void _derive() {
     if (identical(_derivedFrom, filtered)) return;
     _derivedFrom = filtered;
-    _trending =
-        ([...filtered]..sort((a, b) => b.category.membersCount.compareTo(a.category.membersCount)))
-            .take(_trendingMax)
-            .toList();
+    _all = [...filtered]
+      ..sort((a, b) => b.category.membersCount.compareTo(a.category.membersCount));
+    _trending = _all.take(_trendingMax).toList();
     _regions = summariseRegions(filtered);
     _counts = {
       null: placed.length,
@@ -88,7 +90,11 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                   lift: 90,
                   ripples: true,
                   idleSpin: true,
-                  onZoomedOutChanged: (out) => setState(() => _zoomedOut = out),
+                  onZoomedOutChanged: (out) => setState(() {
+                    _zoomedOut = out;
+                    // Each bottom opens collapsed.
+                    expanded = false;
+                  }),
                 ),
               ),
               // The globe runs on under the floating bottom.
@@ -197,46 +203,75 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: D3DiscoverSwitch(
-                value: _discover,
-                onChanged: (d) => setState(() => _discover = d),
+            padding: const EdgeInsets.only(left: inViewSheetPad, right: 8),
+            child: SizedBox(
+              height: 44,
+              child: Row(
+                children: [
+                  if (expanded) ...[
+                    const Text(
+                      'All circles',
+                      style: TextStyle(
+                        color: D1Colors.text,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        shadows: [Shadow(color: Color(0xCC000000), blurRadius: 8)],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${_all.length}',
+                      style: const TextStyle(
+                        color: D1Colors.textMuted,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ] else
+                    D3DiscoverSwitch(
+                      value: _discover,
+                      onChanged: (d) => setState(() => _discover = d),
+                    ),
+                  const Spacer(),
+                  if (_all.isNotEmpty) seeAllButton(),
+                ],
               ),
             ),
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: D1CircleCard.height,
-            child: loading
-                ? _skeletonRow()
-                : filtered.isEmpty
-                ? const Center(
-                    child: Text(
-                      'No circles here yet. Tap + to start one.',
-                      style: TextStyle(color: D1Colors.textMuted, fontSize: 13),
-                    ),
-                  )
-                : switch (_discover) {
-                    D3Discover.trending => cardRow(context, _trending),
-                    D3Discover.regions => ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      clipBehavior: Clip.none,
-                      padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
-                      itemCount: _regions.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 12),
-                      itemBuilder: (context, i) => Align(
-                        alignment: Alignment.bottomCenter,
-                        child: D2RegionCard(
-                          summary: _regions[i],
-                          color: D2Colors.ranks[i % D2Colors.ranks.length],
-                          onTap: () => _showRegion(_regions[i]),
+          if (expanded)
+            cardList(context, _all)
+          else
+            SizedBox(
+              height: D1CircleCard.height,
+              child: loading
+                  ? _skeletonRow()
+                  : filtered.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'No circles here yet. Tap + to start one.',
+                        style: TextStyle(color: D1Colors.textMuted, fontSize: 13),
+                      ),
+                    )
+                  : switch (_discover) {
+                      D3Discover.trending => cardRow(context, _trending),
+                      D3Discover.regions => ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        clipBehavior: Clip.none,
+                        padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
+                        itemCount: _regions.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 12),
+                        itemBuilder: (context, i) => Align(
+                          alignment: Alignment.bottomCenter,
+                          child: D2RegionCard(
+                            summary: _regions[i],
+                            color: D2Colors.ranks[i % D2Colors.ranks.length],
+                            onTap: () => _showRegion(_regions[i]),
+                          ),
                         ),
                       ),
-                    ),
-                  },
-          ),
+                    },
+            ),
         ],
       ),
     );
