@@ -55,6 +55,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _email.text.trim().isNotEmpty && _password.text.isNotEmpty && _emailError.isEmpty;
 
   Future<void> _submit() async {
+    if (_busy || _googleBusy) return;
     final email = _email.text.trim();
     final password = _password.text.trim();
     final emailErr = validateEmail(email);

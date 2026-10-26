@@ -219,6 +219,8 @@ class _LobbyScreenState extends ConsumerState<LobbyScreen> {
                               const SizedBox(height: 4),
                               Text(
                                 widget.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
                                 style: t.bodyLarge?.copyWith(
                                   color: c.textPrimary.withValues(alpha: 0.5),

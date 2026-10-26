@@ -217,7 +217,12 @@ class _PlaylistPicker extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s3),
-          child: Text('Add "${track.title}" to', style: t.titleSmall),
+          child: Text(
+            'Add "${track.title}" to',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: t.titleSmall,
+          ),
         ),
         Divider(height: 1, color: c.borderSubtle),
         Flexible(

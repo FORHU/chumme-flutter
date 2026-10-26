@@ -82,6 +82,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   }
 
   Future<void> _register() async {
+    if (_busy) return;
     final name = _name.text.trim();
     final username = _username.text.trim();
     final email = _email.text.trim();

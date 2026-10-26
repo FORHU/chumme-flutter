@@ -45,6 +45,7 @@ class _CreateRoomFormState extends ConsumerState<_CreateRoomForm> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     final ownerId = ref.read(currentUserProvider)?.id;
     if (ownerId == null) return;
     setState(() => _busy = true);

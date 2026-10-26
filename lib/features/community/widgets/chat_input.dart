@@ -335,6 +335,8 @@ class _ReplyPreview extends StatelessWidget {
                   children: [
                     Text(
                       'Replying to $name',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: t.labelSmall?.copyWith(letterSpacing: 0, color: c.brandPrimary),
                     ),
                     const SizedBox(height: 2),

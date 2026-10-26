@@ -30,6 +30,7 @@ class _PermissionsScreenState extends ConsumerState<PermissionsScreen> {
   bool _busy = false;
 
   Future<void> _allow() async {
+    if (_busy) return;
     setState(() => _busy = true);
     // Ask first: finishing onboarding navigates away, which would leave the
     // system dialog over the next screen.
@@ -44,6 +45,7 @@ class _PermissionsScreenState extends ConsumerState<PermissionsScreen> {
   }
 
   Future<void> _later() async {
+    if (_busy) return;
     // Otherwise the tabs would ask as soon as they open.
     await ref.read(notificationPermissionProvider).markRequested();
     await ref.read(authSessionProvider.notifier).finalizeOnboarding();

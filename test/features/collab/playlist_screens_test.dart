@@ -1195,6 +1195,23 @@ void main() {
       expect(find.text('Could not add "Dynamite" to Liked Songs. Server is down'), findsOneWidget);
     });
 
+    screenTest('a second like tap while the first is on its way is ignored', (tester) async {
+      setUpFakes();
+      final answer = Completer<bool>();
+      music.onToggleLike = (_, _) => answer.future;
+      await pump(tester, const PlaylistScreen());
+      final likes = containerOf(tester).read(likedSongsProvider.notifier);
+
+      final first = likes.toggle(dynamite);
+      final second = await likes.toggle(dynamite);
+      expect(second, isTrue, reason: 'still liked: the second tap did nothing');
+      answer.complete(true);
+      await first;
+
+      expect(music.calls.where((c) => c == 'toggleLike 1'), hasLength(1));
+      expect(containerOf(tester).read(likedIdsProvider), contains('1'));
+    });
+
     screenTest('an unlike offers Undo, which likes it again', (tester) async {
       setUpFakes();
       music

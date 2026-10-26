@@ -147,6 +147,7 @@ mixin _Takes on _KaraokeBase, _Playback, _Uploads {
   /// Host: asks the server to merge everyone's takes into one recording. The
   /// result arrives as `recording_saved`.
   Future<void> save() async {
+    if (state.isSaving) return;
     final song = state.song;
     if (song == null) {
       _emitEvent(const KaraokeNotice('Song information is missing.'));

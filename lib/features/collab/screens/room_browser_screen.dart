@@ -105,6 +105,7 @@ class _RoomBrowserScreenState extends ConsumerState<RoomBrowserScreen> {
   }
 
   Future<void> _create(String name, {required bool isPrivate, required List<Track> songs}) async {
+    if (_creating) return;
     setState(() => _creating = true);
     try {
       final code = isPrivate ? _newCode() : null;
@@ -135,6 +136,7 @@ class _RoomBrowserScreenState extends ConsumerState<RoomBrowserScreen> {
   }
 
   Future<void> _open(Studio studio, {required bool isOwner, Track? song}) async {
+    if (_joining || _creating) return;
     unawaited(HapticFeedback.mediumImpact());
     if (studio.isPrivate && !isOwner) {
       // Guests need the code. The sheet joins with it, and closes only once

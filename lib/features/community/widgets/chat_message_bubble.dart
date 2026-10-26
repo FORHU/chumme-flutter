@@ -128,6 +128,8 @@ class ChatMessageBubble extends StatelessWidget {
                         padding: const EdgeInsets.only(left: ChummeSpace.s1, bottom: 3),
                         child: Text(
                           author.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: t.labelSmall?.copyWith(
                             color: c.textSecondary,
                             fontWeight: FontWeight.w400,
@@ -260,7 +262,12 @@ class _Quote extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (name != null)
-                Text(name, style: t.labelSmall?.copyWith(color: c.brandPrimary, letterSpacing: 0)),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.labelSmall?.copyWith(color: c.brandPrimary, letterSpacing: 0),
+                ),
               Text(
                 parent.preview,
                 maxLines: 1,

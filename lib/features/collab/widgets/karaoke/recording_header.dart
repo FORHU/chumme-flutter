@@ -586,6 +586,8 @@ class ParticipantsSheet extends StatelessWidget {
                               children: [
                                 Text(
                                   p.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: t.titleSmall?.copyWith(fontWeight: FontWeight.w500),
                                 ),
                                 if (p.isRecording)

@@ -65,7 +65,7 @@ class ChatRoomScreen extends ConsumerWidget {
 
     if (roomId.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: Text(title)),
+        appBar: AppBar(title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
         body: const ChummeStateView(
           icon: PhosphorIconsRegular.warningCircle,
           title: 'Room not found',

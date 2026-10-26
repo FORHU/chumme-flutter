@@ -37,6 +37,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   }
 
   Future<void> _sendCode() async {
+    if (_busy) return;
     final email = _email.text.trim();
     final err = validateEmail(email);
     if (err.isNotEmpty) return setState(() => _emailError = err);

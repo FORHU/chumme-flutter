@@ -37,6 +37,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   }
 
   Future<void> _sendCode() async {
+    if (_sending) return;
     setState(() {
       _sending = true;
       _error = null;

@@ -142,6 +142,7 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
   }
 
   Future<void> _submit() async {
+    if (_saving) return;
     final nameError = validatePlaylistName(_name.text);
     final descriptionError = validatePlaylistDescription(_description.text);
     setState(() {

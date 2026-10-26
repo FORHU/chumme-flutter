@@ -84,6 +84,7 @@ class _LoginFieldsState extends ConsumerState<_LoginFields> {
   /// Starts an email change; the account keeps its address until the code
   /// sent to the new one comes back.
   Future<void> _saveEmail() async {
+    if (_savingEmail) return;
     final current = ref.read(currentUserProvider)?.email ?? '';
     final next = _email.text.trim();
     if (next == current) return;
@@ -129,6 +130,7 @@ class _LoginFieldsState extends ConsumerState<_LoginFields> {
   }
 
   Future<void> _saveUsername() async {
+    if (_savingUsername) return;
     final current = ref.read(currentUserProvider)?.username ?? '';
     final next = _username.text.trim();
     if (next == current) return;
@@ -283,6 +285,7 @@ class _ChangePasswordState extends ConsumerState<_ChangePassword> {
   /// Step 1: the server checks the current password and emails a code.
   /// Step 2, in the sheet: the code sets the new password.
   Future<void> _update() async {
+    if (_saving) return;
     if (!_canUpdate) return;
     if (_current.text == _next.text) {
       setState(() => _error = 'Your new password must be different from your current one.');

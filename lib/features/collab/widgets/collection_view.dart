@@ -142,7 +142,7 @@ class CollectionView extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: ChummeSpace.s4),
-              Text(title, style: t.headlineMedium),
+              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.headlineMedium),
               if (description.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: ChummeSpace.s1),
