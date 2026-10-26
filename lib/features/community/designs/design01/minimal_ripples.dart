@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/scheduler.dart';
@@ -28,18 +29,21 @@ class MinimalRipples {
   Duration _lastFrame = Duration.zero;
   bool _inFlight = false;
 
-  /// Runs while there's a map to draw on and motion is allowed; with reduced
-  /// motion the rings stay hidden rather than freeze mid-ripple.
-  void update({required MapboxMap? map, required bool reducedMotion}) {
+  /// Starts rippling on [map]. The globe calls this only on the whole globe,
+  /// after it has been left alone a moment, and never under reduced motion.
+  void start(MapboxMap map) {
     _map = map;
-    final run = map != null && !reducedMotion;
-    if (run && !_ticker.isActive) {
-      _lastFrame = Duration.zero;
-      _ticker.start();
-    } else if (!run && _ticker.isActive) {
-      _ticker.stop();
-      if (map != null) _set(map, 0);
-    }
+    if (_ticker.isActive) return;
+    _lastFrame = Duration.zero;
+    _ticker.start();
+  }
+
+  /// Stops, with the rings hidden rather than frozen mid-ripple.
+  void stop() {
+    if (!_ticker.isActive) return;
+    _ticker.stop();
+    final map = _map;
+    if (map != null) unawaited(_set(map, 1)); // phase 1: fully faded
   }
 
   Future<void> _tick(Duration elapsed) async {

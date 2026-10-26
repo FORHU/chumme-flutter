@@ -242,7 +242,7 @@ class D1CircleCard extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         boxShadow: const [
-          BoxShadow(color: Color(0x73000000), blurRadius: 18, offset: Offset(0, 6)),
+          BoxShadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 4)),
         ],
       ),
       child: Material(

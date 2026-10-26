@@ -118,3 +118,9 @@ List<RegionSummary> summariseRegions(List<CommunityPoint> points) {
       ),
   ]..sort((a, b) => b.members.compareTo(a.members));
 }
+
+/// [summary]'s part of all the members across [regions], 0–1.
+double regionShare(List<RegionSummary> regions, RegionSummary summary) {
+  final total = regions.fold(0, (sum, r) => sum + r.members);
+  return total == 0 ? 0 : summary.members / total;
+}

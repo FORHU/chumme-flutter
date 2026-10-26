@@ -239,8 +239,8 @@ class D3Spotlight extends ConsumerWidget {
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: color.withValues(alpha: 0.5)),
         boxShadow: [
-          const BoxShadow(color: Color(0x80000000), blurRadius: 24, offset: Offset(0, 8)),
-          BoxShadow(color: color.withValues(alpha: 0.18), blurRadius: 30),
+          const BoxShadow(color: Color(0x80000000), blurRadius: 14, offset: Offset(0, 6)),
+          BoxShadow(color: color.withValues(alpha: 0.16), blurRadius: 16),
         ],
       ),
       padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),

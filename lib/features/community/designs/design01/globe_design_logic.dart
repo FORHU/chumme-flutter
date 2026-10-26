@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,6 +64,10 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
   double? _headerH;
   final _carousel = ScrollController();
 
+  /// The "In view" carousel's controller, for a design laying out its own
+  /// row of the Circles in view: a pick scrolls it to the picked card.
+  ScrollController get inViewCarousel => _carousel;
+
   String? tag;
   String? selectedId;
   bool expanded = false;
@@ -122,32 +127,80 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
     });
   }
 
+  /// Whether picking a Circle on the whole globe flies in to it. A design
+  /// whose zoomed-out bottom can show the pick turns the globe to it
+  /// instead ([MinimalGlobeState.focus]), which is far lighter.
+  bool get zoomOnPick => true;
+
+  /// How close a pick flies in, when [zoomOnPick].
+  double get pickZoom => 2.6;
+
   void pick(CommunityPoint? point, {bool fly = true}) {
     setState(() => selectedId = point?.id);
     if (point == null) return;
-    if (fly) unawaited(globeKey.currentState?.flyTo(point.lng, point.lat));
+    final globe = globeKey.currentState;
+    if (fly && globe != null) {
+      unawaited(
+        zoomOnPick
+            ? globe.flyTo(point.lng, point.lat, zoom: pickZoom)
+            : globe.focus(point.lng, point.lat),
+      );
+    }
     _scrollTo(point);
   }
 
+  /// Brings [point]'s card into view. A long way off, it jumps to within a
+  /// card of it first and animates only that last stretch: animating past
+  /// dozens of cards builds and drops one on nearly every frame, which
+  /// stutters while the globe is moving too.
   void _scrollTo(CommunityPoint point) {
     final i = inView.indexWhere((p) => p.id == point.id);
     if (i < 0 || !_carousel.hasClients) return;
+    final position = _carousel.position;
+    final stride = _cardStride(context);
+    final target = (i * stride).clamp(0.0, position.maxScrollExtent);
+    if ((target - position.pixels).abs() < 1) return;
+    if ((target - position.pixels).abs() > stride * 2) {
+      _carousel.jumpTo(
+        (target + (target > position.pixels ? -stride : stride)).clamp(
+          0.0,
+          position.maxScrollExtent,
+        ),
+      );
+    }
     unawaited(
       _carousel.animateTo(
-        (i * (_cardWidth(MediaQuery.sizeOf(context).width) + _cardGap)).clamp(
-          0,
-          _carousel.position.maxScrollExtent,
-        ),
-        duration: const Duration(milliseconds: 300),
+        target,
+        duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
       ),
     );
   }
 
   void _onInViewChanged(List<CommunityPoint> points) {
+    final leading = _leadingCardId();
     setState(() => inView = points);
-    final selected = points.where((p) => p.id == selectedId).firstOrNull;
-    if (selected != null) WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(selected));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _keepPlace(leading));
+  }
+
+  /// The card at the start of the carousel, if it's showing.
+  String? _leadingCardId() {
+    if (!_carousel.hasClients || inView.isEmpty) return null;
+    final i = (_carousel.offset / _cardStride(context)).round();
+    return inView[i.clamp(0, inView.length - 1)].id;
+  }
+
+  /// Once the Circles in view change, the old offset would land somewhere
+  /// arbitrary in a re-sorted list. Instead: the pick, if still in view;
+  /// else the card that led the row before; else the start.
+  void _keepPlace(String? leadingId) {
+    if (!mounted || !_carousel.hasClients) return;
+    final selected = inView.where((p) => p.id == selectedId).firstOrNull;
+    if (selected != null) return _scrollTo(selected);
+    final i = leadingId == null ? -1 : inView.indexWhere((p) => p.id == leadingId);
+    final position = _carousel.position;
+    final target = (math.max(i, 0) * _cardStride(context)).clamp(0.0, position.maxScrollExtent);
+    if ((target - position.pixels).abs() >= 1) _carousel.jumpTo(target);
   }
 
   Future<void> _locate() async {
@@ -172,6 +225,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
     double lift = 0,
     bool ripples = false,
     bool idleSpin = false,
+    bool heatHandover = false,
   }) {
     if (categories.hasError && !categories.hasValue) {
       return _message(
@@ -198,6 +252,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
             topInset: headerH,
             ripples: ripples,
             idleSpin: idleSpin,
+            heatHandover: heatHandover,
             selectedId: selectedId,
             onSelect: (p) => pick(p),
             onLongPress: (p) => widget.onDelete(p.category),
@@ -324,10 +379,15 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
 
   /// [points] as full-width floating cards in a list, up to just over half
   /// the screen tall, then scrolling.
-  Widget cardList(BuildContext context, List<CommunityPoint> points) => ConstrainedBox(
-    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.55),
+  ///
+  /// Given a fixed height rather than shrink-wrapped, so only the cards on
+  /// screen are built: shrink-wrapping builds every card just to measure.
+  Widget cardList(BuildContext context, List<CommunityPoint> points) => SizedBox(
+    height: math.min(
+      MediaQuery.sizeOf(context).height * 0.55,
+      points.length * (D1CircleCard.height + _cardGap) - _cardGap,
+    ),
     child: ListView.separated(
-      shrinkWrap: true,
       padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
       itemCount: points.length,
       separatorBuilder: (_, _) => const SizedBox(height: _cardGap),
@@ -336,29 +396,47 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
   );
 
   /// [points] as floating cards, two and a bit across, scrolling sideways.
+  ///
+  /// Each card and the gap after it is one fixed extent, so the list never
+  /// measures a card to scroll, and a jump costs no layout of the cards
+  /// passed over.
   Widget cardRow(
     BuildContext context,
     List<CommunityPoint> points, {
     ScrollController? controller,
-  }) {
-    final cardW = _cardWidth(MediaQuery.sizeOf(context).width);
-    return SizedBox(
-      height: D1CircleCard.height,
-      child: ListView.separated(
-        controller: controller,
-        scrollDirection: Axis.horizontal,
-        // Room for the cards' shadows, which the list would otherwise clip.
-        clipBehavior: Clip.none,
-        padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
-        itemCount: points.length,
-        separatorBuilder: (_, _) => const SizedBox(width: _cardGap),
-        itemBuilder: (context, i) => SizedBox(width: cardW, child: _card(points[i])),
+  }) => SizedBox(
+    height: D1CircleCard.height,
+    child: ListView.builder(
+      controller: controller,
+      scrollDirection: Axis.horizontal,
+      // Room for the cards' shadows, which the list would otherwise clip.
+      clipBehavior: Clip.none,
+      // The last card's gap already makes up part of the end padding.
+      padding: const EdgeInsets.only(left: inViewSheetPad, right: inViewSheetPad - _cardGap),
+      itemExtent: _cardStride(context),
+      itemCount: points.length,
+      findChildIndexCallback: _indexIn(points),
+      itemBuilder: (context, i) => Padding(
+        key: ValueKey(points[i].id),
+        padding: const EdgeInsets.only(right: _cardGap),
+        child: _card(points[i]),
       ),
-    );
-  }
+    ),
+  );
+
+  /// A card plus the gap after it.
+  double _cardStride(BuildContext context) =>
+      _cardWidth(MediaQuery.sizeOf(context).width) + _cardGap;
+
+  /// Finds a card's new index when [points] re-sorts, so the cards still in
+  /// view keep their elements instead of every moved one being rebuilt.
+  ChildIndexGetter _indexIn(List<CommunityPoint> points) => (key) {
+    if (key is! ValueKey<String>) return null;
+    final i = points.indexWhere((p) => p.id == key.value);
+    return i < 0 ? null : i;
+  };
 
   Widget _card(CommunityPoint point) => D1CircleCard(
-    key: ValueKey(point.id),
     point: point,
     color: colorOf(point),
     selected: point.id == selectedId,

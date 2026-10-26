@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Color;
 
 import '../../globe/community_geo.dart';
+import '../../globe/globe_style.dart';
 import 'design01_palette.dart';
 
 /// How strongly the heat wash shows: Design 01 keeps it [subtle], Design 02
@@ -33,6 +34,7 @@ abstract final class MinimalGlobeIds {
   static const heatLayer = 'd1-heat';
   static const rippleLayer = 'd1-ripple';
   static const haloLayer = 'd1-halo';
+  static const hitLayer = 'd1-hit';
   static const dotLayer = 'd1-dot';
   static const selectedLayer = 'd1-selected-ring';
 }
@@ -40,157 +42,183 @@ abstract final class MinimalGlobeIds {
 /// Circles at least this busy (relative to the busiest) ripple.
 const double rippleMinActivity = 0.55;
 
+/// With `handover` the heat stands in for the dots when zoomed out, as on
+/// the main globe (see [GlobeConfig]): heat alone up to zoom 7, dots fading in
+/// by 7.5, heat gone by 8.
+///
 /// A whole style, built here rather than fetched: two flat tones for land and
 /// water, a faint graticule, the pink rim of the atmosphere, and the Circle
 /// layers (empty until [minimalPointsGeoJson] fills them). No roads, labels or
 /// borders, and no glyphs or sprites to load.
-String minimalGlobeStyleJson({GlobeHeat heat = GlobeHeat.subtle}) => jsonEncode({
-  'version': 8,
-  'name': 'Chumme Design 01',
-  'projection': {'name': 'globe'},
-  'fog': {
-    'color': _rgba(D1Colors.ocean, 1),
-    'high-color': _rgba(D1Colors.rim, 0.55),
-    'horizon-blend': 0.08,
-    'space-color': _rgba(D1Colors.ground, 1),
-    'star-intensity': 0,
-  },
-  'sources': {
-    'streets': {'type': 'vector', 'url': 'mapbox://mapbox.mapbox-streets-v8'},
-    'graticule': {'type': 'geojson', 'data': _graticule()},
-    MinimalGlobeIds.circles: {'type': 'geojson', 'data': _empty},
-    MinimalGlobeIds.selected: {'type': 'geojson', 'data': _empty},
-  },
-  'layers': [
-    // Land is the ground; water is drawn over it.
-    {
-      'id': 'd1-land',
-      'type': 'background',
-      'paint': {'background-color': _rgba(D1Colors.land, 1)},
-    },
-    {
-      'id': 'd1-water',
-      'type': 'fill',
-      'source': 'streets',
-      'source-layer': 'water',
-      'paint': {'fill-color': _rgba(D1Colors.ocean, 1)},
-    },
-    {
-      'id': 'd1-graticule',
-      'type': 'line',
-      'source': 'graticule',
-      'paint': {'line-color': 'rgba(255, 255, 255, 0.07)', 'line-width': 0.8},
-    },
-    // A soft wash under the dots where Circles gather, in the legend's
-    // Quiet → Buzzing colours. Fades out as the camera comes in, where the
-    // dots alone tell busy from quiet.
-    {
-      'id': MinimalGlobeIds.heatLayer,
-      'type': 'heatmap',
-      'source': MinimalGlobeIds.circles,
-      'maxzoom': 6,
-      'paint': {
-        'heatmap-weight': _byActivity(0.2, 1),
-        'heatmap-intensity': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          0,
-          heat.intensity.$1,
-          4,
-          heat.intensity.$2,
-        ],
-        'heatmap-radius': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          0,
-          heat.radius.$1,
-          4,
-          heat.radius.$2,
-        ],
-        'heatmap-color': [
-          'interpolate',
-          ['linear'],
-          ['heatmap-density'],
-          0,
-          'rgba(0, 0, 0, 0)',
-          0.2,
-          _rgba(D1Colors.heat[0], heat.alphas.$1),
-          0.55,
-          _rgba(D1Colors.heat[1], heat.alphas.$2),
-          1,
-          _rgba(D1Colors.heat[2], heat.alphas.$3),
-        ],
-        'heatmap-opacity': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          0,
-          heat.opacity.$1,
-          4,
-          heat.opacity.$2,
-          6,
-          0,
-        ],
+String minimalGlobeStyleJson({GlobeHeat heat = GlobeHeat.subtle, bool handover = false}) =>
+    jsonEncode({
+      'version': 8,
+      'name': 'Chumme Design 01',
+      'projection': {'name': 'globe'},
+      'fog': {
+        'color': _rgba(D1Colors.ocean, 1),
+        'high-color': _rgba(D1Colors.rim, 0.55),
+        'horizon-blend': 0.08,
+        'space-color': _rgba(D1Colors.ground, 1),
+        'star-intensity': 0,
       },
-    },
-    // Rings that ripple out of the busiest Circles. Invisible until
-    // MinimalRipples animates them, so designs without ripples never see it.
-    {
-      'id': MinimalGlobeIds.rippleLayer,
-      'type': 'circle',
-      'source': MinimalGlobeIds.circles,
-      'filter': [
-        '>=',
-        ['get', 'activity'],
-        rippleMinActivity,
+      'sources': {
+        'streets': {'type': 'vector', 'url': 'mapbox://mapbox.mapbox-streets-v8'},
+        'graticule': {'type': 'geojson', 'data': _graticule()},
+        MinimalGlobeIds.circles: {'type': 'geojson', 'data': _empty},
+        MinimalGlobeIds.selected: {'type': 'geojson', 'data': _empty},
+      },
+      'layers': [
+        // Land is the ground; water is drawn over it.
+        {
+          'id': 'd1-land',
+          'type': 'background',
+          'paint': {'background-color': _rgba(D1Colors.land, 1)},
+        },
+        {
+          'id': 'd1-water',
+          'type': 'fill',
+          'source': 'streets',
+          'source-layer': 'water',
+          'paint': {'fill-color': _rgba(D1Colors.ocean, 1)},
+        },
+        {
+          'id': 'd1-graticule',
+          'type': 'line',
+          'source': 'graticule',
+          'paint': {'line-color': 'rgba(255, 255, 255, 0.07)', 'line-width': 0.8},
+        },
+        // A soft wash under the dots where Circles gather, in the legend's
+        // Quiet → Buzzing colours. Fades out as the camera comes in, where the
+        // dots alone tell busy from quiet.
+        {
+          'id': MinimalGlobeIds.heatLayer,
+          'type': 'heatmap',
+          'source': MinimalGlobeIds.circles,
+          'maxzoom': handover ? GlobeConfig.heatFadeEnd : 6,
+          'paint': {
+            'heatmap-weight': _byActivity(0.2, 1),
+            'heatmap-intensity': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              0,
+              heat.intensity.$1,
+              4,
+              heat.intensity.$2,
+              if (handover) ...[GlobeConfig.heatFadeStart, heat.intensity.$2 * 1.2],
+              if (handover) ...[GlobeConfig.heatFadeEnd, heat.intensity.$2 * 1.4],
+            ],
+            'heatmap-radius': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              0,
+              heat.radius.$1,
+              4,
+              heat.radius.$2,
+              // Main's tightening as the dots take over.
+              if (handover) ...[GlobeConfig.heatFadeStart, heat.radius.$2 * 0.8],
+              if (handover) ...[GlobeConfig.heatFadeEnd, 16],
+            ],
+            'heatmap-color': [
+              'interpolate',
+              ['linear'],
+              ['heatmap-density'],
+              0,
+              'rgba(0, 0, 0, 0)',
+              0.2,
+              _rgba(D1Colors.heat[0], heat.alphas.$1),
+              0.55,
+              _rgba(D1Colors.heat[1], heat.alphas.$2),
+              1,
+              _rgba(D1Colors.heat[2], heat.alphas.$3),
+            ],
+            'heatmap-opacity': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              0,
+              heat.opacity.$1,
+              4,
+              heat.opacity.$2,
+              if (handover) ...[GlobeConfig.heatFadeStart, heat.opacity.$2],
+              handover ? GlobeConfig.heatFadeEnd : 6,
+              0,
+            ],
+          },
+        },
+        // Rings that ripple out of the busiest Circles. Invisible until
+        // MinimalRipples animates them, so designs without ripples never see it.
+        {
+          'id': MinimalGlobeIds.rippleLayer,
+          'type': 'circle',
+          'source': MinimalGlobeIds.circles,
+          'filter': [
+            '>=',
+            ['get', 'activity'],
+            rippleMinActivity,
+          ],
+          'paint': {
+            'circle-radius': 9,
+            'circle-color': 'rgba(0, 0, 0, 0)',
+            'circle-stroke-color': ['get', 'color'],
+            'circle-stroke-width': 1.5,
+            'circle-stroke-opacity': 0,
+          },
+        },
+        {
+          'id': MinimalGlobeIds.haloLayer,
+          'type': 'circle',
+          'source': MinimalGlobeIds.circles,
+          'paint': {
+            'circle-color': ['get', 'color'],
+            'circle-radius': _byActivity(15, 26),
+            'circle-opacity': _fadeIn(handover, _byActivity(0.10, 0.30)),
+            'circle-blur': 0.55,
+          },
+        },
+        {
+          'id': MinimalGlobeIds.dotLayer,
+          'type': 'circle',
+          'source': MinimalGlobeIds.circles,
+          'paint': {
+            'circle-color': ['get', 'color'],
+            'circle-radius': 9,
+            // Quiet Circles sit back; busy ones are full strength.
+            'circle-opacity': _fadeIn(handover, _byActivity(0.45, 1)),
+            'circle-stroke-width': 2,
+            'circle-stroke-color': _rgba(D1Colors.onAccent, 1),
+            'circle-stroke-opacity': _fadeIn(handover, 1),
+          },
+        },
+        // Under the heat the dots are invisible, so this near-invisible circle
+        // keeps each Circle tappable there, as main's point hit layer does.
+        if (handover)
+          {
+            'id': MinimalGlobeIds.hitLayer,
+            'type': 'circle',
+            'source': MinimalGlobeIds.circles,
+            'maxzoom': GlobeConfig.markerSolidZoom,
+            'paint': {
+              'circle-radius': GlobeConfig.dotTapRadius,
+              'circle-color': '#000000',
+              'circle-opacity': 0.01,
+            },
+          },
+        {
+          'id': MinimalGlobeIds.selectedLayer,
+          'type': 'circle',
+          'source': MinimalGlobeIds.selected,
+          'paint': {
+            'circle-radius': 14,
+            'circle-color': 'rgba(0, 0, 0, 0)',
+            'circle-stroke-width': 2,
+            'circle-stroke-color': _rgba(D1Colors.text, 0.9),
+          },
+        },
       ],
-      'paint': {
-        'circle-radius': 9,
-        'circle-color': 'rgba(0, 0, 0, 0)',
-        'circle-stroke-color': ['get', 'color'],
-        'circle-stroke-width': 1.5,
-        'circle-stroke-opacity': 0,
-      },
-    },
-    {
-      'id': MinimalGlobeIds.haloLayer,
-      'type': 'circle',
-      'source': MinimalGlobeIds.circles,
-      'paint': {
-        'circle-color': ['get', 'color'],
-        'circle-radius': _byActivity(15, 26),
-        'circle-opacity': _byActivity(0.10, 0.30),
-        'circle-blur': 0.55,
-      },
-    },
-    {
-      'id': MinimalGlobeIds.dotLayer,
-      'type': 'circle',
-      'source': MinimalGlobeIds.circles,
-      'paint': {
-        'circle-color': ['get', 'color'],
-        'circle-radius': 9,
-        // Quiet Circles sit back; busy ones are full strength.
-        'circle-opacity': _byActivity(0.45, 1),
-        'circle-stroke-width': 2,
-        'circle-stroke-color': _rgba(D1Colors.onAccent, 1),
-      },
-    },
-    {
-      'id': MinimalGlobeIds.selectedLayer,
-      'type': 'circle',
-      'source': MinimalGlobeIds.selected,
-      'paint': {
-        'circle-radius': 14,
-        'circle-color': 'rgba(0, 0, 0, 0)',
-        'circle-stroke-width': 2,
-        'circle-stroke-color': _rgba(D1Colors.text, 0.9),
-      },
-    },
-  ],
-});
+    });
 
 /// The Circles, coloured by [colorOf], with `activity` 0–1 from their
 /// members relative to the busiest.
@@ -211,6 +239,21 @@ String minimalPointsGeoJson(
 
 String minimalSelectedGeoJson(CommunityPoint? p) =>
     _collection([if (p != null) _point(p, const {})]);
+
+/// With [handover], [paint] only from where main's dots appear: nothing
+/// below [GlobeConfig.heatFadeStart], full by [GlobeConfig.markerSolidZoom].
+/// Without it, [paint] as is.
+Object _fadeIn(bool handover, Object paint) => !handover
+    ? paint
+    : [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        GlobeConfig.heatFadeStart,
+        0,
+        GlobeConfig.markerSolidZoom,
+        paint,
+      ];
 
 List<Object> _byActivity(num quiet, num buzzing) => [
   'interpolate',

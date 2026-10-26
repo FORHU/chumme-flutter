@@ -25,6 +25,10 @@ class Design01CirclesView extends GlobeDesignView {
 
 class _Design01CirclesViewState extends ConsumerState<Design01CirclesView>
     with GlobeDesignLogic<Design01CirclesView> {
+  /// The pick shows on the zoomed-out bottom here, so the globe just turns.
+  @override
+  bool get zoomOnPick => false;
+
   @override
   Widget build(BuildContext context) {
     final categories = ref.watch(categoriesProvider);

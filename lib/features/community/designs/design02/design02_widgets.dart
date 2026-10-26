@@ -3,6 +3,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../../ds/sheets.dart';
 import '../design01/design01_palette.dart';
+import 'region_card.dart';
 import 'regions.dart';
 
 /// Design 02's own colours on top of Design 01's: a bluer violet for the
@@ -271,7 +272,8 @@ class D2TopRegions extends StatelessWidget {
                     separatorBuilder: (_, _) => const SizedBox(width: 12),
                     itemBuilder: (context, i) => D2RegionCard(
                       summary: regions[i],
-                      color: D2Colors.ranks[i % D2Colors.ranks.length],
+                      rank: i + 1,
+                      share: regionShare(regions, regions[i]),
                       onTap: () => onSelect(regions[i]),
                     ),
                   ),
@@ -281,91 +283,3 @@ class D2TopRegions extends StatelessWidget {
     );
   }
 }
-
-/// A region: its members, name, and what most of its Circles are about.
-/// Built only from the Circles list, never fetching rooms (see
-/// `D1CircleCard`).
-class D2RegionCard extends StatelessWidget {
-  const D2RegionCard({super.key, required this.summary, required this.color, required this.onTap});
-
-  static const double height = 124;
-
-  final RegionSummary summary;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final circles = summary.points.length;
-    final (subtitle, tone) = (
-      summary.topTag != null
-          ? 'Mostly ${summary.topTag}'
-          : '$circles ${circles == 1 ? 'circle' : 'circles'}',
-      D1Colors.textMuted,
-    );
-
-    return Container(
-      width: 164,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(color: Color(0x73000000), blurRadius: 18, offset: Offset(0, 6)),
-        ],
-      ),
-      child: Material(
-        color: D2Colors.card,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: D2Colors.cardBorder),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-                  child: Text(
-                    _compact(summary.members),
-                    style: const TextStyle(
-                      color: D1Colors.onAccent,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  summary.region.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: D1Colors.text,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: tone, fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 980 → "980", 1800 → "1.8k": the members figure in a region's badge.
-String _compact(int n) => compactMembers(n).split(' ').first;

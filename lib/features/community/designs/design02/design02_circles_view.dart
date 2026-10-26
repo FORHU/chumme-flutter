@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../globe/globe_style.dart';
 import '../../providers/circles_providers.dart';
 import '../design01/design01_palette.dart';
 import '../design01/globe_design_logic.dart';
@@ -13,6 +14,8 @@ import 'regions.dart';
 /// Design 02 of the Circles tab: Design 01's globe with stronger heat, a
 /// search pill for a header, and a bottom that follows the zoom: "Top
 /// regions" while the whole globe shows, the "In view" sheet once zoomed in.
+///
+/// The heat stands in for the dots while zoomed out, as on the main globe.
 class Design02CirclesView extends GlobeDesignView {
   const Design02CirclesView({
     super.key,
@@ -29,6 +32,11 @@ class Design02CirclesView extends GlobeDesignView {
 
 class _Design02CirclesViewState extends ConsumerState<Design02CirclesView>
     with GlobeDesignLogic<Design02CirclesView> {
+  /// Under the heat a Circle has no dot, so a pick flies in to where the
+  /// dots are solid, as on the main globe.
+  @override
+  double get pickZoom => GlobeConfig.focusZoom;
+
   bool _zoomedOut = true;
 
   List<RegionSummary> _regions = const [];
@@ -72,6 +80,8 @@ class _Design02CirclesViewState extends ConsumerState<Design02CirclesView>
                   heat: GlobeHeat.strong,
                   // Higher than Design 01's: the create button floats over it too.
                   lift: 100,
+                  // Main's model: heat while zoomed out, dots close in.
+                  heatHandover: true,
                   onZoomedOutChanged: (out) => setState(() => _zoomedOut = out),
                 ),
               ),

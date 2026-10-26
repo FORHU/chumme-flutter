@@ -34,6 +34,7 @@ class MinimalGlobe extends StatefulWidget {
     this.topInset = 0,
     this.ripples = false,
     this.idleSpin = false,
+    this.heatHandover = false,
     this.onZoomedOutChanged,
   });
 
@@ -62,6 +63,10 @@ class MinimalGlobe extends StatefulWidget {
   /// it, but the globe is fitted and centred below it.
   final double topInset;
 
+  /// Heat alone while zoomed out, handing over to the dots close in, as on
+  /// the main globe. Read once, when the style loads.
+  final bool heatHandover;
+
   /// Rings ripple out of the busiest Circles ([MinimalRipples]).
   final bool ripples;
 
@@ -87,8 +92,16 @@ const double _fitMargin = 16;
 /// Zoom past the opening one that still counts as "zoomed out".
 const double _zoomedOutSlack = 0.35;
 
-/// How long the globe is left alone before it starts to turn.
+/// How long the whole globe is left alone before the ripples start, and
+/// before it starts to turn.
+const _ripplesAfter = Duration(seconds: 3);
 const _spinAfter = Duration(seconds: 4);
+
+/// After a finger lifts or the camera is sent somewhere, how long to wait
+/// before reading where it got to. Read again until it holds still, which
+/// catches a fling or a flight still under way.
+const _settleAfter = Duration(milliseconds: 350);
+const _settleMaxReads = 12;
 
 /// The turn, east to west, in degrees per second.
 const double _spinDegPerSec = 5;
@@ -121,7 +134,12 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
   List<String> _lastInView = const [];
 
   late final _ripples = MinimalRipples(this);
+  Timer? _rippleWait;
   Timer? _spinWait;
+  Timer? _settleTimer;
+  int _settleReads = 0;
+  int _pointers = 0;
+  double _loggedZoom = -1; // TEMP zoom log
 
   /// A ticker, not a timer, so Flutter pauses the turn by itself whenever the
   /// globe isn't on screen (another tab, a room pushed over it).
@@ -150,16 +168,15 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
 
   @override
   void dispose() {
+    _rippleWait?.cancel();
     _spinWait?.cancel();
+    _settleTimer?.cancel();
     _spinTicker.dispose();
     _ripples.dispose();
     super.dispose();
   }
 
-  void _syncMotion() {
-    _ripples.update(map: _ready && widget.ripples ? _map : null, reducedMotion: _reducedMotion);
-    _touched();
-  }
+  void _syncMotion() => _touched();
 
   @override
   void didUpdateWidget(MinimalGlobe oldWidget) {
@@ -200,6 +217,22 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
       ),
       MapAnimationOptions(duration: GlobeConfig.flyMs),
     );
+    _scheduleSettle();
+  }
+
+  /// Brings (lng, lat) to the middle. From the whole globe it only turns the
+  /// globe: no new zoom level means no tiles to fetch and nothing below the
+  /// globe to swap. Zoomed in, it flies there as [flyTo] does.
+  Future<void> focus(double lng, double lat) async {
+    final map = _map;
+    if (map == null) return;
+    if (!_zoomedOut) return flyTo(lng, lat);
+    _touched();
+    await map.easeTo(
+      CameraOptions(center: Point(coordinates: Position(lng, lat))),
+      MapAnimationOptions(duration: 700),
+    );
+    _scheduleSettle();
   }
 
   /// Back to the opening view: the whole globe, facing [_home].
@@ -213,24 +246,33 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
       ),
       MapAnimationOptions(duration: GlobeConfig.flyMs),
     );
+    _scheduleSettle();
   }
 
-  // ── Idle spin ─────────────────────────────────────────────────────────────
+  // ── Idle motion: ripples and spin ─────────────────────────────────────────
 
-  /// Someone (or something) moved the globe: stop turning, and start the
-  /// wait before turning again.
+  /// Someone (or something) moved the globe, or it changed zoom: stop the
+  /// ripples and the turn, and start the waits before they come back. They
+  /// only come back on the whole globe; zoomed in, the waits end in nothing
+  /// until the globe is zoomed out again (which calls this).
   void _touched() {
     if (_spinTicker.isActive) _spinTicker.stop();
+    _ripples.stop();
+    _rippleWait?.cancel();
     _spinWait?.cancel();
-    if (!widget.idleSpin || !_ready || !mounted || _reducedMotion) return;
-    _spinWait = Timer(_spinAfter, _startSpin);
+    if (!_ready || !mounted || _reducedMotion) return;
+    if (widget.ripples) _rippleWait = Timer(_ripplesAfter, _startRipples);
+    if (widget.idleSpin) _spinWait = Timer(_spinAfter, _startSpin);
+  }
+
+  void _startRipples() {
+    final map = _map;
+    if (!mounted || map == null || !_zoomedOut) return;
+    _ripples.start(map);
   }
 
   void _startSpin() {
-    if (!mounted || !_zoomedOut || widget.selectedId != null) {
-      _touched(); // not now: try again after another wait
-      return;
-    }
+    if (!mounted || !_zoomedOut || widget.selectedId != null) return;
     _spinFromLng = _camera.lng;
     _spinLastFrame = Duration.zero;
     _spinTicker.start();
@@ -255,6 +297,11 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
     }
   }
 
+  void _liftPointer() {
+    _pointers = math.max(_pointers - 1, 0);
+    if (_pointers == 0) _scheduleSettle();
+  }
+
   // ── Map setup ─────────────────────────────────────────────────────────────
 
   Future<void> _onMapCreated(MapboxMap map) async {
@@ -263,12 +310,21 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
     unawaited(map.logo.updateSettings(LogoSettings(enabled: false)));
     unawaited(map.attribution.updateSettings(AttributionSettings(enabled: false)));
     unawaited(map.compass.updateSettings(CompassSettings(enabled: false)));
+    // Without double-tap zoom the map reports a tap at once, instead of
+    // holding it ~300ms to see whether a second tap follows. Pinch still zooms.
+    unawaited(
+      map.gestures.updateSettings(
+        GesturesSettings(doubleTapToZoomInEnabled: false, doubleTouchToZoomOutEnabled: false),
+      ),
+    );
     unawaited(map.setBounds(CameraBoundsOptions(maxZoom: GlobeConfig.maxZoom)));
     map
       ..addInteraction(TapInteraction.onMap(_onTap))
       ..addInteraction(LongTapInteraction.onMap(_onLongTap));
     _styleRequested = true;
-    await map.loadStyleJson(minimalGlobeStyleJson(heat: widget.heat));
+    await map.loadStyleJson(
+      minimalGlobeStyleJson(heat: widget.heat, handover: widget.heatHandover),
+    );
   }
 
   Future<void> _onStyleLoaded(StyleLoadedEventData _) async {
@@ -295,38 +351,78 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
 
   // ── Camera ────────────────────────────────────────────────────────────────
 
-  /// The camera is read once it comes to rest, not on every frame: a camera
-  /// listener has the map send an event per frame of every pan and pinch.
-  /// Nothing here needs the camera mid-gesture.
-  Future<void> _onMapIdle(MapIdleEventData _) async {
+  // The camera is read once it comes to rest, not on every frame: a camera
+  // listener has the map send an event per frame of every pan and pinch, and
+  // nothing here needs the camera mid-gesture. At rest means the map's idle
+  // event or, since a running animation (the ripples) keeps the map from ever
+  // going idle, a few reads after a finger lifts or a flight starts.
+
+  void _onMapIdle(MapIdleEventData _) => unawaited(_readCamera());
+
+  void _scheduleSettle() {
+    _settleReads = 0;
+    _settleTimer?.cancel();
+    _settleTimer = Timer(_settleAfter, _settle);
+  }
+
+  Future<void> _settle() async {
+    if (!mounted || _pointers > 0) return; // a finger is down: its lift reschedules
+    final moved = await _readCamera();
+    if (moved && ++_settleReads < _settleMaxReads && mounted) {
+      _settleTimer = Timer(_settleAfter, _settle);
+    }
+  }
+
+  /// Reads the camera and acts on it; true if it had moved since last read.
+  Future<bool> _readCamera() async {
     final map = _map;
     // While turning, the spin tracks the camera itself.
-    if (map == null || _spinTicker.isActive) return;
+    if (map == null || !_ready || _spinTicker.isActive) return false;
     final state = await map.getCameraState();
-    if (!mounted) return;
+    if (!mounted) return false;
     final center = state.center.coordinates;
-    _camera = (
+    final next = (
       lng: center.lng.toDouble(),
       lat: center.lat.toDouble(),
       zoom: state.zoom,
       bearing: state.bearing,
     );
+    final moved =
+        (next.lng - _camera.lng).abs() > 1e-4 ||
+        (next.lat - _camera.lat).abs() > 1e-4 ||
+        (next.zoom - _camera.zoom).abs() > 1e-3;
+    _camera = next;
     final zoomedOut = state.zoom <= _homeZoom + _zoomedOutSlack;
+    // TEMP zoom log: remove once the zoom levels are tuned.
+    if ((state.zoom - _loggedZoom).abs() > 0.01) {
+      _loggedZoom = state.zoom;
+      Log.debug(
+        '[Zoom] ${state.zoom.toStringAsFixed(2)} '
+        '(opening ${_homeZoom.toStringAsFixed(2)}, '
+        '${zoomedOut ? 'zoomed out' : 'zoomed in'} past ${(_homeZoom + _zoomedOutSlack).toStringAsFixed(2)})',
+      );
+    }
     if (zoomedOut != _zoomedOut) {
       _zoomedOut = zoomedOut;
+      // Ripples and spin stop zoomed in, and restart their wait zoomed out.
+      _touched();
       widget.onZoomedOutChanged?.call(zoomedOut);
     }
-    _reportInView();
+    // Straight away, not after a frame: with the zoom flip above, the parent
+    // rebuilds once for both instead of twice in a row.
+    _reportInView(deferred: false);
+    return moved;
   }
 
-  void _reportInView() {
+  /// [deferred] waits for the end of the frame, for calls made mid-build.
+  void _reportInView({bool deferred = true}) {
     if (!_ready || _size.isEmpty) return;
     final found = pointsInView(widget.points, _camera, _viewSize).map((v) => v.point).toList()
       ..sort((a, b) => b.category.membersCount.compareTo(a.category.membersCount));
     final ids = [for (final p in found) p.id];
     if (_sameIds(ids, _lastInView)) return;
     _lastInView = ids;
-    // Out of the build/idle callback, so the parent can setState.
+    if (!deferred) return widget.onInViewChanged(found);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.onInViewChanged(found);
     });
@@ -345,7 +441,13 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
   Future<CommunityPoint?> _hitAt(ScreenCoordinate at) async {
     final hits = await _map!.queryRenderedFeatures(
       RenderedQueryGeometry.fromScreenCoordinate(at),
-      RenderedQueryOptions(layerIds: [MinimalGlobeIds.dotLayer, MinimalGlobeIds.haloLayer]),
+      RenderedQueryOptions(
+        layerIds: [
+          MinimalGlobeIds.dotLayer,
+          MinimalGlobeIds.haloLayer,
+          if (widget.heatHandover) MinimalGlobeIds.hitLayer,
+        ],
+      ),
     );
     for (final hit in hits) {
       final props = hit?.queriedFeature.feature['properties'];
@@ -404,7 +506,13 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
             // A plain pointer listener tells the spin someone touched the
             // globe, without the per-frame scroll/zoom events from the map.
             Listener(
-              onPointerDown: (_) => _touched(),
+              onPointerDown: (_) {
+                _pointers++;
+                _settleTimer?.cancel();
+                _touched();
+              },
+              onPointerUp: (_) => _liftPointer(),
+              onPointerCancel: (_) => _liftPointer(),
               child: MapWidget(
                 key: const ValueKey('design01-globe'),
                 viewport: viewport,

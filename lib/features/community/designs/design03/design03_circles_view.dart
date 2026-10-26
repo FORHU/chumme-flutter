@@ -10,7 +10,7 @@ import '../design01/design01_palette.dart';
 import '../design01/design01_widgets.dart';
 import '../design01/globe_design_logic.dart';
 import '../design01/minimal_globe_style.dart';
-import '../design02/design02_widgets.dart';
+import '../design02/region_card.dart';
 import '../design02/regions.dart';
 import 'design03_widgets.dart';
 
@@ -40,6 +40,10 @@ const _trendingMax = 12;
 
 class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
     with GlobeDesignLogic<Design03CirclesView> {
+  /// The pick shows on the zoomed-out bottom here, so the globe just turns.
+  @override
+  bool get zoomOnPick => false;
+
   bool _zoomedOut = true;
   D3Discover _discover = D3Discover.trending;
 
@@ -150,8 +154,11 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
     final zoomedOut = _zoomedOut || !GlobeDesignLogic.globeAvailable;
     final (key, child) = switch (selected) {
       final p? => ('spotlight-${p.id}', _spotlight(p, bottomInset)),
-      null when zoomedOut => ('discover', _discoverPanel(context, categories, bottomInset)),
-      null => ('in-view', inViewSheet(context, bottomInset)),
+      null when zoomedOut => (
+        'discover',
+        _panel(context, categories, bottomInset, zoomedOut: true),
+      ),
+      null => ('in-view', _panel(context, categories, bottomInset, zoomedOut: false)),
     };
     return AnimatedSwitcher(
       duration: MediaQuery.disableAnimationsOf(context)
@@ -190,12 +197,16 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
     );
   }
 
-  Widget _discoverPanel(
+  /// The floating bottom. Whole globe: "Trending | Regions", or with
+  /// "See all" every Circle. Zoomed in: the same layout as "Circles in view".
+  Widget _panel(
     BuildContext context,
     AsyncValue<List<RoomCategory>> categories,
-    double bottomInset,
-  ) {
+    double bottomInset, {
+    required bool zoomedOut,
+  }) {
     final loading = categories.isLoading && !categories.hasValue;
+    final list = zoomedOut ? _all : inView;
     return Padding(
       padding: EdgeInsets.only(bottom: 16 + bottomInset),
       child: Column(
@@ -208,10 +219,10 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
               height: 44,
               child: Row(
                 children: [
-                  if (expanded) ...[
-                    const Text(
-                      'All circles',
-                      style: TextStyle(
+                  if (expanded || !zoomedOut) ...[
+                    Text(
+                      zoomedOut ? 'All circles' : 'Circles in view',
+                      style: const TextStyle(
                         color: D1Colors.text,
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
@@ -220,7 +231,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      '${_all.length}',
+                      '${list.length}',
                       style: const TextStyle(
                         color: D1Colors.textMuted,
                         fontSize: 13,
@@ -233,14 +244,26 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                       onChanged: (d) => setState(() => _discover = d),
                     ),
                   const Spacer(),
-                  if (_all.isNotEmpty) seeAllButton(),
+                  if (list.isNotEmpty) seeAllButton(),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 12),
           if (expanded)
-            cardList(context, _all)
+            cardList(context, list)
+          else if (!zoomedOut)
+            inView.isEmpty
+                ? const SizedBox(
+                    height: D1CircleCard.height,
+                    child: Center(
+                      child: Text(
+                        'Spin the globe to find circles.',
+                        style: TextStyle(color: D1Colors.textMuted, fontSize: 13),
+                      ),
+                    ),
+                  )
+                : cardRow(context, inView, controller: inViewCarousel)
           else
             SizedBox(
               height: D1CircleCard.height,
@@ -265,7 +288,8 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                           alignment: Alignment.bottomCenter,
                           child: D2RegionCard(
                             summary: _regions[i],
-                            color: D2Colors.ranks[i % D2Colors.ranks.length],
+                            rank: i + 1,
+                            share: regionShare(_regions, _regions[i]),
                             onTap: () => _showRegion(_regions[i]),
                           ),
                         ),
