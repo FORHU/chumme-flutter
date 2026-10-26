@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../../ds/tokens.dart';
 import '../../../../app/env.dart';
 import '../../../../ds/toast.dart';
 import '../../data/circle_location.dart';
@@ -288,7 +289,10 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(text, style: const TextStyle(color: D1Colors.textMuted, fontSize: 14)),
+        Text(
+          text,
+          style: const TextStyle(color: D1Colors.textMuted, fontSize: ChummeType.body),
+        ),
         ?action,
       ],
     ),
@@ -319,9 +323,9 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
                     const Text(
                       'In view',
                       style: TextStyle(
-                        shadows: [Shadow(color: Color(0xCC000000), blurRadius: 8)],
+                        shadows: [Shadow(color: ChummePalette.shadow80, blurRadius: 8)],
                         color: D1Colors.text,
-                        fontSize: 17,
+                        fontSize: ChummeType.subtitle,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -330,7 +334,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
                       '$count ${count == 1 ? 'circle' : 'circles'}',
                       style: const TextStyle(
                         color: D1Colors.textMuted,
-                        fontSize: 13,
+                        fontSize: ChummeType.bodySm,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -348,7 +352,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
                     filtered.isEmpty
                         ? 'No circles here yet. Tap + to start one.'
                         : 'Spin the globe to find circles.',
-                    style: const TextStyle(color: D1Colors.textMuted, fontSize: 13),
+                    style: const TextStyle(color: D1Colors.textMuted, fontSize: ChummeType.bodySm),
                   ),
                 ),
               )
@@ -373,7 +377,11 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
     ),
     label: Text(
       expanded ? 'Show less' : 'See all',
-      style: const TextStyle(color: D1Colors.accent, fontSize: 13, fontWeight: FontWeight.w700),
+      style: const TextStyle(
+        color: D1Colors.accent,
+        fontSize: ChummeType.bodySm,
+        fontWeight: FontWeight.w700,
+      ),
     ),
   );
 

@@ -7,12 +7,7 @@ import '../data/fixture_format.dart';
 /// Yesterday / Today / Upcoming, as a segmented pill. Today carries a live
 /// dot while anything is live.
 class DayTabs extends StatelessWidget {
-  const DayTabs({
-    super.key,
-    required this.selected,
-    required this.onSelect,
-    this.anyLive = false,
-  });
+  const DayTabs({super.key, required this.selected, required this.onSelect, this.anyLive = false});
 
   final FixtureDay selected;
   final ValueChanged<FixtureDay> onSelect;
@@ -78,9 +73,9 @@ class _Tab extends StatelessWidget {
           height: 34,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? c.brandPrimary.withValues(alpha: 0.18) : Colors.transparent,
+            color: selected ? c.brandPrimary.withValues(alpha: 0.18) : ChummePalette.transparent,
             borderRadius: BorderRadius.circular(ChummeRadius.pill),
-            border: Border.all(color: selected ? c.brandPrimary : Colors.transparent),
+            border: Border.all(color: selected ? c.brandPrimary : ChummePalette.transparent),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -90,16 +85,13 @@ class _Tab extends StatelessWidget {
                 Container(
                   width: 6,
                   height: 6,
-                  decoration: const BoxDecoration(
-                    color: ChummeColors.live,
-                    shape: BoxShape.circle,
-                  ),
+                  decoration: const BoxDecoration(color: ChummeColors.live, shape: BoxShape.circle),
                 ),
               Text(
                 label,
                 maxLines: 1,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: ChummeType.bodySm,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                   color: selected ? c.textPrimary : c.textMuted,
                 ),

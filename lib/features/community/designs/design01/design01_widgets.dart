@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../../ds/tokens.dart';
 import '../../globe/community_geo.dart';
 import 'design01_palette.dart';
 
@@ -25,7 +26,7 @@ class D1Header extends StatelessWidget {
                   'Circles',
                   style: TextStyle(
                     color: D1Colors.text,
-                    fontSize: 30,
+                    fontSize: ChummeType.displayMd,
                     fontWeight: FontWeight.w800,
                     height: 1.15,
                   ),
@@ -35,7 +36,7 @@ class D1Header extends StatelessWidget {
                   'Find your people, anywhere',
                   style: TextStyle(
                     color: D1Colors.textMuted,
-                    fontSize: 13,
+                    fontSize: ChummeType.bodySm,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -151,7 +152,7 @@ class D1TagChips extends StatelessWidget {
                       tag ?? 'All',
                       style: TextStyle(
                         color: on ? D1Colors.onText : D1Colors.text,
-                        fontSize: 13,
+                        fontSize: ChummeType.bodySm,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -161,7 +162,7 @@ class D1TagChips extends StatelessWidget {
                         '$n',
                         style: TextStyle(
                           color: (on ? D1Colors.onText : D1Colors.text).withValues(alpha: 0.6),
-                          fontSize: 12,
+                          fontSize: ChummeType.bodySm,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -242,7 +243,7 @@ class D1CircleCard extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         boxShadow: const [
-          BoxShadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 4)),
+          BoxShadow(color: ChummePalette.shadow40, blurRadius: 10, offset: Offset(0, 4)),
         ],
       ),
       child: Material(
@@ -274,7 +275,10 @@ class D1CircleCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(11),
                       ),
                       child: circle.emojiIcon != null
-                          ? Text(circle.emojiIcon!, style: const TextStyle(fontSize: 19))
+                          ? Text(
+                              circle.emojiIcon!,
+                              style: const TextStyle(fontSize: ChummeType.subtitle),
+                            )
                           : Icon(circleIcon(circle), size: 19, color: D1Colors.onAccent),
                     ),
                     const Spacer(),
@@ -290,7 +294,7 @@ class D1CircleCard extends StatelessWidget {
                             'Join',
                             style: TextStyle(
                               color: D1Colors.onAccent,
-                              fontSize: 12,
+                              fontSize: ChummeType.bodySm,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -306,7 +310,7 @@ class D1CircleCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: D1Colors.text,
-                    fontSize: 14,
+                    fontSize: ChummeType.body,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -316,7 +320,7 @@ class D1CircleCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: D1Colors.textMuted,
-                    fontSize: 11,
+                    fontSize: ChummeType.caption,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -339,7 +343,7 @@ class D1CircleCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: tone,
-                              fontSize: 11,
+                              fontSize: ChummeType.caption,
                               fontWeight: FontWeight.w700,
                             ),
                           ),

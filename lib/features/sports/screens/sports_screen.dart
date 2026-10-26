@@ -264,7 +264,10 @@ class _SectionHeader extends StatelessWidget {
               style: TextButton.styleFrom(
                 foregroundColor: c.textMuted,
                 visualDensity: VisualDensity.compact,
-                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                textStyle: const TextStyle(
+                  fontSize: ChummeType.bodySm,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               icon: Icon(
                 collapsed ? PhosphorIconsBold.caretDown : PhosphorIconsBold.caretUp,

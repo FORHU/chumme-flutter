@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../../ds/tokens.dart';
 import '../design01/design01_palette.dart';
 import 'design02_widgets.dart';
 import 'regions.dart';
@@ -72,7 +73,7 @@ class D2RegionCard extends StatelessWidget {
             ),
             border: Border.all(color: D2Colors.cardBorder),
             boxShadow: const [
-              BoxShadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 4)),
+              BoxShadow(color: ChummePalette.shadow40, blurRadius: 10, offset: Offset(0, 4)),
             ],
           ),
           child: Material(
@@ -116,7 +117,7 @@ class D2RegionCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: D1Colors.text,
-                            fontSize: 16,
+                            fontSize: ChummeType.body,
                             fontWeight: FontWeight.w800,
                             height: 1.2,
                           ),
@@ -128,7 +129,7 @@ class D2RegionCard extends StatelessWidget {
                                 text: members,
                                 style: const TextStyle(
                                   color: D1Colors.text,
-                                  fontSize: 20,
+                                  fontSize: ChummeType.title,
                                   fontWeight: FontWeight.w800,
                                   height: 1.15,
                                 ),
@@ -137,7 +138,7 @@ class D2RegionCard extends StatelessWidget {
                                 text: ' members',
                                 style: TextStyle(
                                   color: D1Colors.textMuted,
-                                  fontSize: 12,
+                                  fontSize: ChummeType.bodySm,
                                   fontWeight: FontWeight.w600,
                                   height: 1.15,
                                 ),
@@ -156,7 +157,7 @@ class D2RegionCard extends StatelessWidget {
                               '$percent%',
                               style: const TextStyle(
                                 color: D1Colors.textMuted,
-                                fontSize: 11,
+                                fontSize: ChummeType.caption,
                                 fontWeight: FontWeight.w700,
                                 height: 1,
                               ),
@@ -170,7 +171,7 @@ class D2RegionCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: D1Colors.textMuted,
-                            fontSize: 12,
+                            fontSize: ChummeType.bodySm,
                             fontWeight: FontWeight.w600,
                             height: 1.25,
                           ),
@@ -213,7 +214,12 @@ class _RankChip extends StatelessWidget {
           ],
           Text(
             '#$rank',
-            style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w800, height: 1.2),
+            style: TextStyle(
+              color: color,
+              fontSize: ChummeType.caption,
+              fontWeight: FontWeight.w800,
+              height: 1.2,
+            ),
           ),
         ],
       ),

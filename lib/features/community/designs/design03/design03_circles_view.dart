@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../ds/tokens.dart';
 import '../../data/room_category.dart';
 import '../../globe/community_geo.dart';
 import '../../providers/circles_providers.dart';
@@ -185,7 +186,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
         point: point,
         color: colorOf(point),
         icon: circle.emojiIcon != null
-            ? Text(circle.emojiIcon!, style: const TextStyle(fontSize: 26))
+            ? Text(circle.emojiIcon!, style: const TextStyle(fontSize: ChummeType.displayMd))
             : Icon(circleIcon(circle), size: 26, color: D1Colors.onAccent),
         place: placeLabel(point),
         members: compactMembers(circle.membersCount),
@@ -222,9 +223,9 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                       zoomedOut ? 'All circles' : 'Circles in view',
                       style: const TextStyle(
                         color: D1Colors.text,
-                        fontSize: 17,
+                        fontSize: ChummeType.subtitle,
                         fontWeight: FontWeight.w800,
-                        shadows: [Shadow(color: Color(0xCC000000), blurRadius: 8)],
+                        shadows: [Shadow(color: ChummePalette.shadow80, blurRadius: 8)],
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -232,7 +233,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                       '${list.length}',
                       style: const TextStyle(
                         color: D1Colors.textMuted,
-                        fontSize: 13,
+                        fontSize: ChummeType.bodySm,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -257,7 +258,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                     child: Center(
                       child: Text(
                         'Spin the globe to find circles.',
-                        style: TextStyle(color: D1Colors.textMuted, fontSize: 13),
+                        style: TextStyle(color: D1Colors.textMuted, fontSize: ChummeType.bodySm),
                       ),
                     ),
                   )
@@ -271,7 +272,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                   ? const Center(
                       child: Text(
                         'No circles here yet. Tap + to start one.',
-                        style: TextStyle(color: D1Colors.textMuted, fontSize: 13),
+                        style: TextStyle(color: D1Colors.textMuted, fontSize: ChummeType.bodySm),
                       ),
                     )
                   : switch (_discover) {

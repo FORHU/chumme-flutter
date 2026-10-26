@@ -169,6 +169,11 @@ abstract final class ChummePalette {
   /// Black at 40%: a panel's drop shadow, or the top of a scrim over a photo.
   static const shadow40 = Color(0x66000000);
 
+  /// Black at 50% and 80%: a floating card's drop shadow, and the shadow
+  /// that keeps a label readable over the globe.
+  static const shadow50 = Color(0x80000000);
+  static const shadow80 = Color(0xCC000000);
+
   /// [scrim] at 0%, 30%, 75% and 97%: the steps of the onboarding gradient.
   static const scrim0 = Color(0x00080406);
   static const scrim30 = Color(0x4D080406);
@@ -223,6 +228,28 @@ abstract final class ChummePalette {
     Color(0xFF7B4B2A),
     Color(0xFF5A3D7A),
   ];
+
+  // The temporary Circles tab designs (`community/designs`): a muted rose
+  // accent, jewel-toned tags and region ranks, and their globe and fields.
+  static const circlesRose = Color(0xFFC0406E);
+  static const circlesPlum = Color(0xFF8B6BB8);
+  static const circlesTeal = Color(0xFF3E9A8C);
+  static const circlesAmber = Color(0xFFC4893A);
+  static const circlesSteel = Color(0xFF5A87B0);
+  static const circlesSage = Color(0xFF7E9A68);
+  static const circlesBrick = Color(0xFFC0504A);
+  static const circlesCopper = Color(0xFFC4783A);
+  static const circlesOchre = Color(0xFFBF9E45);
+  static const circlesLive = Color(0xFF3FB68B);
+  static const circlesOcean = Color(0xFF1E1418);
+  static const circlesHeatQuiet = Color(0xFF6E4A8E);
+  static const circlesHeatWarm = Color(0xFFA8436B);
+  static const circlesHeatHot = Color(0xFFC0704E);
+  static const circlesField = Color(0xFF22161B);
+  static const circlesFieldBorder = Color(0xFF35252C);
+  static const circlesCard = Color(0xFF1D1317);
+  static const circlesCardBorder = Color(0xFF2E2026);
+  static const circlesHint = Color(0xFFB8A8AE);
 }
 
 // ── Semantic colors ──────────────────────────────────────────────────────────

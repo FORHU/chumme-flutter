@@ -10,19 +10,19 @@ import '../../globe/country_centroids.dart';
 /// accent and muted jewel tones, kept apart from the main design's tokens so
 /// the two can drift independently.
 abstract final class D1Colors {
-  static const ground = Color(0xFF120A0D);
-  static const surface = Color(0xFF201519);
-  static const raised = Color(0xFF2A1B20);
-  static const handle = Color(0xFF453940);
-  static const text = Color(0xFFFFFFFF);
-  static const textMuted = Color(0xFFA8969D);
-  static const onAccent = Color(0xFFFFFFFF);
-  static const onText = Color(0xFF170D10);
-  static const accent = Color(0xFFC0406E);
-  static const live = Color(0xFF3FB68B);
+  static const ground = ChummePalette.maroon950;
+  static const surface = ChummePalette.maroon800;
+  static const raised = ChummePalette.maroon700;
+  static const handle = ChummePalette.fog900;
+  static const text = ChummePalette.white;
+  static const textMuted = ChummePalette.fog500;
+  static const onAccent = ChummePalette.white;
+  static const onText = ChummePalette.maroon900;
+  static const accent = ChummePalette.circlesRose;
+  static const live = ChummePalette.circlesLive;
 
-  static const ocean = Color(0xFF1E1418);
-  static const land = Color(0xFF3A2A30);
+  static const ocean = ChummePalette.circlesOcean;
+  static const land = ChummePalette.mauve800;
 
   /// The main globe's atmosphere, so both globes sit in the same night.
   static const fog = ChummePalette.globeFog;
@@ -30,16 +30,20 @@ abstract final class D1Colors {
   static const space = ChummePalette.globeSpace;
 
   /// Quiet → Buzzing, for the legend.
-  static const heat = [Color(0xFF6E4A8E), Color(0xFFA8436B), Color(0xFFC0704E)];
+  static const heat = [
+    ChummePalette.circlesHeatQuiet,
+    ChummePalette.circlesHeatWarm,
+    ChummePalette.circlesHeatHot,
+  ];
 
   /// Tag colours, in chip order.
   static const tags = [
-    Color(0xFFC0406E), // rose
-    Color(0xFF8B6BB8), // plum
-    Color(0xFF3E9A8C), // teal
-    Color(0xFFC4893A), // amber
-    Color(0xFF5A87B0), // steel
-    Color(0xFF7E9A68), // sage
+    ChummePalette.circlesRose, // rose
+    ChummePalette.circlesPlum, // plum
+    ChummePalette.circlesTeal, // teal
+    ChummePalette.circlesAmber, // amber
+    ChummePalette.circlesSteel, // steel
+    ChummePalette.circlesSage, // sage
   ];
 }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../../ds/tokens.dart';
 import '../../../../ds/sheets.dart';
 import '../design01/design01_palette.dart';
 import 'region_card.dart';
@@ -9,21 +10,21 @@ import 'regions.dart';
 /// Design 02's own colours on top of Design 01's: warmer maroon tones for the
 /// search pill and the region cards.
 abstract final class D2Colors {
-  static const field = Color(0xFF22161B);
-  static const fieldBorder = Color(0xFF35252C);
-  static const fieldButton = Color(0xFF35252C);
-  static const card = Color(0xFF1D1317);
-  static const cardBorder = Color(0xFF2E2026);
-  static const hint = Color(0xFFB8A8AE);
+  static const field = ChummePalette.circlesField;
+  static const fieldBorder = ChummePalette.circlesFieldBorder;
+  static const fieldButton = ChummePalette.circlesFieldBorder;
+  static const card = ChummePalette.circlesCard;
+  static const cardBorder = ChummePalette.circlesCardBorder;
+  static const hint = ChummePalette.circlesHint;
 
   /// Region badges by rank.
   static const ranks = [
-    Color(0xFFC0504A), // brick
-    Color(0xFFC4783A), // copper
-    Color(0xFFBF9E45), // ochre
-    Color(0xFF3E9A8C), // teal
-    Color(0xFF5A87B0), // steel
-    Color(0xFF8B6BB8), // plum
+    ChummePalette.circlesBrick, // brick
+    ChummePalette.circlesCopper, // copper
+    ChummePalette.circlesOchre, // ochre
+    ChummePalette.circlesTeal, // teal
+    ChummePalette.circlesSteel, // steel
+    ChummePalette.circlesPlum, // plum
   ];
 }
 
@@ -69,7 +70,7 @@ class D2SearchHeader extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: D2Colors.hint,
-                            fontSize: 14,
+                            fontSize: ChummeType.body,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -186,7 +187,7 @@ class D2StartCircleButton extends StatelessWidget {
       color: D1Colors.accent,
       shape: const StadiumBorder(),
       elevation: 4,
-      shadowColor: const Color(0x66000000),
+      shadowColor: ChummePalette.shadow40,
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onPressed,
@@ -201,7 +202,7 @@ class D2StartCircleButton extends StatelessWidget {
                 'Start a circle',
                 style: TextStyle(
                   color: D1Colors.onAccent,
-                  fontSize: 15,
+                  fontSize: ChummeType.body,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -245,9 +246,9 @@ class D2TopRegions extends StatelessWidget {
                 child: Text(
                   'Top regions',
                   style: TextStyle(
-                    shadows: [Shadow(color: Color(0xCC000000), blurRadius: 8)],
+                    shadows: [Shadow(color: ChummePalette.shadow80, blurRadius: 8)],
                     color: D1Colors.text,
-                    fontSize: 19,
+                    fontSize: ChummeType.subtitle,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -260,7 +261,7 @@ class D2TopRegions extends StatelessWidget {
                 ? const Center(
                     child: Text(
                       'No circles yet. Start the first one.',
-                      style: TextStyle(color: D1Colors.textMuted, fontSize: 13),
+                      style: TextStyle(color: D1Colors.textMuted, fontSize: ChummeType.bodySm),
                     ),
                   )
                 : ListView.separated(

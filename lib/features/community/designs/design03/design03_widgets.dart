@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../../ds/tokens.dart';
 import '../../globe/community_geo.dart';
 import '../../providers/circles_providers.dart';
 import '../design01/design01_palette.dart';
@@ -36,7 +37,7 @@ class D3Header extends StatelessWidget {
                   'Circles',
                   style: TextStyle(
                     color: D1Colors.text,
-                    fontSize: 28,
+                    fontSize: ChummeType.displayMd,
                     fontWeight: FontWeight.w800,
                     height: 1.15,
                   ),
@@ -60,7 +61,11 @@ class D3Header extends StatelessWidget {
                       const SizedBox(width: 6),
                       Text(
                         pulse,
-                        style: TextStyle(color: tone, fontSize: 13, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          color: tone,
+                          fontSize: ChummeType.bodySm,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ],
                   ),
@@ -120,7 +125,7 @@ class D3SearchPill extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: D2Colors.hint,
-                      fontSize: 14,
+                      fontSize: ChummeType.body,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -173,7 +178,7 @@ class D3DiscoverSwitch extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: option == value ? D1Colors.accent : Colors.transparent,
+                    color: option == value ? D1Colors.accent : ChummePalette.transparent,
                     borderRadius: BorderRadius.circular(18),
                   ),
                   child: Row(
@@ -188,7 +193,7 @@ class D3DiscoverSwitch extends StatelessWidget {
                         label,
                         style: TextStyle(
                           color: option == value ? D1Colors.onAccent : D1Colors.textMuted,
-                          fontSize: 13,
+                          fontSize: ChummeType.bodySm,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -239,7 +244,7 @@ class D3Spotlight extends ConsumerWidget {
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: color.withValues(alpha: 0.35)),
         boxShadow: [
-          const BoxShadow(color: Color(0x80000000), blurRadius: 14, offset: Offset(0, 6)),
+          const BoxShadow(color: ChummePalette.shadow50, blurRadius: 14, offset: Offset(0, 6)),
         ],
       ),
       padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
@@ -268,7 +273,7 @@ class D3Spotlight extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: D1Colors.text,
-                        fontSize: 18,
+                        fontSize: ChummeType.subtitle,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -279,7 +284,7 @@ class D3Spotlight extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: D1Colors.textMuted,
-                        fontSize: 13,
+                        fontSize: ChummeType.bodySm,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -301,7 +306,11 @@ class D3Spotlight extends ConsumerWidget {
                 description,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: D1Colors.text, fontSize: 14, height: 1.4),
+                style: const TextStyle(
+                  color: D1Colors.text,
+                  fontSize: ChummeType.body,
+                  height: 1.4,
+                ),
               ),
             ),
           ],
@@ -327,7 +336,10 @@ class D3Spotlight extends ConsumerWidget {
                     minimumSize: const Size(0, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 22),
                     shape: const StadiumBorder(),
-                    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                    textStyle: const TextStyle(
+                      fontSize: ChummeType.body,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   icon: const Icon(PhosphorIconsBold.arrowRight, size: 18),
                   iconAlignment: IconAlignment.end,
@@ -358,7 +370,7 @@ class _Stat extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           label,
-          style: TextStyle(color: tone, fontSize: 13, fontWeight: FontWeight.w700),
+          style: TextStyle(color: tone, fontSize: ChummeType.bodySm, fontWeight: FontWeight.w700),
         ),
       ],
     );

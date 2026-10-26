@@ -137,7 +137,11 @@ class _Side extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textSecondary),
+                style: TextStyle(
+                  fontSize: ChummeType.bodySm,
+                  fontWeight: FontWeight.w600,
+                  color: c.textSecondary,
+                ),
               ),
             ],
           ),
@@ -216,7 +220,7 @@ class _ScoreState extends State<_Score> with SingleTickerProviderStateMixin {
                     '$score',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 30,
+                      fontSize: ChummeType.displayMd,
                       height: 1.1,
                       fontWeight: FontWeight.w800,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -275,7 +279,7 @@ class _Middle extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: ChummeType.caption,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.8,
                     color: c.textMuted,
@@ -292,7 +296,7 @@ class _Middle extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: ChummeType.body,
                         fontWeight: FontWeight.w700,
                         fontFeatures: const [FontFeature.tabularFigures()],
                         color: live ? ChummeColors.live : c.textPrimary,
@@ -322,7 +326,7 @@ class _Middle extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: ChummeType.caption,
                           fontWeight: FontWeight.w700,
                           color: roomColor,
                         ),
