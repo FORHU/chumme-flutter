@@ -10,9 +10,9 @@ import 'design01_palette.dart';
 /// turns it up to [strong], Design 03 sits at [medium]. Pairs are (zoom 0, zoom 4); [alphas] are the
 /// Quiet → Buzzing colours' opacities.
 enum GlobeHeat {
-  subtle(intensity: (0.6, 1.2), radius: (22, 40), alphas: (0.35, 0.55, 0.7), opacity: (0.45, 0.35)),
-  medium(intensity: (0.9, 1.7), radius: (26, 46), alphas: (0.45, 0.7, 0.85), opacity: (0.65, 0.5)),
-  strong(intensity: (1.2, 2.2), radius: (30, 52), alphas: (0.55, 0.8, 0.95), opacity: (0.85, 0.7));
+  subtle(intensity: (0.5, 1.0), radius: (20, 34), alphas: (0.25, 0.4, 0.5), opacity: (0.35, 0.25)),
+  medium(intensity: (0.7, 1.3), radius: (22, 38), alphas: (0.3, 0.5, 0.6), opacity: (0.45, 0.35)),
+  strong(intensity: (0.9, 1.7), radius: (26, 44), alphas: (0.4, 0.6, 0.75), opacity: (0.6, 0.5));
 
   const GlobeHeat({
     required this.intensity,
@@ -47,7 +47,7 @@ const double rippleMinActivity = 0.55;
 /// by 7.5, heat gone by 8.
 ///
 /// A whole style, built here rather than fetched: two flat tones for land and
-/// water, a faint graticule, the pink rim of the atmosphere, and the Circle
+/// water, a faint graticule, the main globe's night atmosphere, and the Circle
 /// layers (empty until [minimalPointsGeoJson] fills them). No roads, labels or
 /// borders, and no glyphs or sprites to load.
 String minimalGlobeStyleJson({GlobeHeat heat = GlobeHeat.subtle, bool handover = false}) =>
@@ -56,11 +56,10 @@ String minimalGlobeStyleJson({GlobeHeat heat = GlobeHeat.subtle, bool handover =
       'name': 'Chumme Design 01',
       'projection': {'name': 'globe'},
       'fog': {
-        'color': _rgba(D1Colors.ocean, 1),
-        'high-color': _rgba(D1Colors.rim, 0.55),
-        'horizon-blend': 0.08,
-        'space-color': _rgba(D1Colors.ground, 1),
-        'star-intensity': 0,
+        'color': _rgba(D1Colors.fog, 1),
+        'high-color': _rgba(D1Colors.horizon, 1),
+        'space-color': _rgba(D1Colors.space, 1),
+        'star-intensity': 0.1,
       },
       'sources': {
         'streets': {'type': 'vector', 'url': 'mapbox://mapbox.mapbox-streets-v8'},
@@ -173,8 +172,8 @@ String minimalGlobeStyleJson({GlobeHeat heat = GlobeHeat.subtle, bool handover =
           'source': MinimalGlobeIds.circles,
           'paint': {
             'circle-color': ['get', 'color'],
-            'circle-radius': _byActivity(15, 26),
-            'circle-opacity': _fadeIn(handover, _byActivity(0.10, 0.30)),
+            'circle-radius': _byActivity(12, 18),
+            'circle-opacity': _fadeIn(handover, _byActivity(0.05, 0.14)),
             'circle-blur': 0.55,
           },
         },
@@ -186,10 +185,7 @@ String minimalGlobeStyleJson({GlobeHeat heat = GlobeHeat.subtle, bool handover =
             'circle-color': ['get', 'color'],
             'circle-radius': 9,
             // Quiet Circles sit back; busy ones are full strength.
-            'circle-opacity': _fadeIn(handover, _byActivity(0.45, 1)),
-            'circle-stroke-width': 2,
-            'circle-stroke-color': _rgba(D1Colors.onAccent, 1),
-            'circle-stroke-opacity': _fadeIn(handover, 1),
+            'circle-opacity': _fadeIn(handover, _byActivity(0.8, 1)),
           },
         },
         // Under the heat the dots are invisible, so this near-invisible circle

@@ -529,22 +529,16 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
                   opacity: _ready ? 0 : 1,
                   duration: const Duration(milliseconds: 300),
                   child: ColoredBox(
-                    color: D1Colors.ground,
+                    color: D1Colors.space,
                     child: Padding(
                       padding: _padding,
                       child: Center(
                         child: Container(
                           width: diameter,
                           height: diameter,
-                          decoration: BoxDecoration(
+                          decoration: const BoxDecoration(
                             shape: BoxShape.circle,
                             color: D1Colors.ocean,
-                            boxShadow: [
-                              BoxShadow(
-                                color: D1Colors.rim.withValues(alpha: 0.25),
-                                blurRadius: 24,
-                              ),
-                            ],
                           ),
                         ),
                       ),

@@ -142,7 +142,7 @@ class D1TagChips extends StatelessWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: tag == null
-                            ? (on ? D1Colors.onAccent : D1Colors.text)
+                            ? (on ? D1Colors.onText : D1Colors.text)
                             : tagColor(tags, tag),
                       ),
                     ),
@@ -150,7 +150,7 @@ class D1TagChips extends StatelessWidget {
                     Text(
                       tag ?? 'All',
                       style: TextStyle(
-                        color: on ? D1Colors.onAccent : D1Colors.text,
+                        color: on ? D1Colors.onText : D1Colors.text,
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
@@ -160,7 +160,7 @@ class D1TagChips extends StatelessWidget {
                       Text(
                         '$n',
                         style: TextStyle(
-                          color: (on ? D1Colors.onAccent : D1Colors.text).withValues(alpha: 0.6),
+                          color: (on ? D1Colors.onText : D1Colors.text).withValues(alpha: 0.6),
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),

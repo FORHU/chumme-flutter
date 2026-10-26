@@ -53,7 +53,7 @@ class D3Header extends StatelessWidget {
                           color: tone,
                           boxShadow: [
                             if (tone == D1Colors.live)
-                              BoxShadow(color: tone.withValues(alpha: 0.6), blurRadius: 6),
+                              BoxShadow(color: tone.withValues(alpha: 0.3), blurRadius: 3),
                           ],
                         ),
                       ),
@@ -237,10 +237,9 @@ class D3Spotlight extends ConsumerWidget {
       decoration: BoxDecoration(
         color: D1Colors.raised,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
         boxShadow: [
           const BoxShadow(color: Color(0x80000000), blurRadius: 14, offset: Offset(0, 6)),
-          BoxShadow(color: color.withValues(alpha: 0.16), blurRadius: 16),
         ],
       ),
       padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),

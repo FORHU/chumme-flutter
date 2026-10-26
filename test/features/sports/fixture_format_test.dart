@@ -80,6 +80,26 @@ void main() {
     expect(sections.first.fixtures.single.id, 'live');
   });
 
+  test('day tabs: yesterday, today (live, later, final), upcoming', () {
+    final now = DateTime(2026, 10, 20, 12);
+    final all = [
+      fixture(id: 'yday', status: SportEventStatus.finalScore, at: DateTime(2026, 10, 19, 20)),
+      fixture(id: 'overnight', status: SportEventStatus.inProgress, at: DateTime(2026, 10, 19, 23)),
+      fixture(id: 'done', status: SportEventStatus.finalScore, at: DateTime(2026, 10, 20, 9)),
+      fixture(id: 'tonight', at: DateTime(2026, 10, 20, 21)),
+      fixture(id: 'tomorrow', at: DateTime(2026, 10, 21, 18)),
+    ];
+    List<String> ids(FixtureDay d) => fixturesOn(d, all, now: now).map((f) => f.id).toList();
+    expect(ids(FixtureDay.yesterday), ['yday']);
+    expect(ids(FixtureDay.today), ['overnight', 'done', 'tonight']);
+    expect(ids(FixtureDay.upcoming), ['tomorrow']);
+    expect(daySections(FixtureDay.today, all, now: now).map((s) => s.title), [
+      'Live Now',
+      'Later Today',
+      'Final',
+    ]);
+  });
+
   group('side colours', () {
     const fallback = (home: Color(0xFFFF0000), away: Color(0xFF00FF00));
 

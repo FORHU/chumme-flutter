@@ -116,6 +116,54 @@ List<FixtureSection> fixtureSections(List<SportFixture> fixtures, {DateTime? now
   ];
 }
 
+/// The Sports tab's day tabs.
+enum FixtureDay {
+  yesterday('Yesterday'),
+  today('Today'),
+  upcoming('Upcoming');
+
+  const FixtureDay(this.label);
+  final String label;
+}
+
+/// The fixtures [day] lists: yesterday's and today's by local date (a match
+/// still live from yesterday counts as today), upcoming from tomorrow on.
+List<SportFixture> fixturesOn(FixtureDay day, List<SportFixture> fixtures, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final today = DateTime(n.year, n.month, n.day);
+  final tomorrow = DateTime(n.year, n.month, n.day + 1);
+  return fixtures.where((f) {
+    final d = f.gameDate;
+    return switch (day) {
+      FixtureDay.yesterday => d.isBefore(today) && !f.isLive,
+      FixtureDay.today => f.isLive || (!d.isBefore(today) && d.isBefore(tomorrow)),
+      FixtureDay.upcoming => !d.isBefore(tomorrow) && !f.isLive,
+    };
+  }).toList();
+}
+
+/// Sections for one day tab. Today is "Live Now", "Later Today", then
+/// "Final"; yesterday is one run; upcoming goes by day.
+List<FixtureSection> daySections(FixtureDay day, List<SportFixture> fixtures, {DateTime? now}) {
+  final list = fixturesOn(day, fixtures, now: now);
+  if (list.isEmpty) return const [];
+  switch (day) {
+    case FixtureDay.yesterday:
+      return [(title: 'Results', isLive: false, fixtures: list)];
+    case FixtureDay.upcoming:
+      return fixtureSections(list, now: now);
+    case FixtureDay.today:
+      final live = list.where((f) => f.isLive).toList();
+      final done = list.where((f) => f.isFinished).toList();
+      final later = list.where((f) => !f.isLive && !f.isFinished).toList();
+      return [
+        if (live.isNotEmpty) (title: 'Live Now', isLive: true, fixtures: live),
+        if (later.isNotEmpty) (title: 'Later Today', isLive: false, fixtures: later),
+        if (done.isNotEmpty) (title: 'Final', isLive: false, fixtures: done),
+      ];
+  }
+}
+
 const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const _months = [
   'Jan',

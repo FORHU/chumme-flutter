@@ -6,26 +6,24 @@ import '../design01/design01_palette.dart';
 import 'region_card.dart';
 import 'regions.dart';
 
-/// Design 02's own colours on top of Design 01's: a bluer violet for the
-/// search pill, the region cards and the create button.
+/// Design 02's own colours on top of Design 01's: warmer maroon tones for the
+/// search pill and the region cards.
 abstract final class D2Colors {
-  static const field = Color(0xFF221C30);
-  static const fieldBorder = Color(0xFF342C47);
-  static const fieldButton = Color(0xFF342C47);
-  static const card = Color(0xFF1E1A2B);
-  static const cardBorder = Color(0xFF2C2640);
-  static const hint = Color(0xFFB5ADC8);
-  static const violet = Color(0xFF9B8AFB);
-  static const onViolet = Color(0xFF15112A);
+  static const field = Color(0xFF22161B);
+  static const fieldBorder = Color(0xFF35252C);
+  static const fieldButton = Color(0xFF35252C);
+  static const card = Color(0xFF1D1317);
+  static const cardBorder = Color(0xFF2E2026);
+  static const hint = Color(0xFFB8A8AE);
 
   /// Region badges by rank.
   static const ranks = [
-    Color(0xFFFF5A4E), // coral
-    Color(0xFFFF9F2E), // orange
-    Color(0xFFFFD84A), // yellow
-    Color(0xFF6EE7B7), // mint
-    Color(0xFF8CD3F7), // sky
-    Color(0xFFC4A7F2), // lavender
+    Color(0xFFC0504A), // brick
+    Color(0xFFC4783A), // copper
+    Color(0xFFBF9E45), // ochre
+    Color(0xFF3E9A8C), // teal
+    Color(0xFF5A87B0), // steel
+    Color(0xFF8B6BB8), // plum
   ];
 }
 
@@ -176,7 +174,7 @@ Future<String?> showTagFilter(
   return picked == null ? current : picked.tag;
 }
 
-/// The violet "Start a circle" pill.
+/// The rose "Start a circle" pill.
 class D2StartCircleButton extends StatelessWidget {
   const D2StartCircleButton({super.key, required this.onPressed});
 
@@ -185,10 +183,10 @@ class D2StartCircleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: D2Colors.violet,
+      color: D1Colors.accent,
       shape: const StadiumBorder(),
-      elevation: 6,
-      shadowColor: D2Colors.violet.withValues(alpha: 0.4),
+      elevation: 4,
+      shadowColor: const Color(0x66000000),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onPressed,
@@ -197,12 +195,12 @@ class D2StartCircleButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(PhosphorIconsBold.plus, size: 20, color: D2Colors.onViolet),
+              Icon(PhosphorIconsBold.plus, size: 20, color: D1Colors.onAccent),
               SizedBox(width: 12),
               Text(
                 'Start a circle',
                 style: TextStyle(
-                  color: D2Colors.onViolet,
+                  color: D1Colors.onAccent,
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
                 ),

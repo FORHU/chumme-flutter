@@ -12,12 +12,14 @@ import '../../../ds/widgets/widgets.dart';
 import '../data/fixture_format.dart';
 import '../data/sport_models.dart';
 import '../providers/sports_providers.dart';
+import '../widgets/day_tabs.dart';
 import '../widgets/fixture_card.dart';
 import '../widgets/fixture_list_skeleton.dart';
 import '../widgets/league_filter.dart';
 
-/// The Sports tab: this week's fixtures by day with live matches first, a
-/// league filter that's remembered, and search by team, league or stadium.
+/// The Sports tab: Yesterday / Today / Upcoming tabs of scoreboard strips
+/// (today: live, later, final), a league filter that's remembered, and search
+/// by team, league or stadium.
 /// Port of RN `app/(tabs)/sports/index.tsx`.
 ///
 /// Tapping a team opens its match room on that side; the fan-room pill opens
@@ -33,6 +35,10 @@ class SportsScreen extends ConsumerStatefulWidget {
 class _SportsScreenState extends ConsumerState<SportsScreen> {
   final _scroll = ScrollController();
   String _query = '';
+  FixtureDay _day = FixtureDay.today;
+
+  /// Sections folded shut, by title; reset when the tab changes.
+  final _collapsed = <String>{};
 
   @override
   void dispose() {
@@ -42,10 +48,24 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
 
   /// "Live Now" is always the first section, so the top is where it is.
   void _jumpToLive() {
+    if (_day != FixtureDay.today) return _selectDay(FixtureDay.today);
     if (_scroll.hasClients) {
       _scroll.animateTo(0, duration: ChummeMotion.state, curve: Curves.easeOutCubic);
     }
   }
+
+  void _selectDay(FixtureDay day) {
+    if (day == _day) return;
+    setState(() {
+      _day = day;
+      _collapsed.clear();
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _toggleSection(String title) => setState(() {
+    if (!_collapsed.remove(title)) _collapsed.add(title);
+  });
 
   void _openMatch(SportFixture fixture, {SportTeam? side}) {
     final messenger = ScaffoldMessenger.of(context);
@@ -67,15 +87,18 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
         searchHint: 'Team, league or stadium',
         tone: ChummeSearchAppBarTone.plain,
         onSearchChanged: (q) => setState(() => _query = q),
-        actions: [if (anyLive) _LiveJumpButton(onPressed: _jumpToLive)],
-      ),
-      body: Column(
-        children: [
-          LeagueFilter(
+        actions: [
+          if (anyLive) _LiveJumpButton(onPressed: _jumpToLive),
+          LeagueFilterButton(
             leagues: ref.watch(sportLeaguesProvider).value ?? const [],
             selectedId: ref.watch(selectedLeagueProvider).value,
             onSelect: (id) => ref.read(selectedLeagueProvider.notifier).select(id),
           ),
+        ],
+      ),
+      body: Column(
+        children: [
+          DayTabs(selected: _day, onSelect: _selectDay, anyLive: anyLive),
           Expanded(child: _body(fixtures)),
         ],
       ),
@@ -97,26 +120,34 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
     }
 
     final visible = all.where((f) => matchesQuery(f, _query)).toList();
-    final sections = fixtureSections(visible);
+    final sections = daySections(_day, visible);
     final Widget content = sections.isEmpty
         ? _EmptyFixtures(
+            day: _day,
             query: _query.trim(),
             league: _selectedLeague(),
             onShowAll: () => ref.read(selectedLeagueProvider.notifier).select(null),
           )
         : ListView(
             controller: _scroll,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, ChummeSpace.s6),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, ChummeSpace.s6),
             children: [
               for (final section in sections) ...[
-                _SectionHeader(title: section.title, live: section.isLive),
-                for (final fixture in section.fixtures)
-                  FixtureCard(
-                    key: ValueKey(fixture.id),
-                    fixture: fixture,
-                    onPressTeam: (f, team) => _openMatch(f, side: team),
-                    onPressRoom: _openMatch,
-                  ),
+                _SectionHeader(
+                  title: section.title,
+                  live: section.isLive,
+                  count: section.fixtures.length,
+                  collapsed: _collapsed.contains(section.title),
+                  onToggle: section.isLive ? null : () => _toggleSection(section.title),
+                ),
+                if (!_collapsed.contains(section.title))
+                  for (final fixture in section.fixtures)
+                    FixtureCard(
+                      key: ValueKey(fixture.id),
+                      fixture: fixture,
+                      onPressTeam: (f, team) => _openMatch(f, side: team),
+                      onPressRoom: _openMatch,
+                    ),
               ],
             ],
           );
@@ -143,8 +174,14 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
 }
 
 class _EmptyFixtures extends StatelessWidget {
-  const _EmptyFixtures({required this.query, required this.league, required this.onShowAll});
+  const _EmptyFixtures({
+    required this.day,
+    required this.query,
+    required this.league,
+    required this.onShowAll,
+  });
 
+  final FixtureDay day;
   final String query;
   final SportLeague? league;
   final VoidCallback onShowAll;
@@ -153,14 +190,21 @@ class _EmptyFixtures extends StatelessWidget {
   Widget build(BuildContext context) {
     final searching = query.isNotEmpty;
     final inLeague = league == null ? '' : ' in ${league!.name}';
+    final when = switch (day) {
+      FixtureDay.yesterday => 'yesterday',
+      FixtureDay.today => 'today',
+      FixtureDay.upcoming => 'over the next $fixtureWindowDays days',
+    };
     return ChummeStateView(
       icon: searching ? PhosphorIconsRegular.magnifyingGlass : PhosphorIconsRegular.calendarBlank,
-      title: searching ? 'No matches found' : 'No matches scheduled',
+      title: searching
+          ? 'No matches found'
+          : (day == FixtureDay.yesterday ? 'No results' : 'No matches scheduled'),
       subtitle: searching
-          ? 'Nothing matching “$query”$inLeague over the next $fixtureWindowDays days.'
+          ? 'Nothing matching “$query”$inLeague $when.'
           : league != null
-          ? 'Nothing for ${league!.name} in the next $fixtureWindowDays days. Try “All”.'
-          : 'Nothing in the next $fixtureWindowDays days. Pull down to refresh.',
+          ? 'Nothing for ${league!.name} $when. Try “All leagues” in the filter.'
+          : 'Nothing $when. Pull down to refresh.',
       onRetry: searching && league != null ? onShowAll : null,
       actionLabel: 'Search all leagues',
     );
@@ -168,41 +212,69 @@ class _EmptyFixtures extends StatelessWidget {
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.live});
+  const _SectionHeader({
+    required this.title,
+    required this.live,
+    required this.count,
+    required this.collapsed,
+    this.onToggle,
+  });
 
   final String title;
   final bool live;
+  final int count;
+  final bool collapsed;
+
+  /// Folds the section; null for "Live Now", which always shows.
+  final VoidCallback? onToggle;
 
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
+    final color = live ? ChummeColors.live : c.textSecondary;
     return Padding(
-      padding: const EdgeInsets.only(top: ChummeSpace.s3, bottom: ChummeSpace.s2),
-      child: Semantics(
-        header: true,
-        child: live
-            ? Row(
-                spacing: 6,
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: const BoxDecoration(
-                      color: ChummeColors.live,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  Text(
-                    title.toUpperCase(),
-                    style: t.labelSmall?.copyWith(color: ChummeColors.live, letterSpacing: 0.8),
-                  ),
-                ],
-              )
-            : Text(
-                title,
-                style: t.titleSmall?.copyWith(color: c.textSecondary, fontWeight: FontWeight.w700),
+      padding: const EdgeInsets.fromLTRB(4, ChummeSpace.s3, 0, ChummeSpace.s1),
+      child: Row(
+        spacing: 6,
+        children: [
+          if (live)
+            Container(
+              width: 7,
+              height: 7,
+              decoration: const BoxDecoration(color: ChummeColors.live, shape: BoxShape.circle),
+            ),
+          Semantics(
+            header: true,
+            child: Text(
+              title.toUpperCase(),
+              style: t.labelSmall?.copyWith(
+                color: color,
+                letterSpacing: 0.8,
+                fontWeight: FontWeight.w700,
               ),
+            ),
+          ),
+          Text('$count', style: t.labelSmall?.copyWith(color: c.textMuted)),
+          const Spacer(),
+          if (onToggle != null)
+            TextButton.icon(
+              onPressed: onToggle,
+              iconAlignment: IconAlignment.end,
+              style: TextButton.styleFrom(
+                foregroundColor: c.textMuted,
+                visualDensity: VisualDensity.compact,
+                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              icon: Icon(
+                collapsed ? PhosphorIconsBold.caretDown : PhosphorIconsBold.caretUp,
+                size: 12,
+              ),
+              label: Text(collapsed ? 'Show' : 'Hide'),
+            )
+          else
+            const SizedBox(height: 40),
+        ],
       ),
     );
   }

@@ -1,49 +1,61 @@
 import 'package:flutter/material.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 
-/// Fixture-shaped placeholders while the list loads (RN `FixtureCardSkeleton`).
+/// Scoreboard-strip placeholders while the list loads (RN `FixtureCardSkeleton`).
 class FixtureListSkeleton extends StatelessWidget {
   const FixtureListSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
-    Widget team() => const Row(
-      spacing: 11,
-      children: [
-        ChummeSkeletonBar(width: 28, height: 28, radius: 14),
-        Expanded(child: ChummeSkeletonBar(height: 14)),
-        ChummeSkeletonBar(width: 20, height: 14),
-      ],
+    const side = SizedBox(
+      width: 74,
+      child: Column(
+        spacing: 6,
+        children: [
+          ChummeSkeletonBar(width: 34, height: 34, radius: 17),
+          ChummeSkeletonBar(width: 48, height: 10),
+        ],
+      ),
+    );
+    const score = SizedBox(
+      width: 46,
+      child: Center(child: ChummeSkeletonBar(width: 24, height: 24)),
     );
     return ChummeSkeleton(
       label: 'Loading fixtures',
       child: ListView(
         physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.fromLTRB(12, ChummeSpace.s3, 12, 0),
         children: [
-          for (var i = 0; i < 3; i++)
+          for (var i = 0; i < 5; i++)
             Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
               decoration: BoxDecoration(
                 color: c.bgCanvas,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(ChummeRadius.md),
                 border: Border.all(color: c.textPrimary.withValues(alpha: 0.05)),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 10,
+              child: const Row(
                 children: [
-                  const FractionallySizedBox(
-                    widthFactor: 0.28,
-                    child: ChummeSkeletonBar(height: 12),
+                  side,
+                  score,
+                  Expanded(
+                    child: Column(
+                      spacing: 6,
+                      children: [
+                        ChummeSkeletonBar(width: 36, height: 8),
+                        ChummeSkeletonBar(width: 56, height: 12),
+                        ChummeSkeletonBar(width: 44, height: 12, radius: 6),
+                      ],
+                    ),
                   ),
-                  team(),
-                  team(),
-                  const ChummeSkeletonBar(height: 44, radius: 11),
+                  score,
+                  side,
                 ],
               ),
             ),

@@ -1,38 +1,45 @@
 import 'package:flutter/widgets.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../../ds/tokens.dart';
 import '../../data/room_category.dart';
 import '../../globe/community_geo.dart';
 import '../../globe/country_centroids.dart';
 
-/// Design 01's own colours: a soft plum night with pastel accents, kept apart
-/// from the main design's tokens so the two can drift independently.
+/// Design 01's own colours: the main theme's maroon night with a deep rose
+/// accent and muted jewel tones, kept apart from the main design's tokens so
+/// the two can drift independently.
 abstract final class D1Colors {
-  static const ground = Color(0xFF151017);
-  static const surface = Color(0xFF1E1922);
-  static const raised = Color(0xFF2A2430);
-  static const handle = Color(0xFF4A4250);
+  static const ground = Color(0xFF120A0D);
+  static const surface = Color(0xFF201519);
+  static const raised = Color(0xFF2A1B20);
+  static const handle = Color(0xFF453940);
   static const text = Color(0xFFFFFFFF);
-  static const textMuted = Color(0xFFA79CA9);
-  static const onAccent = Color(0xFF1A1420);
-  static const accent = Color(0xFFF7A6C9);
-  static const live = Color(0xFF6EE7B7);
+  static const textMuted = Color(0xFFA8969D);
+  static const onAccent = Color(0xFFFFFFFF);
+  static const onText = Color(0xFF170D10);
+  static const accent = Color(0xFFC0406E);
+  static const live = Color(0xFF3FB68B);
 
-  static const ocean = Color(0xFF2B2333);
-  static const land = Color(0xFF4A3F55);
-  static const rim = Color(0xFFFF8CBE);
+  static const ocean = Color(0xFF1E1418);
+  static const land = Color(0xFF3A2A30);
+
+  /// The main globe's atmosphere, so both globes sit in the same night.
+  static const fog = ChummePalette.globeFog;
+  static const horizon = ChummePalette.globeHorizon;
+  static const space = ChummePalette.globeSpace;
 
   /// Quiet → Buzzing, for the legend.
-  static const heat = [Color(0xFFB98AF0), Color(0xFFF49AC1), Color(0xFFF7B0A0)];
+  static const heat = [Color(0xFF6E4A8E), Color(0xFFA8436B), Color(0xFFC0704E)];
 
   /// Tag colours, in chip order.
   static const tags = [
-    Color(0xFFF7A6C9), // pink
-    Color(0xFFC4A7F2), // lavender
-    Color(0xFF6EE7B7), // mint
-    Color(0xFFFDBA8C), // peach
-    Color(0xFF8CD3F7), // sky
-    Color(0xFFFDE68A), // butter
+    Color(0xFFC0406E), // rose
+    Color(0xFF8B6BB8), // plum
+    Color(0xFF3E9A8C), // teal
+    Color(0xFFC4893A), // amber
+    Color(0xFF5A87B0), // steel
+    Color(0xFF7E9A68), // sage
   ];
 }
 
