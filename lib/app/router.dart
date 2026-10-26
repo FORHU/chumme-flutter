@@ -433,7 +433,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Feature screens replace the PlaceholderTab builders; nested detail
       // pages go in each GoRoute's `routes:`.
       StatefulShellRoute.indexedStack(
-        builder: (_, _, shell) => HomeShell(shell: shell),
+        builder: (_, state, shell) =>
+            HomeShell(shell: shell, navOverContent: state.uri.path == Routes.community),
         branches: [
           _tab(
             Routes.community,

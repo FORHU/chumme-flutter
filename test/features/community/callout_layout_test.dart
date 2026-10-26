@@ -4,6 +4,7 @@ import 'package:chumme/features/community/data/room_category.dart';
 import 'package:chumme/features/community/globe/callout_geometry.dart';
 import 'package:chumme/features/community/globe/callout_layout.dart';
 import 'package:chumme/features/community/globe/community_geo.dart';
+import 'package:chumme/features/community/globe/globe_style.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 CommunityPoint point(String id, double lng, double lat, {int members = 0, String? name}) =>
@@ -72,6 +73,19 @@ void main() {
       );
       expect(inView.map((v) => v.point.id), ['here']);
     });
+  });
+
+  test('the opening zoom draws the globe exactly as wide as asked', () {
+    for (final diameter in [200.0, 342.0, 700.0]) {
+      final zoom = GlobeConfig.zoomForDiameter(diameter);
+      // Seen from over the equator, a point on it 30° east sits half a
+      // radius right of centre (sin 30° = 0.5), so 4× that is the width.
+      final project = makeProjector((lng: 0, lat: 0, zoom: zoom, bearing: 0));
+      expect(project(30, 0)!.dx * 4, closeTo(diameter, 0.5));
+    }
+    // A phone: the whole globe fits a ~390-point-wide screen, well out from
+    // RN's 1.6 (which is ~490 across).
+    expect(GlobeConfig.zoomForDiameter(390 - 48), closeTo(1.07, 0.01));
   });
 
   group('label threshold', () {
