@@ -47,7 +47,9 @@ class PanelFrame extends StatelessWidget {
       color: ChummeColors.glassSurfaceStrong,
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(color: accent.withValues(alpha: 0.35)),
-      boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 16, offset: Offset(0, 6))],
+      boxShadow: const [
+        BoxShadow(color: ChummePalette.shadow40, blurRadius: 16, offset: Offset(0, 6)),
+      ],
     ),
     child: Material(type: MaterialType.transparency, child: child),
   );

@@ -98,6 +98,7 @@ class _CreateCircleFormState extends ConsumerState<_CreateCircleForm> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     final name = _name.text.trim();
     if (widget.existingNames.contains(name.toLowerCase())) {
       setState(() => _nameError = '"$name" already exists');

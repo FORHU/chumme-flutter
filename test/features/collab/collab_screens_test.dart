@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:chumme/ds/debouncer.dart';
 import 'package:chumme/app/router.dart';
 import 'package:chumme/core/api/api_exception.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/ds/chumme_theme.dart';
+import 'package:chumme/ds/tokens.dart';
 import 'package:chumme/features/collab/data/music_models.dart';
 import 'package:chumme/features/collab/data/music_repository.dart';
 import 'package:chumme/features/collab/data/studio_repository.dart';
@@ -325,12 +327,12 @@ void main() {
       await tester.pump();
 
       await tester.enterText(find.byType(TextField), 'newjeans');
-      await tester.pump();
+      await tester.pump(searchDebounce);
       expect(find.text('Hype Boy'), findsOneWidget);
       expect(find.text('Dynamite'), findsNothing);
 
       await tester.enterText(find.byType(TextField), 'zzz');
-      await tester.pump();
+      await tester.pump(searchDebounce);
       expect(find.text('No songs found'), findsOneWidget);
     });
 
@@ -482,6 +484,14 @@ void main() {
       await tester.tap(find.byTooltip('Remove Butter from queue'));
       await tester.pump();
       expect([for (final t in container.read(playerProvider).queue) t.id], ['c']);
+
+      // The Undo shows inside the sheet, and puts the song back in its place.
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      expect([for (final t in container.read(playerProvider).queue) t.id], ['b', 'c']);
+      await tester.tap(find.byTooltip('Remove Butter from queue'));
+      await tester.pump();
 
       await tester.tap(find.text('Clear'));
       await tester.pump();
@@ -868,8 +878,9 @@ void main() {
 
   group('lobby', () {
     // The big digit; the member-count badge can also say "1".
-    Finder countdown(String digit) =>
-        find.byWidgetPredicate((w) => w is Text && w.data == digit && w.style?.fontSize == 36);
+    Finder countdown(String digit) => find.byWidgetPredicate(
+      (w) => w is Text && w.data == digit && w.style?.fontSize == ChummeType.displayLg,
+    );
 
     Widget lobby(LobbyRole role, {String? roomId}) => LobbyScreen(
       roomId: roomId,

@@ -51,6 +51,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   }
 
   Future<void> _reset() async {
+    if (_busy) return;
     final p = _password.text.trim();
     final passErr = validatePassword(p);
     if (passErr.isNotEmpty) return setState(() => _passwordError = passErr);

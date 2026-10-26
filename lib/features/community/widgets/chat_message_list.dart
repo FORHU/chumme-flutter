@@ -306,7 +306,7 @@ class _JumpBar extends StatelessWidget {
                             label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: t.labelMedium?.copyWith(fontSize: 12.5, color: fg),
+                            style: t.labelMedium?.copyWith(fontSize: ChummeType.bodySm, color: fg),
                           ),
                         ),
                       ],

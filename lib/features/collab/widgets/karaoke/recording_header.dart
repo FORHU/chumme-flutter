@@ -411,7 +411,7 @@ class _ActionsMenuState extends State<_ActionsMenu> {
                             Text(
                               subtitle,
                               style: t.bodySmall?.copyWith(
-                                fontSize: 12,
+                                fontSize: ChummeType.bodySm,
                                 color: c.textPrimary.withValues(alpha: 0.5),
                               ),
                             ),
@@ -496,7 +496,7 @@ class _ActionsMenuState extends State<_ActionsMenu> {
                   Text(
                     code,
                     style: t.titleLarge?.copyWith(
-                      fontSize: 18,
+                      fontSize: ChummeType.subtitle,
                       color: c.brandPrimary,
                       letterSpacing: 3,
                       fontWeight: FontWeight.w800,
@@ -540,7 +540,7 @@ class ParticipantsSheet extends StatelessWidget {
             header: true,
             child: Text(
               'In This Room (${participants.length})',
-              style: t.titleLarge?.copyWith(fontSize: 18),
+              style: t.titleLarge?.copyWith(fontSize: ChummeType.subtitle),
             ),
           ),
           const SizedBox(height: 16),
@@ -586,6 +586,8 @@ class ParticipantsSheet extends StatelessWidget {
                               children: [
                                 Text(
                                   p.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: t.titleSmall?.copyWith(fontWeight: FontWeight.w500),
                                 ),
                                 if (p.isRecording)

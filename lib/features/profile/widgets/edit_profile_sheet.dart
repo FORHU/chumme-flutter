@@ -121,6 +121,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
       _coverUploaded ??= await _upload(cover, 'cover');
 
   Future<void> _submit() async {
+    if (_saving) return;
     final nameError = _nameChanged ? validateName(_name.text) : '';
     final usernameError = _usernameChanged ? validateUsername(_username.text) : '';
     setState(() {

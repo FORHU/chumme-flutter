@@ -581,6 +581,38 @@ void main() {
       expect(find.text('Could not remove'), findsOneWidget);
     });
 
+    screenTest('Undo after a remove puts the song back where it was', (tester) async {
+      setUpFakes();
+      // A server that really forgets the song, and takes it back.
+      var server = [dynamite, butter];
+      music
+        ..onMutation = ((call) async {
+          if (call == 'remove') server = [butter];
+          if (call == 'add') server = [...server, dynamite];
+          if (call == 'reorder') server = [dynamite, butter];
+        })
+        ..onPlaylist = ((id) async =>
+            Playlist(id: id, name: 'Faves', description: 'My favourites', tracks: server));
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+
+      await tester.tap(find.byTooltip('More options for Dynamite'));
+      await openSheet(tester);
+      await tester.tap(find.text('Remove from Playlist'));
+      await settle(tester);
+      expect(find.text('Dynamite'), findsNothing);
+      expect(find.text('Removed "Dynamite"'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      expect(music.calls, containsAllInOrder(['remove p1 1', 'add p1 1', 'reorder p1 1,2']));
+      expect(
+        tester.getTopLeft(find.text('Dynamite')).dy,
+        lessThan(tester.getTopLeft(find.text('Butter')).dy),
+        reason: 'first again, not appended',
+      );
+    });
+
     Future<void> dragFirstRowDown(WidgetTester tester) async {
       final gesture = await tester.startGesture(
         tester.getCenter(find.byIcon(PhosphorIconsBold.dotsSixVertical).first),
@@ -1161,6 +1193,46 @@ void main() {
       await settle(tester);
       expect(container.read(likedIdsProvider), isNot(contains('1')));
       expect(find.text('Could not add "Dynamite" to Liked Songs. Server is down'), findsOneWidget);
+    });
+
+    screenTest('a second like tap while the first is on its way is ignored', (tester) async {
+      setUpFakes();
+      final answer = Completer<bool>();
+      music.onToggleLike = (_, _) => answer.future;
+      await pump(tester, const PlaylistScreen());
+      final likes = containerOf(tester).read(likedSongsProvider.notifier);
+
+      final first = likes.toggle(dynamite);
+      final second = await likes.toggle(dynamite);
+      expect(second, isTrue, reason: 'still liked: the second tap did nothing');
+      answer.complete(true);
+      await first;
+
+      expect(music.calls.where((c) => c == 'toggleLike 1'), hasLength(1));
+      expect(containerOf(tester).read(likedIdsProvider), contains('1'));
+    });
+
+    screenTest('an unlike offers Undo, which likes it again', (tester) async {
+      setUpFakes();
+      music
+        ..onLiked = (() async => [dynamite])
+        ..likedIds.add('1');
+      await pump(tester, const PlaylistScreen());
+      final container = containerOf(tester);
+      await container.read(likedSongsProvider.notifier).refresh();
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('More options for Dynamite').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Remove from Liked Songs'));
+      await settle(tester);
+      expect(container.read(likedIdsProvider), isNot(contains('1')));
+      expect(find.text('Removed "Dynamite" from Liked Songs'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      expect(container.read(likedIdsProvider), contains('1'));
+      expect(music.calls.where((c) => c == 'toggleLike 1'), hasLength(2));
     });
 
     screenTest('Add to Liked Songs likes it', (tester) async {

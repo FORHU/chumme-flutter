@@ -189,7 +189,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                         // Typing mid-take would swap the stop button for send.
                         readOnly: recording.isActive || _isUploading,
                         textCapitalization: TextCapitalization.sentences,
-                        style: t.bodyLarge?.copyWith(fontSize: 16),
+                        style: t.bodyLarge?.copyWith(fontSize: ChummeType.subtitle),
                         decoration: InputDecoration(
                           hintText: widget.isJoined ? 'Message...' : 'Joining room...',
                           filled: false,
@@ -250,7 +250,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                   padding: const EdgeInsets.only(top: ChummeSpace.s1, left: 14),
                   child: Text(
                     '${value.text.length}/$chatMessageMaxLength',
-                    style: caption?.copyWith(fontSize: 11),
+                    style: caption?.copyWith(fontSize: ChummeType.caption),
                   ),
                 ),
             ],
@@ -335,6 +335,8 @@ class _ReplyPreview extends StatelessWidget {
                   children: [
                     Text(
                       'Replying to $name',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: t.labelSmall?.copyWith(letterSpacing: 0, color: c.brandPrimary),
                     ),
                     const SizedBox(height: 2),
@@ -342,7 +344,7 @@ class _ReplyPreview extends StatelessWidget {
                       message.preview,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: t.bodySmall?.copyWith(fontSize: 12, color: c.textMuted),
+                      style: t.bodySmall?.copyWith(fontSize: ChummeType.bodySm, color: c.textMuted),
                     ),
                   ],
                 ),

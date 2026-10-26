@@ -422,7 +422,7 @@ class _ProfileHeader extends StatelessWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0x66000000), Color(0x00000000)],
+                        colors: [ChummePalette.shadow40, ChummePalette.transparent],
                       ),
                     ),
                   ),

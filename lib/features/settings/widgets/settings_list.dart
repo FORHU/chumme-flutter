@@ -25,7 +25,7 @@ class SettingsSectionHeader extends StatelessWidget {
         child: Text(
           title,
           style: t.titleMedium?.copyWith(
-            fontSize: 18,
+            fontSize: ChummeType.subtitle,
             fontWeight: ChummeType.bold,
             color: context.chumme.colors.textPrimary,
           ),
@@ -95,7 +95,7 @@ class SettingsRow extends StatelessWidget {
                 Text(
                   label,
                   style: t.bodyLarge?.copyWith(
-                    fontSize: 16,
+                    fontSize: ChummeType.subtitle,
                     fontWeight: FontWeight.w500,
                     color: destructive ? error : c.textPrimary,
                   ),
@@ -103,7 +103,11 @@ class SettingsRow extends StatelessWidget {
                 if (subtitle != null)
                   Text(
                     subtitle!,
-                    style: t.bodySmall?.copyWith(fontSize: 12, height: 1.35, color: c.textMuted),
+                    style: t.bodySmall?.copyWith(
+                      fontSize: ChummeType.bodySm,
+                      height: 1.35,
+                      color: c.textMuted,
+                    ),
                   ),
               ],
             ),

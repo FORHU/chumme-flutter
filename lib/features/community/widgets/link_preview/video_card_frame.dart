@@ -5,6 +5,8 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import 'embed_web_view.dart';
 
+import '../../../../ds/tokens.dart';
+
 /// What every preview card knows about the bubble it sits in.
 class PreviewTarget {
   const PreviewTarget({
@@ -131,8 +133,8 @@ class _VideoCardFrameState extends State<VideoCardFrame> {
         borderRadius: BorderRadius.circular(12),
         // The own bubble is brand pink, so the card needs its own darker ground.
         color: target.isOwn
-            ? Colors.black.withValues(alpha: 0.3)
-            : Colors.white.withValues(alpha: 0.06),
+            ? ChummePalette.black.withValues(alpha: 0.3)
+            : ChummePalette.white.withValues(alpha: 0.06),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -141,7 +143,7 @@ class _VideoCardFrameState extends State<VideoCardFrame> {
             duration: const Duration(milliseconds: 200),
             width: widget.size.width,
             height: widget.size.height,
-            color: Colors.black,
+            color: ChummePalette.black,
             child: player != null ? _live(player) : _idle(),
           ),
           _SourceRow(target: target, title: widget.title, source: widget.source),
@@ -167,10 +169,10 @@ class _VideoCardFrameState extends State<VideoCardFrame> {
                 width: 24,
                 height: 24,
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.6),
+                  color: ChummePalette.black.withValues(alpha: 0.6),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(PhosphorIconsBold.x, size: 14, color: Colors.white),
+                child: const Icon(PhosphorIconsBold.x, size: 14, color: ChummePalette.white),
               ),
             ),
           ),
@@ -221,7 +223,7 @@ class PreviewPlaceholderIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Center(child: Icon(icon, size: 36, color: Colors.white.withValues(alpha: 0.35)));
+      Center(child: Icon(icon, size: 36, color: ChummePalette.white.withValues(alpha: 0.35)));
 }
 
 class _PlayBadge extends StatelessWidget {
@@ -235,13 +237,13 @@ class _PlayBadge extends StatelessWidget {
     width: 42,
     height: 42,
     decoration: BoxDecoration(
-      color: Colors.black.withValues(alpha: 0.55),
+      color: ChummePalette.black.withValues(alpha: 0.55),
       shape: BoxShape.circle,
-      border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+      border: Border.all(color: ChummePalette.white.withValues(alpha: 0.25)),
     ),
     child: loading
         ? const Padding(padding: EdgeInsets.all(12), child: PreviewSpinner())
-        : Icon(icon, size: 20, color: Colors.white),
+        : Icon(icon, size: 20, color: ChummePalette.white),
   );
 }
 
@@ -251,7 +253,7 @@ class PreviewSpinner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      const CircularProgressIndicator(strokeWidth: 2, color: Colors.white);
+      const CircularProgressIndicator(strokeWidth: 2, color: ChummePalette.white);
 }
 
 /// Title and source; the whole block opens the post in its app.
@@ -264,7 +266,7 @@ class _SourceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Colors.white.withValues(alpha: 0.55);
+    final muted = ChummePalette.white.withValues(alpha: 0.55);
     return Semantics(
       link: true,
       label: '$title, ${source.label}. Open in ${source.appName}',
@@ -283,8 +285,8 @@ class _SourceRow extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
+                  color: ChummePalette.white,
+                  fontSize: ChummeType.bodySm,
                   fontWeight: FontWeight.w600,
                   height: 17 / 13,
                 ),
@@ -298,7 +300,7 @@ class _SourceRow extends StatelessWidget {
                       source.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: muted),
+                      style: TextStyle(fontSize: ChummeType.caption, color: muted),
                     ),
                   ),
                   Icon(PhosphorIconsRegular.arrowSquareOut, size: 14, color: muted),

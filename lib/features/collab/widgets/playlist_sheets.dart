@@ -10,6 +10,7 @@ import '../../../core/files/device_files.dart';
 import '../../../core/files/file_upload_repository.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/debouncer.dart';
 import '../../../ds/sheets.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
@@ -141,6 +142,7 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
   }
 
   Future<void> _submit() async {
+    if (_saving) return;
     final nameError = validatePlaylistName(_name.text);
     final descriptionError = validatePlaylistDescription(_description.text);
     setState(() {
@@ -449,6 +451,13 @@ class SongPicker extends StatefulWidget {
 
 class _SongPickerState extends State<SongPicker> {
   String _query = '';
+  final _debounce = Debouncer();
+
+  @override
+  void dispose() {
+    _debounce.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -468,7 +477,7 @@ class _SongPickerState extends State<SongPicker> {
       spacing: ChummeSpace.s2,
       children: [
         TextField(
-          onChanged: (v) => setState(() => _query = v),
+          onChanged: (v) => _debounce(() => setState(() => _query = v)),
           decoration: InputDecoration(
             hintText: 'Search songs',
             isDense: true,

@@ -1,5 +1,6 @@
 import 'package:chumme/app/router.dart';
 import 'package:chumme/ds/chumme_theme.dart';
+import 'package:chumme/ds/tokens.dart';
 import 'package:chumme/features/collab/data/lyrics_models.dart';
 import 'package:chumme/features/collab/data/studio_events.dart';
 import 'package:chumme/features/collab/data/studio_repository.dart';
@@ -1083,10 +1084,10 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
 
       TextStyle style(String text) => tester.widget<Text>(find.text(text)).style!;
-      expect(style('Line 3').fontSize, 26);
+      expect(style('Line 3').fontSize, ChummeType.displayMd);
       expect(style('Line 3').fontWeight, FontWeight.w700);
-      expect(style('Line 2').fontSize, 19);
-      expect(style('Line 4').fontSize, 19);
+      expect(style('Line 2').fontSize, ChummeType.subtitle);
+      expect(style('Line 4').fontSize, ChummeType.subtitle);
 
       double opacity(String text) => tester
           .widget<AnimatedOpacity>(

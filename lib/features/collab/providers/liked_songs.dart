@@ -77,9 +77,14 @@ class LikedSongs extends Notifier<List<Track>> {
 
   bool isLiked(String trackId) => state.any((t) => t.id == trackId);
 
+  /// Songs whose like is on its way to the server.
+  final _toggling = <String>{};
+
   /// Returns whether [track] is liked afterwards. Throws, with the list put
-  /// back, if the server refuses.
+  /// back, if the server refuses. A second tap while the first is on its way
+  /// is ignored: the endpoint toggles, so it would undo the first.
   Future<bool> toggle(Track track) async {
+    if (!_toggling.add(track.id)) return isLiked(track.id);
     final userId = _userId;
     final before = state;
     final wasLiked = isLiked(track.id);
@@ -93,6 +98,8 @@ class LikedSongs extends Notifier<List<Track>> {
       Log.warn('[Liked] Toggle failed: $e');
       if (ref.mounted && _userId == userId) state = before;
       rethrow;
+    } finally {
+      _toggling.remove(track.id);
     }
   }
 

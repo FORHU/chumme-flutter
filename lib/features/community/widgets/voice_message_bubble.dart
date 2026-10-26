@@ -133,7 +133,7 @@ class VoiceMessageBubble extends ConsumerWidget {
                   _format(label),
                   textAlign: TextAlign.right,
                   style: t.labelSmall?.copyWith(
-                    fontSize: 12,
+                    fontSize: ChummeType.bodySm,
                     fontWeight: FontWeight.w400,
                     letterSpacing: 0,
                     color: c.textPrimary,

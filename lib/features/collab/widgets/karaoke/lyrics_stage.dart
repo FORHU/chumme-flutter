@@ -234,7 +234,7 @@ class _LyricsDisplayState extends State<LyricsDisplay> {
           child: Text(
             '♪ Waiting for lyrics...',
             textAlign: TextAlign.center,
-            style: t.bodyLarge?.copyWith(fontSize: 16, color: c.textSecondary),
+            style: t.bodyLarge?.copyWith(fontSize: ChummeType.subtitle, color: c.textSecondary),
           ),
         ),
       );
@@ -274,7 +274,9 @@ class _LyricsDisplayState extends State<LyricsDisplay> {
                           line.text,
                           style: TextStyle(
                             fontFamily: ChummeType.family,
-                            fontSize: i == widget.currentIndex ? 26 : 19,
+                            fontSize: i == widget.currentIndex
+                                ? ChummeType.displayMd
+                                : ChummeType.subtitle,
                             fontWeight: i == widget.currentIndex
                                 ? FontWeight.w700
                                 : (i - widget.currentIndex).abs() <= 1

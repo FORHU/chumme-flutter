@@ -210,6 +210,38 @@ void main() {
     );
   });
 
+  // Song titles, artists, usernames and room names come from people, so they
+  // run long. Each one stops at an ellipsis; the badge and value beside it
+  // keep their place.
+  testWidgets('very long names', (tester) async {
+    const long =
+        'Supercalifragilisticexpialidocious (Extended Karaoke Remix) feat. Everyone We Know';
+    await _golden(
+      tester,
+      'long_names',
+      height: 320,
+      _column([
+        ChummeListCard(
+          title: long,
+          subtitle: 'by The Extraordinarily Long Named Collective of Midnight Singers',
+          icon: const ChummeIconTile(icon: Icon(PhosphorIconsFill.microphone), size: 44),
+          trailing: const ChummeBadge(label: 'Live · 128', tone: ChummeBadgeTone.live),
+          onPressed: () {},
+        ),
+        ChummeListGroup(
+          children: [
+            ChummeListRow(
+              title: '@the_user_with_the_longest_username_anyone_has_ever_picked',
+              icon: PhosphorIconsRegular.user,
+              value: 'Room: Late Night Ballads and Friends',
+              onPressed: () {},
+            ),
+          ],
+        ),
+      ]),
+    );
+  });
+
   testWidgets('ChummeListGroup', (tester) async {
     await _golden(
       tester,

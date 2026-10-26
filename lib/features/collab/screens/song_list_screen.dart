@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/debouncer.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
@@ -40,9 +41,11 @@ class _SongListScreenState extends ConsumerState<SongListScreen> {
   final _search = TextEditingController();
   late final List<Track> _picked = List.of(widget.initial);
   String _query = '';
+  final _debounce = Debouncer();
 
   @override
   void dispose() {
+    _debounce.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -84,7 +87,7 @@ class _SongListScreenState extends ConsumerState<SongListScreen> {
                 ),
                 child: TextField(
                   controller: _search,
-                  onChanged: (v) => setState(() => _query = v),
+                  onChanged: (v) => _debounce(() => setState(() => _query = v)),
                   autocorrect: false,
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
@@ -101,6 +104,7 @@ class _SongListScreenState extends ConsumerState<SongListScreen> {
                             tooltip: 'Clear search',
                             icon: Icon(PhosphorIconsBold.x, size: 14, color: c.textMuted),
                             onPressed: () => setState(() {
+                              _debounce.cancel();
                               _search.clear();
                               _query = '';
                             }),
@@ -209,12 +213,15 @@ class _Header extends StatelessWidget {
               children: [
                 Semantics(
                   header: true,
-                  child: Text('Pick songs', style: t.titleMedium?.copyWith(fontSize: 18)),
+                  child: Text(
+                    'Pick songs',
+                    style: t.titleMedium?.copyWith(fontSize: ChummeType.subtitle),
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   'First pick plays first',
-                  style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 13),
+                  style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
                 ),
               ],
             ),
@@ -269,7 +276,10 @@ class _PickedChips extends StatelessWidget {
                     height: 28,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: chumme.fills.brandBtn, shape: BoxShape.circle),
-                    child: Text('${i + 1}', style: t.labelMedium?.copyWith(fontSize: 13)),
+                    child: Text(
+                      '${i + 1}',
+                      style: t.labelMedium?.copyWith(fontSize: ChummeType.bodySm),
+                    ),
                   ),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 160),
@@ -277,7 +287,10 @@ class _PickedChips extends StatelessWidget {
                       song.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: t.bodyMedium?.copyWith(fontSize: 14, fontWeight: FontWeight.w500),
+                      style: t.bodyMedium?.copyWith(
+                        fontSize: ChummeType.body,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -357,13 +370,16 @@ class _SongRow extends ConsumerWidget {
                         song.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: t.titleSmall?.copyWith(fontSize: 15),
+                        style: t.titleSmall?.copyWith(fontSize: ChummeType.body),
                       ),
                       Text(
                         details,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: 13),
+                        style: t.bodySmall?.copyWith(
+                          color: c.textSecondary,
+                          fontSize: ChummeType.bodySm,
+                        ),
                       ),
                     ],
                   ),

@@ -129,7 +129,7 @@ class _ShareInviteState extends State<_ShareInvite> {
                     'ROOM CODE',
                     style: t.bodySmall?.copyWith(
                       color: c.textSecondary,
-                      fontSize: 12,
+                      fontSize: ChummeType.bodySm,
                       letterSpacing: 1,
                     ),
                   ),
@@ -139,13 +139,16 @@ class _ShareInviteState extends State<_ShareInvite> {
                     style: t.displayMedium?.copyWith(
                       color: c.brandPrimary,
                       letterSpacing: 4,
-                      fontSize: 44,
+                      fontSize: ChummeType.displayXl,
                     ),
                   ),
                   const SizedBox(height: ChummeSpace.s2),
                   Text(
                     'Share this code with your friends',
-                    style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: 12),
+                    style: t.bodySmall?.copyWith(
+                      color: c.textSecondary,
+                      fontSize: ChummeType.bodySm,
+                    ),
                   ),
                 ],
               ),

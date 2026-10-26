@@ -313,7 +313,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                   onTap: _pickSort,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    child: Text(_sort.label, style: t.labelMedium?.copyWith(fontSize: 12)),
+                    child: Text(
+                      _sort.label,
+                      style: t.labelMedium?.copyWith(fontSize: ChummeType.bodySm),
+                    ),
                   ),
                 ),
               ),
@@ -596,10 +599,13 @@ class _ArtistCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: t.labelLarge?.copyWith(fontSize: 14),
+                style: t.labelLarge?.copyWith(fontSize: ChummeType.body),
               ),
               const SizedBox(height: 4),
-              Text('Artist', style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12)),
+              Text(
+                'Artist',
+                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
+              ),
             ],
           ),
         ),

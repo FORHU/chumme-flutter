@@ -103,7 +103,7 @@ class RoomRow extends StatelessWidget {
                               studio.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: t.titleSmall?.copyWith(fontSize: 15),
+                              style: t.titleSmall?.copyWith(fontSize: ChummeType.body),
                             ),
                           ),
                           if (isPrivate)
@@ -115,7 +115,10 @@ class RoomRow extends StatelessWidget {
                           songText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: 13),
+                          style: t.bodySmall?.copyWith(
+                            color: c.textSecondary,
+                            fontSize: ChummeType.bodySm,
+                          ),
                         ),
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
@@ -137,14 +140,17 @@ class RoomRow extends StatelessWidget {
                                       'Your room',
                                       style: t.labelSmall?.copyWith(
                                         color: c.brandPrimary,
-                                        fontSize: 12,
+                                        fontSize: ChummeType.bodySm,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ),
                                   Text(
                                     status,
-                                    style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                                    style: t.bodySmall?.copyWith(
+                                      color: c.textMuted,
+                                      fontSize: ChummeType.bodySm,
+                                    ),
                                   ),
                                 ],
                               )
@@ -167,7 +173,7 @@ class RoomRow extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: t.bodySmall?.copyWith(
                                         color: c.textMuted,
-                                        fontSize: 12,
+                                        fontSize: ChummeType.bodySm,
                                       ),
                                     ),
                                   ),
@@ -189,7 +195,10 @@ class RoomRow extends StatelessWidget {
                     ),
                     child: Text(
                       'Resume',
-                      style: t.labelLarge?.copyWith(fontSize: 14, color: c.textOnBrand),
+                      style: t.labelLarge?.copyWith(
+                        fontSize: ChummeType.body,
+                        color: c.textOnBrand,
+                      ),
                     ),
                   ),
                   // Room for the ⋯ button laid over the card, past the

@@ -43,7 +43,11 @@ class QueueIcon extends StatelessWidget {
               ),
               child: Text(
                 '$count',
-                style: t.labelSmall?.copyWith(fontSize: 9, color: c.textPrimary, letterSpacing: 0),
+                style: t.labelSmall?.copyWith(
+                  fontSize: ChummeType.caption,
+                  color: c.textPrimary,
+                  letterSpacing: 0,
+                ),
               ),
             ),
           ),

@@ -160,6 +160,59 @@ abstract final class ChummePalette {
   static const red500 = Color(0xFFFF4B2B);
   static const rose500 = Color(0xFFFF416C);
 
+  /// No colour: a clear fill, border or barrier.
+  static const transparent = Color(0x00000000);
+
+  /// Black at 8%: the edge and drop shadow of a light card on a dark ground.
+  static const shadow8 = Color(0x14000000);
+
+  /// Black at 40%: a panel's drop shadow, or the top of a scrim over a photo.
+  static const shadow40 = Color(0x66000000);
+
+  /// [scrim] at 0%, 30%, 75% and 97%: the steps of the onboarding gradient.
+  static const scrim0 = Color(0x00080406);
+  static const scrim30 = Color(0x4D080406);
+  static const scrim75 = Color(0xBF080406);
+  static const scrim97 = Color(0xF7080406);
+
+  // Third-party marks, in their owners' colours (the "G" of Sign in with
+  // Google, and the badges on Facebook / Instagram link previews). YouTube's
+  // red is [pureRed].
+  static const googleBlue = Color(0xFF4285F4);
+  static const googleGreen = Color(0xFF34A853);
+  static const googleYellow = Color(0xFFFBBC05);
+  static const googleRed = Color(0xFFEA4335);
+
+  /// The label colour Google's button guidelines give for a light button.
+  static const googleInk = Color(0xFF1F1F1F);
+  static const facebookBlue = Color(0xFF1877F2);
+  static const instagramPink = Color(0xFFE1306C);
+
+  // The globe's heat ramp by density (RN `utils/heatRamp.ts`), coldest first.
+  static const heatAura = Color(0x8C00DCFF);
+  static const heatLime = Color(0xD92ED573);
+  static const heatYellow = Color(0xFFFFD32A);
+  static const heatCoral = Color(0xFFFF6B35);
+  static const heatScarlet = Color(0xFFFF3838);
+  static const heatCore = Color(0xFFFF1744);
+
+  /// Fallback Circle colours, by list position, for Circles created without a
+  /// theme (RN `constants/communityColors.ts`).
+  static const communityPresets = [
+    Color(0xFFA53860),
+    Color(0xFFEF88AD),
+    Color(0xFF670D2F),
+    Color(0xFFF4C2A0),
+    Color(0xFF8B3A52),
+    Color(0xFFD14D8C),
+    Color(0xFFB03D6B),
+    Color(0xFFEF5EAD),
+    Color(0xFFFF8F50),
+    Color(0xFFFFAD7A),
+    Color(0xFFFFCBA4),
+    Color(0xFFFFBC8F),
+  ];
+
   /// Stand-in grounds for cover art that has no image (RN `AlbumArt`). A
   /// song keeps the same one, picked from its title.
   static const artworkTints = [

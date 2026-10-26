@@ -47,7 +47,7 @@ class _LargeTextScreenState extends State<LargeTextScreen> {
       appBar: AppBar(
         title: const Text('Large text'),
         backgroundColor: c.bgApp,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: ChummePalette.transparent,
       ),
       body: Column(
         children: [

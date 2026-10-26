@@ -408,6 +408,13 @@ class PlayerController extends Notifier<MusicPlayerState> {
     state = state.copyWith(queue: [...state.queue]..removeAt(index));
   }
 
+  /// Puts [track] back into the queue at [index] (Undo after a remove).
+  void insertIntoQueue(int index, Track track) {
+    final queue = [...state.queue];
+    queue.insert(index.clamp(0, queue.length), track);
+    state = state.copyWith(queue: queue);
+  }
+
   /// Moves the row at [oldIndex] to [newIndex], its place in the finished
   /// list: what `ReorderableListView.onReorderItem` reports.
   void reorderQueue(int oldIndex, int newIndex) {

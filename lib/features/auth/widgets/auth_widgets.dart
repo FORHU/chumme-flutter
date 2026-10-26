@@ -378,7 +378,7 @@ class GoogleSignInButton extends StatelessWidget {
   final bool loading;
   final String label;
 
-  static const _ink = Color(0xFF1F1F1F);
+  static const _ink = ChummePalette.googleInk;
 
   @override
   Widget build(BuildContext context) {
@@ -390,9 +390,9 @@ class GoogleSignInButton extends StatelessWidget {
       semanticValue: loading ? 'Loading' : null,
       child: DecoratedBox(
         decoration: const ShapeDecoration(
-          color: Colors.white,
-          shape: StadiumBorder(side: BorderSide(color: Color(0x14000000))),
-          shadows: [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2))],
+          color: ChummePalette.white,
+          shape: StadiumBorder(side: BorderSide(color: ChummePalette.shadow8)),
+          shadows: [BoxShadow(color: ChummePalette.shadow8, blurRadius: 6, offset: Offset(0, 2))],
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 52),
@@ -433,10 +433,10 @@ class GoogleSignInButton extends StatelessWidget {
 class _GoogleGPainter extends CustomPainter {
   const _GoogleGPainter();
 
-  static const _blue = Color(0xFF4285F4);
-  static const _green = Color(0xFF34A853);
-  static const _yellow = Color(0xFFFBBC05);
-  static const _red = Color(0xFFEA4335);
+  static const _blue = ChummePalette.googleBlue;
+  static const _green = ChummePalette.googleGreen;
+  static const _yellow = ChummePalette.googleYellow;
+  static const _red = ChummePalette.googleRed;
 
   @override
   void paint(Canvas canvas, Size size) {

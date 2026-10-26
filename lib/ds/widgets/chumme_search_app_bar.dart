@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../chumme_theme.dart';
+import '../debouncer.dart';
 import '../tokens.dart';
 
 enum ChummeSearchAppBarTone {
@@ -29,7 +30,8 @@ class ChummeSearchAppBar extends StatefulWidget implements PreferredSizeWidget {
 
   final String title;
 
-  /// The inline field's text. Unused with [onSearchPressed].
+  /// The inline field's text, [searchDebounce] after the last key (at once
+  /// when the search is closed). Unused with [onSearchPressed].
   final ValueChanged<String>? onSearchChanged;
   final String searchHint;
   final ChummeSearchAppBarTone tone;
@@ -48,10 +50,12 @@ class ChummeSearchAppBar extends StatefulWidget implements PreferredSizeWidget {
 
 class _ChummeSearchAppBarState extends State<ChummeSearchAppBar> {
   final _query = TextEditingController();
+  final _debounce = Debouncer();
   bool _searching = false;
 
   @override
   void dispose() {
+    _debounce.cancel();
     _query.dispose();
     super.dispose();
   }
@@ -59,10 +63,13 @@ class _ChummeSearchAppBarState extends State<ChummeSearchAppBar> {
   void _toggle() {
     setState(() => _searching = !_searching);
     if (!_searching && _query.text.isNotEmpty) {
+      _debounce.cancel();
       _query.clear();
       widget.onSearchChanged?.call('');
     }
   }
+
+  void _changed(String text) => _debounce(() => widget.onSearchChanged?.call(text));
 
   @override
   Widget build(BuildContext context) {
@@ -92,7 +99,7 @@ class _ChummeSearchAppBarState extends State<ChummeSearchAppBar> {
               controller: _query,
               autofocus: true,
               autocorrect: false,
-              onChanged: widget.onSearchChanged,
+              onChanged: _changed,
               textInputAction: TextInputAction.search,
               style: t.bodyLarge?.copyWith(color: fg),
               cursorColor: fg,

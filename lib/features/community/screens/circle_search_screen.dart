@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/debouncer.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/circle_search.dart';
@@ -39,15 +40,25 @@ class _CircleSearchScreen extends StatefulWidget {
 
 class _CircleSearchScreenState extends State<_CircleSearchScreen> {
   final _query = TextEditingController();
+  final _debounce = Debouncer();
 
   @override
   void initState() {
     super.initState();
-    _query.addListener(() => setState(() {}));
+    _query.addListener(() {
+      // Typing waits for the last key; clearing shows the full list at once.
+      if (_query.text.isEmpty) {
+        _debounce.cancel();
+        setState(() {});
+      } else {
+        _debounce(() => setState(() {}));
+      }
+    });
   }
 
   @override
   void dispose() {
+    _debounce.cancel();
     _query.dispose();
     super.dispose();
   }

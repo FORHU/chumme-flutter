@@ -275,7 +275,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                 child: Text(
                                   'Times use your device time zone '
                                   '(${DateTime.now().timeZoneName})',
-                                  style: t.bodySmall?.copyWith(fontSize: 12, color: c.textMuted),
+                                  style: t.bodySmall?.copyWith(
+                                    fontSize: ChummeType.bodySm,
+                                    color: c.textMuted,
+                                  ),
                                 ),
                               ),
                             ],
@@ -309,7 +312,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 child: Text(
                   'Changes save automatically on this device. Chumme doesn’t send push or '
                   'email alerts from this app yet; these choices will apply when it does.',
-                  style: t.bodySmall?.copyWith(fontSize: 12, color: c.textMuted),
+                  style: t.bodySmall?.copyWith(fontSize: ChummeType.bodySm, color: c.textMuted),
                 ),
               ),
             ],

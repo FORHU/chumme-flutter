@@ -105,6 +105,7 @@ class _RoomBrowserScreenState extends ConsumerState<RoomBrowserScreen> {
   }
 
   Future<void> _create(String name, {required bool isPrivate, required List<Track> songs}) async {
+    if (_creating) return;
     setState(() => _creating = true);
     try {
       final code = isPrivate ? _newCode() : null;
@@ -135,6 +136,7 @@ class _RoomBrowserScreenState extends ConsumerState<RoomBrowserScreen> {
   }
 
   Future<void> _open(Studio studio, {required bool isOwner, Track? song}) async {
+    if (_joining || _creating) return;
     unawaited(HapticFeedback.mediumImpact());
     if (studio.isPrivate && !isOwner) {
       // Guests need the code. The sheet joins with it, and closes only once
@@ -270,13 +272,19 @@ class _RoomBrowserScreenState extends ConsumerState<RoomBrowserScreen> {
                                 header: true,
                                 child: Text(
                                   'Crowdsinging',
-                                  style: t.titleLarge?.copyWith(fontSize: 20, letterSpacing: -0.3),
+                                  style: t.titleLarge?.copyWith(
+                                    fontSize: ChummeType.title,
+                                    letterSpacing: -0.3,
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 'Join or start a room',
-                                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 13),
+                                style: t.bodySmall?.copyWith(
+                                  color: c.textMuted,
+                                  fontSize: ChummeType.bodySm,
+                                ),
                               ),
                             ],
                           ),
@@ -342,7 +350,7 @@ class _Tabs extends StatelessWidget {
           excludeSemantics: true,
           onTap: () => onSelected(value),
           child: Material(
-            color: active ? chumme.fills.brandBtn : Colors.transparent,
+            color: active ? chumme.fills.brandBtn : ChummePalette.transparent,
             borderRadius: BorderRadius.circular(10),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -353,7 +361,7 @@ class _Tabs extends StatelessWidget {
                   child: Text(
                     label,
                     style: t.labelLarge?.copyWith(
-                      fontSize: 14,
+                      fontSize: ChummeType.body,
                       fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                       color: active ? c.textOnBrand : c.textSecondary,
                     ),

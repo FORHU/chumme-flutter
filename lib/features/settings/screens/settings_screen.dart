@@ -62,9 +62,8 @@ class SettingsScreen extends ConsumerWidget {
               child: Text(
                 'Version $version',
                 textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: context.chumme.colors.textMuted),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: context.chumme.colors.textMuted),
               ),
             ),
         ],

@@ -108,9 +108,9 @@ class _MessageBodyState extends State<MessageBody> {
     // On the own (brand pink) bubble a link is underlined white rather than a
     // second pink.
     final linkStyle = TextStyle(
-      color: widget.isOwn ? Colors.white : ChummeColors.pink300,
+      color: widget.isOwn ? ChummePalette.white : ChummeColors.pink300,
       decoration: TextDecoration.underline,
-      decorationColor: widget.isOwn ? Colors.white : ChummeColors.pink300,
+      decorationColor: widget.isOwn ? ChummePalette.white : ChummeColors.pink300,
     );
     final spans = <InlineSpan>[];
     for (final segment in _segments) {

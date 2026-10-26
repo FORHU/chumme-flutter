@@ -89,13 +89,13 @@ List<Object> dotRadius(double k) => [
 /// ramp and the legend so the legend can't describe a different ramp. Density
 /// 0 stays transparent, or the whole globe gets the coldest colour.
 const List<(double, Color)> heatStops = [
-  (0, Color(0x00000000)),
-  (0.12, Color(0x8C00DCFF)), // cyan aura, 0.55
-  (0.28, Color(0xD92ED573)), // lime, 0.85
-  (0.48, Color(0xFFFFD32A)), // electric yellow
-  (0.68, Color(0xFFFF6B35)), // coral
-  (0.88, Color(0xFFFF3838)), // scarlet
-  (1.0, Color(0xFFFF1744)), // crimson core
+  (0, ChummePalette.transparent),
+  (0.12, ChummePalette.heatAura), // cyan aura, 0.55
+  (0.28, ChummePalette.heatLime), // lime, 0.85
+  (0.48, ChummePalette.heatYellow), // electric yellow
+  (0.68, ChummePalette.heatCoral), // coral
+  (0.88, ChummePalette.heatScarlet), // scarlet
+  (1.0, ChummePalette.heatCore), // crimson core
 ];
 
 /// [heatStops] as Mapbox's `[stop, colour, stop, colour, …]`.

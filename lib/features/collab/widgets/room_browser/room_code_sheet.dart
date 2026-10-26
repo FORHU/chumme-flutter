@@ -108,13 +108,16 @@ class _RoomCodeSheetState extends State<RoomCodeSheet> {
                           studio.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: t.titleSmall?.copyWith(fontSize: 15),
+                          style: t.titleSmall?.copyWith(fontSize: ChummeType.body),
                         ),
                         Text(
                           [?song?.title, '$singing singing'].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: 13),
+                          style: t.bodySmall?.copyWith(
+                            color: c.textSecondary,
+                            fontSize: ChummeType.bodySm,
+                          ),
                         ),
                       ],
                     ),
@@ -125,12 +128,19 @@ class _RoomCodeSheetState extends State<RoomCodeSheet> {
             const SizedBox(height: ChummeSpace.s5),
             Semantics(
               header: true,
-              child: Text('Enter the room code', style: t.titleMedium?.copyWith(fontSize: 20)),
+              child: Text(
+                'Enter the room code',
+                style: t.titleMedium?.copyWith(fontSize: ChummeType.title),
+              ),
             ),
             const SizedBox(height: ChummeSpace.s1),
             Text(
               'This room is private. Ask the host for its 6-character code.',
-              style: t.bodyMedium?.copyWith(color: c.textSecondary, fontSize: 14, height: 1.5),
+              style: t.bodyMedium?.copyWith(
+                color: c.textSecondary,
+                fontSize: ChummeType.body,
+                height: 1.5,
+              ),
             ),
             const SizedBox(height: ChummeSpace.s5),
             const RoomSectionLabel('ROOM CODE'),
@@ -144,7 +154,7 @@ class _RoomCodeSheetState extends State<RoomCodeSheet> {
               textInputAction: TextInputAction.go,
               autocorrect: false,
               style: t.headlineSmall?.copyWith(
-                fontSize: 24,
+                fontSize: ChummeType.title,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 8,
               ),
@@ -194,7 +204,10 @@ class _RoomCodeSheetState extends State<RoomCodeSheet> {
                       Expanded(
                         child: Text(
                           error,
-                          style: t.bodySmall?.copyWith(color: ChummePalette.coral400, fontSize: 13),
+                          style: t.bodySmall?.copyWith(
+                            color: ChummePalette.coral400,
+                            fontSize: ChummeType.bodySm,
+                          ),
                         ),
                       ),
                     ],

@@ -6,6 +6,7 @@ import 'package:chumme/core/api/api_exception.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/ds/chumme_theme.dart';
+import 'package:chumme/ds/toast.dart';
 import 'package:chumme/ds/widgets/widgets.dart';
 import 'package:chumme/features/collab/data/music_records.dart';
 import 'package:chumme/features/collab/providers/liked_songs.dart';
@@ -343,7 +344,9 @@ void main() {
       expect(engine.log, isEmpty);
     });
 
-    screenTest('delete asks first, stops the take, and drops the row', (tester) async {
+    screenTest('delete stops the take, drops the row, and deletes after the Undo window', (
+      tester,
+    ) async {
       setUpFakes();
       records.onList = () async => [recording('1'), recording('2')];
       await pumpScreen(tester);
@@ -351,27 +354,39 @@ void main() {
       await tester.pump();
 
       await tester.tap(find.bySemanticsLabel('Delete Song 1'));
-      await tester.pumpAndSettle();
-      expect(find.text('Delete Recording'), findsOneWidget);
-
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(records.calls, ['list me']);
-
-      await tester.tap(find.bySemanticsLabel('Delete Song 1'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
       await tester.pump();
-      await tester.pump();
-
-      expect(records.calls, ['list me', 'delete 1']);
       expect(engine.log.last, 'pause');
       expect(find.text('Song 1'), findsNothing);
       expect(find.text('Song 2'), findsOneWidget);
-      expect(find.text('Recording deleted successfully'), findsOneWidget);
+      expect(find.text('Recording deleted'), findsOneWidget);
+      expect(records.calls, ['list me'], reason: 'nothing sent while Undo is on offer');
+
+      await tester.pump(undoWindow);
+      expect(records.calls, ['list me', 'delete 1']);
     });
 
-    screenTest('a refused delete keeps the row and says why', (tester) async {
+    screenTest('Undo brings the recording back and sends nothing', (tester) async {
+      setUpFakes();
+      records.onList = () async => [recording('1'), recording('2')];
+      await pumpScreen(tester);
+
+      await tester.tap(find.bySemanticsLabel('Delete Song 1'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300)); // the toast slides in
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      expect(find.text('Song 1'), findsOneWidget);
+
+      await tester.pump(undoWindow);
+      expect(records.calls, ['list me']);
+      expect(
+        tester.getTopLeft(find.text('Song 1')).dy,
+        lessThan(tester.getTopLeft(find.text('Song 2')).dy),
+        reason: 'back in its place',
+      );
+    });
+
+    screenTest('a refused delete brings the row back and says why', (tester) async {
       setUpFakes();
       records.onList = () async => [recording('1')];
       records.onDelete = (_) async =>
@@ -379,9 +394,8 @@ void main() {
       await pumpScreen(tester);
 
       await tester.tap(find.bySemanticsLabel('Delete Song 1'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
       await tester.pump();
+      await tester.pump(undoWindow);
       await tester.pump();
 
       expect(find.text('Song 1'), findsOneWidget);
