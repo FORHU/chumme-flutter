@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/moderation_models.dart';
@@ -41,12 +42,9 @@ class _BlockedAccountsScreenState extends ConsumerState<BlockedAccountsScreen> {
     // A failure with a list on screen keeps the list and says so.
     if (state.hasError && state.hasValue) {
       final e = state.error;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Couldn’t refresh blocked accounts. ${e is ApiException ? e.message : ''}'.trim(),
-          ),
-        ),
+      showChummeToast(
+        context,
+        'Couldn’t refresh blocked accounts. ${e is ApiException ? e.message : ''}'.trim(),
       );
     }
   }
@@ -60,7 +58,13 @@ class _BlockedAccountsScreenState extends ConsumerState<BlockedAccountsScreen> {
     if (list != null && list.isNotEmpty) {
       body = _BlockedList(accounts: list, onRefresh: _refresh);
     } else if (blocked.isLoading) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const ChummeListSkeleton(
+        label: 'Loading blocked accounts',
+        count: 5,
+        leadingSize: 44,
+        leadingRadius: 22,
+        padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s6, vertical: ChummeSpace.s3),
+      );
     } else if (blocked.hasError && list == null) {
       body = ChummeStateView(
         icon: PhosphorIconsRegular.cloudSlash,

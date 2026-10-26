@@ -156,10 +156,12 @@ void main() {
     await settle();
 
     await container.read(likedSongsProvider.notifier).toggle(b);
-    saved.complete(jsonEncode({
-      'userId': 'me',
-      'tracks': [a.toStoredJson()],
-    }));
+    saved.complete(
+      jsonEncode({
+        'userId': 'me',
+        'tracks': [a.toStoredJson()],
+      }),
+    );
     await settle();
 
     expect(ids(container), ['b']);

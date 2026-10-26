@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/painting.dart' show Color;
@@ -26,7 +27,18 @@ abstract final class GlobeConfig {
 
   static const defaultLng = 122.0;
   static const defaultLat = 12.0;
+
+  /// RN's opening zoom. The Circles tab opens zoomed out to the whole globe
+  /// instead ([zoomForDiameter]); this is only the starting camera's zoom
+  /// until the map's size is known.
   static const defaultZoom = 1.6;
+
+  /// Space kept round the whole globe when the Circles tab opens.
+  static const fitMargin = 24.0;
+
+  /// The zoom at which the globe is [diameter] points across: Mapbox draws it
+  /// with radius worldSize / 2π, where worldSize = 512 · 2^zoom.
+  static double zoomForDiameter(double diameter) => math.log(math.pi * diameter / 512) / math.ln2;
   static const maxZoom = 11.0;
 
   /// Zoom a tap on a lone Circle flies to (RN `FOCUS_ZOOM`).
@@ -77,13 +89,13 @@ List<Object> dotRadius(double k) => [
 /// ramp and the legend so the legend can't describe a different ramp. Density
 /// 0 stays transparent, or the whole globe gets the coldest colour.
 const List<(double, Color)> heatStops = [
-  (0, Color(0x00000000)),
-  (0.12, Color(0x8C00DCFF)), // cyan aura, 0.55
-  (0.28, Color(0xD92ED573)), // lime, 0.85
-  (0.48, Color(0xFFFFD32A)), // electric yellow
-  (0.68, Color(0xFFFF6B35)), // coral
-  (0.88, Color(0xFFFF3838)), // scarlet
-  (1.0, Color(0xFFFF1744)), // crimson core
+  (0, ChummePalette.transparent),
+  (0.12, ChummePalette.heatAura), // cyan aura, 0.55
+  (0.28, ChummePalette.heatLime), // lime, 0.85
+  (0.48, ChummePalette.heatYellow), // electric yellow
+  (0.68, ChummePalette.heatCoral), // coral
+  (0.88, ChummePalette.heatScarlet), // scarlet
+  (1.0, ChummePalette.heatCore), // crimson core
 ];
 
 /// [heatStops] as Mapbox's `[stop, colour, stop, colour, …]`.

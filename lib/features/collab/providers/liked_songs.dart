@@ -39,7 +39,8 @@ final likedSongsStoreProvider = Provider<LikedSongsStore>((ref) => PrefsLikedSon
 /// two, so a song unliked on another device stays liked).
 ///
 /// Toggling updates the list at once and then asks the server, which toggles
-/// too, and follows its answer. A failed request puts the list back.
+/// too, and follows its answer. A failed request puts the list back and
+/// rethrows; `toggleLike` in `track_options.dart` says so in a toast.
 final likedSongsProvider = NotifierProvider<LikedSongs, List<Track>>(LikedSongs.new);
 
 /// Just the ids, for the heart buttons and the shuffle weighting.
@@ -76,8 +77,14 @@ class LikedSongs extends Notifier<List<Track>> {
 
   bool isLiked(String trackId) => state.any((t) => t.id == trackId);
 
-  /// Returns whether [track] is liked afterwards.
+  /// Songs whose like is on its way to the server.
+  final _toggling = <String>{};
+
+  /// Returns whether [track] is liked afterwards. Throws, with the list put
+  /// back, if the server refuses. A second tap while the first is on its way
+  /// is ignored: the endpoint toggles, so it would undo the first.
   Future<bool> toggle(Track track) async {
+    if (!_toggling.add(track.id)) return isLiked(track.id);
     final userId = _userId;
     final before = state;
     final wasLiked = isLiked(track.id);
@@ -90,7 +97,9 @@ class LikedSongs extends Notifier<List<Track>> {
     } on Object catch (e) {
       Log.warn('[Liked] Toggle failed: $e');
       if (ref.mounted && _userId == userId) state = before;
-      return wasLiked;
+      rethrow;
+    } finally {
+      _toggling.remove(track.id);
     }
   }
 

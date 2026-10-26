@@ -6,6 +6,8 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../../core/logging/logger.dart';
 import '../../../../ds/chumme_theme.dart';
+import '../../../../ds/debouncer.dart';
+import '../../../../ds/sheets.dart';
 import '../../../../ds/tokens.dart';
 import '../../../../ds/widgets/widgets.dart';
 import '../../data/music_models.dart';
@@ -30,12 +32,7 @@ class ActiveSong {
 /// (for singers and the host) a way to add songs. The host can remove songs and
 /// play the next one. RN `SongQueueSheet`.
 Future<void> showSongQueueSheet(BuildContext context, {required KaraokeArgs args}) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _SongQueueSheet(args: args),
-    );
+    showChummeSheet<void>(context, builder: (_) => _SongQueueSheet(args: args));
 
 class _SongQueueSheet extends ConsumerStatefulWidget {
   const _SongQueueSheet({required this.args});
@@ -58,40 +55,38 @@ class _SongQueueSheetState extends ConsumerState<_SongQueueSheet> {
     final host = state.role == StudioRole.producer;
     final canAdd = state.role != StudioRole.listener;
 
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.6,
-        child: _searching
-            ? _QueueSongSearch(
-                queue: state.queue,
-                onBack: () => setState(() => _searching = false),
-                onAdd: (musicId) {
-                  controller.queueSong(musicId);
-                  setState(() => _searching = false);
-                },
-              )
-            : _QueueList(
-                queue: state.queue,
-                activeSong: song == null
-                    ? null
-                    : ActiveSong(
-                        id: song.id,
-                        title: song.title,
-                        artist: song.artist,
-                        coverUrl: song.coverUrl,
-                      ),
-                canManage: host,
-                canAddSongs: canAdd,
-                hasRequestedSinger: state.hasRequestedSinger,
-                onOpenSearch: () => setState(() => _searching = true),
-                onRemove: controller.removeQueued,
-                onPlayNext: () {
-                  controller.playNext();
-                  Navigator.of(context).pop();
-                },
-                onRequestSinger: controller.requestSinger,
-              ),
-      ),
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.6,
+      child: _searching
+          ? _QueueSongSearch(
+              queue: state.queue,
+              onBack: () => setState(() => _searching = false),
+              onAdd: (musicId) {
+                controller.queueSong(musicId);
+                setState(() => _searching = false);
+              },
+            )
+          : _QueueList(
+              queue: state.queue,
+              activeSong: song == null
+                  ? null
+                  : ActiveSong(
+                      id: song.id,
+                      title: song.title,
+                      artist: song.artist,
+                      coverUrl: song.coverUrl,
+                    ),
+              canManage: host,
+              canAddSongs: canAdd,
+              hasRequestedSinger: state.hasRequestedSinger,
+              onOpenSearch: () => setState(() => _searching = true),
+              onRemove: controller.removeQueued,
+              onPlayNext: () {
+                controller.playNext();
+                Navigator.of(context).pop();
+              },
+              onRequestSinger: controller.requestSinger,
+            ),
     );
   }
 }
@@ -175,7 +170,7 @@ class _QueueList extends StatelessWidget {
                   header: true,
                   child: Text(
                     'Song Queue (${queue.length})',
-                    style: t.titleLarge?.copyWith(fontSize: 18),
+                    style: t.titleLarge?.copyWith(fontSize: ChummeType.subtitle),
                   ),
                 ),
               ),
@@ -383,12 +378,11 @@ class _QueueSongSearch extends ConsumerStatefulWidget {
 
 class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
   static const _pageSize = 20;
-  static const _debounce = Duration(milliseconds: 400);
 
   final _controller = TextEditingController();
   final _scroll = ScrollController();
   final List<Track> _songs = [];
-  Timer? _timer;
+  final _debounce = Debouncer();
   String _query = '';
   int _page = 0;
   bool _loading = true;
@@ -409,7 +403,7 @@ class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _debounce.cancel();
     _controller.dispose();
     _scroll.dispose();
     super.dispose();
@@ -417,8 +411,7 @@ class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
 
   void _onChanged(String text) {
     setState(() {});
-    _timer?.cancel();
-    _timer = Timer(_debounce, () => unawaited(_search(text)));
+    _debounce(() => unawaited(_search(text)));
   }
 
   Future<void> _search(String text) async {
@@ -483,7 +476,10 @@ class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
               ),
               Semantics(
                 header: true,
-                child: Text('Add Song', style: t.titleLarge?.copyWith(fontSize: 18)),
+                child: Text(
+                  'Add Song',
+                  style: t.titleLarge?.copyWith(fontSize: ChummeType.subtitle),
+                ),
               ),
             ],
           ),
@@ -520,7 +516,12 @@ class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
         ),
         Expanded(
           child: _loading
-              ? Center(child: CircularProgressIndicator(color: c.brandPrimary))
+              ? const ChummeListSkeleton(
+                  label: 'Loading songs',
+                  leadingSize: 44,
+                  leadingRadius: 8,
+                  padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s5),
+                )
               : _songs.isEmpty
               ? Center(
                   child: Column(

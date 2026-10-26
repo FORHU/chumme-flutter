@@ -9,20 +9,7 @@ import '../data/room_category.dart';
 
 /// Fallback Circle colours, by list position, for Circles created without a
 /// theme. RN `constants/communityColors.ts`, which the globe uses the same way.
-const communityPresetColors = [
-  Color(0xFFA53860),
-  Color(0xFFEF88AD),
-  Color(0xFF670D2F),
-  Color(0xFFF4C2A0),
-  Color(0xFF8B3A52),
-  Color(0xFFD14D8C),
-  Color(0xFFB03D6B),
-  Color(0xFFEF5EAD),
-  Color(0xFFFF8F50),
-  Color(0xFFFFAD7A),
-  Color(0xFFFFCBA4),
-  Color(0xFFFFBC8F),
-];
+const communityPresetColors = ChummePalette.communityPresets;
 
 /// A Circle's theme colour, or a preset picked by its list position like the
 /// RN globe (`useCommunityGeo`).
@@ -134,12 +121,11 @@ class CircleArt extends StatelessWidget {
             ? fallback
             : Image(
                 image: ResizeImage.resizeIfNeeded(
-                  (_size * MediaQuery.devicePixelRatioOf(context)).round(),
+                  (size * MediaQuery.devicePixelRatioOf(context)).round(),
                   null,
                   CachedNetworkImageProvider(url),
                 ),
                 fit: BoxFit.cover,
-                cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
                 errorBuilder: (_, _, _) => fallback,
                 frameBuilder: (_, child, frame, sync) => sync || frame != null
                     ? child

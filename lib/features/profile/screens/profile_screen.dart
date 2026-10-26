@@ -11,6 +11,8 @@ import '../../../app/router.dart';
 import '../../../core/auth/app_user.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/sheets.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../../ds/dialogs.dart';
@@ -94,7 +96,7 @@ class ProfileScreen extends ConsumerWidget {
   Future<void> _editProfile(BuildContext context) async {
     final saved = await showEditProfileSheet(context);
     if ((saved ?? false) && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated')));
+      showChummeToast(context, 'Profile updated');
     }
   }
 
@@ -106,79 +108,75 @@ class ProfileScreen extends ConsumerWidget {
       action();
     }
 
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: ChummeSpace.s2),
-          child: Consumer(
-            // Not `ref`: actions must use the page's, which outlives the
-            // menu they close.
-            builder: (sheet, sheetRef, _) {
-              final blocked = sheetRef.watch(blockedUsersProvider).value?.length ?? 0;
-              final divider = Divider(height: 1, color: sheet.chumme.colors.borderSubtle);
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _MenuHeading(user: user),
+    showChummeSheet<void>(
+      context,
+      builder: (sheet) => SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: ChummeSpace.s2),
+        child: Consumer(
+          // Not `ref`: actions must use the page's, which outlives the
+          // menu they close.
+          builder: (sheet, sheetRef, _) {
+            final blocked = sheetRef.watch(blockedUsersProvider).value?.length ?? 0;
+            final divider = Divider(height: 1, color: sheet.chumme.colors.borderSubtle);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _MenuHeading(user: user),
+                divider,
+                ChummeListRow(
+                  icon: PhosphorIconsRegular.pencilSimple,
+                  title: 'Edit profile',
+                  onPressed: () => then(sheet, () => _editProfile(context)),
+                ),
+                ChummeListRow(
+                  icon: PhosphorIconsRegular.userCircle,
+                  title: 'View public profile',
+                  onPressed: () => then(
+                    sheet,
+                    () => context.push(Routes.userLocation(user.id, username: user.username)),
+                  ),
+                ),
+                divider,
+                ChummeListRow(
+                  icon: PhosphorIconsRegular.gear,
+                  title: 'Settings',
+                  onPressed: () => then(sheet, () => context.push(Routes.settings)),
+                ),
+                ChummeListRow(
+                  icon: PhosphorIconsRegular.prohibit,
+                  title: 'Blocked accounts',
+                  // Only a count worth seeing; none says nothing.
+                  value: blocked > 0 ? '$blocked' : null,
+                  onPressed: () => then(sheet, () => context.push(Routes.blockedAccounts)),
+                ),
+                if (kDebugMode) ...[
                   divider,
                   ChummeListRow(
-                    icon: PhosphorIconsRegular.pencilSimple,
-                    title: 'Edit profile',
-                    onPressed: () => then(sheet, () => _editProfile(context)),
+                    icon: PhosphorIconsRegular.wrench,
+                    title: 'API check',
+                    onPressed: () => then(sheet, () => context.push(Routes.apiCheck)),
                   ),
                   ChummeListRow(
-                    icon: PhosphorIconsRegular.userCircle,
-                    title: 'View public profile',
-                    onPressed: () => then(
-                      sheet,
-                      () => context.push(Routes.userLocation(user.id, username: user.username)),
-                    ),
-                  ),
-                  divider,
-                  ChummeListRow(
-                    icon: PhosphorIconsRegular.gear,
-                    title: 'Settings',
-                    onPressed: () => then(sheet, () => context.push(Routes.settings)),
+                    icon: PhosphorIconsRegular.palette,
+                    title: 'Design system',
+                    onPressed: () => then(sheet, () => context.push(Routes.designSystem)),
                   ),
                   ChummeListRow(
-                    icon: PhosphorIconsRegular.prohibit,
-                    title: 'Blocked accounts',
-                    // Only a count worth seeing; none says nothing.
-                    value: blocked > 0 ? '$blocked' : null,
-                    onPressed: () => then(sheet, () => context.push(Routes.blockedAccounts)),
-                  ),
-                  if (kDebugMode) ...[
-                    divider,
-                    ChummeListRow(
-                      icon: PhosphorIconsRegular.wrench,
-                      title: 'API check',
-                      onPressed: () => then(sheet, () => context.push(Routes.apiCheck)),
-                    ),
-                    ChummeListRow(
-                      icon: PhosphorIconsRegular.palette,
-                      title: 'Design system',
-                      onPressed: () => then(sheet, () => context.push(Routes.designSystem)),
-                    ),
-                    ChummeListRow(
-                      icon: PhosphorIconsRegular.textAa,
-                      title: 'Large text',
-                      onPressed: () => then(sheet, () => context.push(Routes.largeText)),
-                    ),
-                  ],
-                  divider,
-                  ChummeListRow(
-                    icon: PhosphorIconsRegular.signOut,
-                    title: 'Log out',
-                    accent: Theme.of(sheet).colorScheme.error,
-                    onPressed: () => then(sheet, () => _confirmLogout(context, ref)),
+                    icon: PhosphorIconsRegular.textAa,
+                    title: 'Large text',
+                    onPressed: () => then(sheet, () => context.push(Routes.largeText)),
                   ),
                 ],
-              );
-            },
-          ),
+                divider,
+                ChummeListRow(
+                  icon: PhosphorIconsRegular.signOut,
+                  title: 'Log out',
+                  accent: Theme.of(sheet).colorScheme.error,
+                  onPressed: () => then(sheet, () => _confirmLogout(context, ref)),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -424,7 +422,7 @@ class _ProfileHeader extends StatelessWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0x66000000), Color(0x00000000)],
+                        colors: [ChummePalette.shadow40, ChummePalette.transparent],
                       ),
                     ),
                   ),

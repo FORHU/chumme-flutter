@@ -30,6 +30,7 @@ class _PermissionsScreenState extends ConsumerState<PermissionsScreen> {
   bool _busy = false;
 
   Future<void> _allow() async {
+    if (_busy) return;
     setState(() => _busy = true);
     // Ask first: finishing onboarding navigates away, which would leave the
     // system dialog over the next screen.
@@ -44,6 +45,7 @@ class _PermissionsScreenState extends ConsumerState<PermissionsScreen> {
   }
 
   Future<void> _later() async {
+    if (_busy) return;
     // Otherwise the tabs would ask as soon as they open.
     await ref.read(notificationPermissionProvider).markRequested();
     await ref.read(authSessionProvider.notifier).finalizeOnboarding();
@@ -130,7 +132,7 @@ class _MicIllustrationState extends State<_MicIllustration> with SingleTickerPro
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: alpha),
+        color: ChummePalette.white.withValues(alpha: alpha),
       ),
       child: child,
     );
@@ -144,7 +146,7 @@ class _MicIllustrationState extends State<_MicIllustration> with SingleTickerPro
           width: 64,
           height: 64,
           decoration: BoxDecoration(shape: BoxShape.circle, gradient: chumme.gradients.brandIcon),
-          child: const Icon(PhosphorIconsFill.microphone, color: Colors.white, size: 32),
+          child: const Icon(PhosphorIconsFill.microphone, color: ChummePalette.white, size: 32),
         ),
       ),
     );

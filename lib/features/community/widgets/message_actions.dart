@@ -3,6 +3,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/dialogs.dart';
+import '../../../ds/sheets.dart';
 import '../data/room_message.dart';
 import '../providers/pinned_messages.dart';
 
@@ -19,9 +20,8 @@ Future<MessageAction?> showMessageActions(
   bool canViewProfile = false,
   bool canReport = false,
 }) {
-  return showModalBottomSheet<MessageAction>(
-    context: context,
-    showDragHandle: true,
+  return showChummeSheet<MessageAction>(
+    context,
     builder: (context) {
       final c = context.chumme.colors;
       final t = Theme.of(context).textTheme;
@@ -32,32 +32,30 @@ Future<MessageAction?> showMessageActions(
             title: Text(label, style: t.bodyLarge?.copyWith(color: destructive ? error : null)),
             onTap: () => Navigator.pop(context, action),
           );
-      return SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text(
-                message.preview,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: t.bodySmall?.copyWith(color: c.textMuted),
-              ),
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(
+              message.preview,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: t.bodySmall?.copyWith(color: c.textMuted),
             ),
-            item(MessageAction.reply, PhosphorIconsRegular.arrowBendUpLeft, 'Reply'),
-            if (canPin)
-              isPinned
-                  ? item(MessageAction.unpin, PhosphorIconsRegular.pushPinSlash, 'Unpin')
-                  : item(MessageAction.pin, PhosphorIconsRegular.pushPin, 'Pin'),
-            if (canViewProfile)
-              item(MessageAction.viewProfile, PhosphorIconsRegular.userCircle, 'View profile'),
-            if (canReport)
-              item(MessageAction.report, PhosphorIconsRegular.flag, 'Report', destructive: true),
-            const SizedBox(height: 8),
-          ],
-        ),
+          ),
+          item(MessageAction.reply, PhosphorIconsRegular.arrowBendUpLeft, 'Reply'),
+          if (canPin)
+            isPinned
+                ? item(MessageAction.unpin, PhosphorIconsRegular.pushPinSlash, 'Unpin')
+                : item(MessageAction.pin, PhosphorIconsRegular.pushPin, 'Pin'),
+          if (canViewProfile)
+            item(MessageAction.viewProfile, PhosphorIconsRegular.userCircle, 'View profile'),
+          if (canReport)
+            item(MessageAction.report, PhosphorIconsRegular.flag, 'Report', destructive: true),
+          const SizedBox(height: 8),
+        ],
       );
     },
   );

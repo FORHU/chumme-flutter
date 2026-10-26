@@ -130,7 +130,7 @@ class _StatusChip extends StatelessWidget {
     final text = Text(
       label,
       style: TextStyle(
-        fontSize: fixture.isFinished ? 10 : 12,
+        fontSize: fixture.isFinished ? ChummeType.caption : ChummeType.bodySm,
         fontWeight: fixture.isFinished ? FontWeight.w700 : FontWeight.w600,
         letterSpacing: fixture.isFinished ? 0.4 : 0,
         color: c.textMuted,
@@ -218,7 +218,7 @@ class _TeamScoreRowState extends State<TeamScoreRow> with SingleTickerProviderSt
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 15,
+                fontSize: ChummeType.body,
                 color: nameColor,
                 fontWeight: emphasis ? FontWeight.w700 : FontWeight.w400,
               ),
@@ -247,7 +247,7 @@ class _TeamScoreRowState extends State<TeamScoreRow> with SingleTickerProviderSt
                     '$score',
                     textAlign: TextAlign.right,
                     style: TextStyle(
-                      fontSize: 18,
+                      fontSize: ChummeType.subtitle,
                       color: nameColor,
                       fontWeight: emphasis && !widget.finished ? FontWeight.w800 : FontWeight.w700,
                     ),
@@ -296,11 +296,13 @@ class _RoomPill extends StatelessWidget {
             '${fixture.homeTeam.displayName} vs ${fixture.awayTeam.displayName}',
         excludeSemantics: true,
         child: Material(
-          color: live ? ChummeColors.live : (finished ? c.surfaceCard : Colors.transparent),
+          color: live ? ChummeColors.live : (finished ? c.surfaceCard : ChummePalette.transparent),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(11),
             side: BorderSide(
-              color: live ? ChummeColors.live : (finished ? Colors.transparent : c.borderStrong),
+              color: live
+                  ? ChummeColors.live
+                  : (finished ? ChummePalette.transparent : c.borderStrong),
             ),
           ),
           child: InkWell(
@@ -322,7 +324,7 @@ class _RoomPill extends StatelessWidget {
                       child: Text(
                         label,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: ChummeType.bodySm,
                           fontWeight: finished ? FontWeight.w600 : FontWeight.w700,
                           color: fg,
                         ),
@@ -332,7 +334,7 @@ class _RoomPill extends StatelessWidget {
                       Text(
                         formatListenerCount(count),
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: ChummeType.bodySm,
                           fontWeight: FontWeight.w700,
                           color: fg.withValues(alpha: 0.85),
                         ),

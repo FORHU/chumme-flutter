@@ -5,8 +5,10 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'app/app.dart';
 import 'app/env.dart';
+import 'core/logging/redact.dart';
 import 'features/collab/providers/media_controls.dart';
 import 'features/collab/providers/player_controller.dart';
+import 'features/settings/data/app_version.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,10 +34,19 @@ Future<void> main() async {
       options
         ..dsn = Env.sentryDsn
         ..environment = Env.appEnv
-        ..tracesSampleRate = Env.appEnv == 'production' ? 0.2 : 1.0;
+        ..tracesSampleRate = Env.appEnv == 'production' ? 0.2 : 1.0
+        ..beforeSend = scrubSentryEvent
+        ..beforeBreadcrumb = scrubBreadcrumb;
     },
-    appRunner: () {
-      Sentry.configureScope((scope) => scope.setTag('platform', 'flutter'));
+    appRunner: () async {
+      // The user is set by AuthSession on sign-in. `app_version` matches what
+      // Settings shows, so a user's report can be found by the version they read out.
+      final appVersion = await loadAppVersion();
+      await Sentry.configureScope(
+        (scope) => scope
+          ..setTag('platform', 'flutter')
+          ..setTag('app_version', appVersion),
+      );
       runApp(SentryWidget(child: app));
     },
   );

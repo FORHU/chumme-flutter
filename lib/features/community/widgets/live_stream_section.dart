@@ -24,7 +24,7 @@ class _LiveStreamSectionState extends ConsumerState<LiveStreamSection> {
   Widget build(BuildContext context) {
     final silenced = ref.watch(inlineVideoSilencedProvider);
     return ColoredBox(
-      color: Colors.black,
+      color: ChummePalette.black,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -67,8 +67,8 @@ class _LiveStreamSectionState extends ConsumerState<LiveStreamSection> {
                     Text(
                       _collapsed ? '▶ Show Live Stream' : '▼ Minimize Player',
                       style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
+                        color: ChummePalette.white,
+                        fontSize: ChummeType.bodySm,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

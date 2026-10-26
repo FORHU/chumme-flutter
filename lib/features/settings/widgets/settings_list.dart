@@ -3,6 +3,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
+import '../../../ds/widgets/widgets.dart';
 
 /// List pieces shared by every Settings screen. Port of RN
 /// `modules/settings/components/SettingsList.tsx`: borderless rows that only
@@ -24,7 +25,7 @@ class SettingsSectionHeader extends StatelessWidget {
         child: Text(
           title,
           style: t.titleMedium?.copyWith(
-            fontSize: 18,
+            fontSize: ChummeType.subtitle,
             fontWeight: ChummeType.bold,
             color: context.chumme.colors.textPrimary,
           ),
@@ -94,7 +95,7 @@ class SettingsRow extends StatelessWidget {
                 Text(
                   label,
                   style: t.bodyLarge?.copyWith(
-                    fontSize: 16,
+                    fontSize: ChummeType.subtitle,
                     fontWeight: FontWeight.w500,
                     color: destructive ? error : c.textPrimary,
                   ),
@@ -102,7 +103,11 @@ class SettingsRow extends StatelessWidget {
                 if (subtitle != null)
                   Text(
                     subtitle!,
-                    style: t.bodySmall?.copyWith(fontSize: 12, height: 1.35, color: c.textMuted),
+                    style: t.bodySmall?.copyWith(
+                      fontSize: ChummeType.bodySm,
+                      height: 1.35,
+                      color: c.textMuted,
+                    ),
                   ),
               ],
             ),
@@ -214,4 +219,53 @@ class SaveFailedBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A Settings screen's headings and rows while its saved choices load.
+class SettingsListSkeleton extends StatelessWidget {
+  const SettingsListSkeleton({super.key, required this.label});
+
+  /// e.g. "Loading privacy settings".
+  final String label;
+
+  static const _widths = [0.55, 0.4, 0.62, 0.48, 0.36];
+
+  @override
+  Widget build(BuildContext context) => ChummeSkeleton(
+    label: label,
+    child: ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(top: ChummeSpace.s2),
+      children: [
+        for (final rows in const [2, 3]) ...[
+          const Padding(
+            padding: EdgeInsets.fromLTRB(ChummeSpace.s6, 18, ChummeSpace.s6, ChummeSpace.s2),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ChummeSkeletonBar(width: 150, height: 18),
+            ),
+          ),
+          for (var i = 0; i < rows; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s6, vertical: 13),
+              child: Row(
+                spacing: 14,
+                children: [
+                  const ChummeSkeletonBar(width: 24, height: 24),
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FractionallySizedBox(
+                        widthFactor: _widths[(rows * 2 + i) % _widths.length],
+                        child: const ChummeSkeletonBar(height: 16),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ],
+    ),
+  );
 }

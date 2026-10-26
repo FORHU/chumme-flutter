@@ -13,6 +13,7 @@ import '../features/auth/screens/signup_screen.dart';
 import '../features/auth/screens/verify_email_screen.dart';
 import '../features/auth/screens/verify_otp_screen.dart';
 import '../features/collab/screens/collab_screen.dart';
+import '../features/collab/data/music_models.dart';
 import '../features/collab/screens/collection_screens.dart';
 import '../features/collab/screens/edit_lyrics_screen.dart';
 import '../features/collab/providers/karaoke_state.dart';
@@ -46,6 +47,8 @@ import '../features/settings/screens/security_login_screen.dart';
 import '../features/settings/screens/settings_screen.dart';
 import '../features/shell/home_shell.dart';
 import '../features/shell/splash_screen.dart';
+import '../features/sports/data/sport_models.dart';
+import '../features/sports/screens/match_room_screen.dart';
 import '../features/sports/screens/sports_screen.dart';
 import 'deep_links.dart';
 
@@ -85,9 +88,9 @@ abstract final class Routes {
   static const collabEditLyrics = '/collab/playlist/edit-lyrics'; // ?musicId=&title=
   static const collabRoomBrowser = '/collab/room-browser'; // "Find a room"
   static const collabJoinRoom = '/collab/room-browser/join'; // ?studioId=&code=, an invite link
-  static const collabSongList = '/collab/song-list'; // ?roomId=&inviteCode=
+  static const collabSongList = '/collab/song-list'; // see [pickSongs]
   static const collabSongDetails = '/collab/song-details'; // the full-screen player
-  static const collabRoomOverview = '/collab/room-overview'; // ?roomId=&inviteCode=
+  static const collabRoomOverview = '/collab/room-overview'; // see [collabRoomOverviewLocation]
   static const collabLobby = '/collab/lobby'; // see [collabLobbyLocation]
   static const profile = '/profile';
   static const blockedAccounts = '/profile/blocked-accounts';
@@ -105,6 +108,7 @@ abstract final class Routes {
   static const myRecordings = '/my-recordings'; // RN app/(collaboration)/my-recordings.tsx
   static const user = '/user'; // ?userId=&username=, RN app/user/[userId].tsx
   static const report = '/report'; // see [reportLocation], RN app/report.tsx
+  static const matchRoom = '/match-room'; // see [matchRoomLocation], RN sports/match.tsx
 
   // Dev tools (debug builds only)
   static const apiCheck = '/dev/api-check';
@@ -160,11 +164,17 @@ abstract final class Routes {
     return kept.isEmpty ? path : withQuery(path, kept);
   }
 
-  static String collabSongListLocation({String? roomId, String? inviteCode}) =>
-      _compact(collabSongList, {'roomId': roomId, 'inviteCode': inviteCode});
-
-  static String collabRoomOverviewLocation({String? roomId, String? inviteCode}) =>
-      _compact(collabRoomOverview, {'roomId': roomId, 'inviteCode': inviteCode});
+  /// The room-ready screen. A room with an [inviteCode] is private. Its songs
+  /// go as the push's `extra` (a `List<Track>`), not in the URL.
+  static String collabRoomOverviewLocation({
+    String? roomId,
+    String? inviteCode,
+    String? roomName,
+  }) => _compact(collabRoomOverview, {
+    'roomId': roomId,
+    'inviteCode': inviteCode,
+    'roomName': roomName,
+  });
 
   /// A room invite. Public rooms have no [code].
   static String collabJoinRoomLocation(String studioId, {String? code}) =>
@@ -205,6 +215,11 @@ abstract final class Routes {
     'keyPassword': keyPassword,
     'queueSongIds': queueSongIds.join(','),
   });
+
+  /// A fixture's match room, on [sideTeamId] if a team's crest was tapped.
+  /// Push the [SportFixture] as `extra` so the board draws straight away.
+  static String matchRoomLocation(String eventId, {String? sideTeamId}) =>
+      _compact(matchRoom, {'eventId': eventId, 'side': sideTeamId});
 
   /// [username] fills the app bar while the profile loads.
   static String userLocation(String userId, {String? username}) => withQuery(user, {
@@ -396,6 +411,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
+      // Over the tabs, as RN hides the tab bar here: it would sit on the mic.
+      GoRoute(
+        path: Routes.matchRoom,
+        builder: (_, state) => MatchRoomScreen(
+          eventId: state.uri.queryParameters['eventId'] ?? '',
+          preferredTeamId: _nonEmpty(state.uri.queryParameters['side']),
+          seed: state.extra is SportFixture ? state.extra! as SportFixture : null,
+        ),
+      ),
       if (kDebugMode) GoRoute(path: Routes.apiCheck, builder: (_, _) => const ApiCheckScreen()),
       if (kDebugMode)
         GoRoute(path: Routes.designSystem, builder: (_, _) => const DesignSystemScreen()),
@@ -409,7 +433,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Feature screens replace the PlaceholderTab builders; nested detail
       // pages go in each GoRoute's `routes:`.
       StatefulShellRoute.indexedStack(
-        builder: (_, _, shell) => HomeShell(shell: shell),
+        builder: (_, state, shell) =>
+            HomeShell(shell: shell, navOverContent: state.uri.path == Routes.community),
         branches: [
           _tab(
             Routes.community,
@@ -505,10 +530,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
               GoRoute(
                 path: 'song-list',
-                builder: (_, state) => SongListScreen(
-                  roomId: state.uri.queryParameters['roomId'],
-                  inviteCode: state.uri.queryParameters['inviteCode'],
-                ),
+                builder: (_, state) => SongListScreen(initial: _tracks(state.extra)),
               ),
               GoRoute(path: 'song-details', builder: (_, _) => const SongDetailsScreen()),
               GoRoute(
@@ -516,6 +538,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (_, state) => RoomOverviewScreen(
                   roomId: state.uri.queryParameters['roomId'],
                   inviteCode: state.uri.queryParameters['inviteCode'],
+                  roomName: state.uri.queryParameters['roomName'],
+                  songs: _tracks(state.extra),
                 ),
               ),
               GoRoute(
@@ -566,6 +590,10 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 /// A query parameter that is there and not empty.
 String? _nonEmpty(String? value) => value == null || value.isEmpty ? null : value;
+
+/// Songs handed over as a push's `extra`. Gone after a deep link or a restart,
+/// so none then.
+List<Track> _tracks(Object? extra) => extra is List<Track> ? extra : const [];
 
 StatefulShellBranch _tab(String path, Widget screen, {List<RouteBase> routes = const []}) =>
     StatefulShellBranch(

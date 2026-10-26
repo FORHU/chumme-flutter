@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
 import 'artwork.dart';
 
@@ -77,7 +78,7 @@ class SongRow extends StatelessWidget {
               ),
               Text(
                 formatSeconds(track.durationSeconds),
-                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
               ),
               if (onOptions != null)
                 IconButton(
@@ -157,7 +158,7 @@ class PlaylistRow extends StatelessWidget {
                     meta,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                    style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
                   ),
                 ],
               ),
@@ -220,14 +221,14 @@ class ShelfCard extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: t.labelLarge?.copyWith(fontSize: 14),
+                style: t.labelLarge?.copyWith(fontSize: ChummeType.body),
               ),
               const SizedBox(height: 4),
               Text(
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
               ),
             ],
           ),
@@ -235,6 +236,53 @@ class ShelfCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Artist or album cards while the library loads, in the two-column grid they
+/// stand in for. [round] for artists: a circle, lines centred under it.
+class ShelfGridSkeleton extends StatelessWidget {
+  const ShelfGridSkeleton({
+    super.key,
+    required this.label,
+    required this.size,
+    required this.aspectRatio,
+    this.round = false,
+  });
+
+  final String label;
+  final double size;
+  final double aspectRatio;
+  final bool round;
+
+  @override
+  Widget build(BuildContext context) => ChummeSkeleton(
+    label: label,
+    child: GridView.count(
+      physics: const NeverScrollableScrollPhysics(),
+      crossAxisCount: 2,
+      childAspectRatio: aspectRatio,
+      padding: const EdgeInsets.all(ChummeSpace.s4),
+      children: [
+        for (var i = 0; i < 6; i++)
+          Center(
+            child: SizedBox(
+              width: size,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: round ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+                children: [
+                  ChummeSkeletonBar(width: size, height: size, radius: round ? size / 2 : 10),
+                  const SizedBox(height: 10),
+                  ChummeSkeletonBar(width: size * 0.7, height: 14),
+                  const SizedBox(height: 4),
+                  ChummeSkeletonBar(width: size * 0.4, height: 11),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 /// A horizontal shelf of [ShelfCard]s.

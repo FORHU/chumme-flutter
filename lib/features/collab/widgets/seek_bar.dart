@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/tokens.dart';
 import '../data/music_models.dart';
 
 /// A thin progress line you can drag, with elapsed and remaining time under
@@ -33,7 +34,7 @@ class _SeekBarState extends State<SeekBar> {
       total > 0 ? total : 1,
     );
     final remaining = total > 0 ? Duration(milliseconds: (total - shown).round()) : Duration.zero;
-    final label = t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12);
+    final label = t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm);
 
     return Column(
       mainAxisSize: MainAxisSize.min,

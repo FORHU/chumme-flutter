@@ -7,6 +7,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/studio_repository.dart';
@@ -121,9 +122,7 @@ class _LobbyScreenState extends ConsumerState<LobbyScreen> {
       Future<void>.delayed(const Duration(milliseconds: 800), () {
         if (!mounted) return;
         setState(() => _countdown = null);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('The singing session isn’t available in this build yet.')),
-        );
+        showChummeToast(context, 'The singing session isn’t available in this build yet.');
       });
     });
   }
@@ -215,15 +214,17 @@ class _LobbyScreenState extends ConsumerState<LobbyScreen> {
                               Text(
                                 widget.songTitle,
                                 textAlign: TextAlign.center,
-                                style: t.headlineMedium?.copyWith(fontSize: 24),
+                                style: t.headlineMedium?.copyWith(fontSize: ChummeType.title),
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 widget.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
                                 style: t.bodyLarge?.copyWith(
                                   color: c.textPrimary.withValues(alpha: 0.5),
-                                  fontSize: 16,
+                                  fontSize: ChummeType.subtitle,
                                 ),
                               ),
                               const SizedBox(height: ChummeSpace.s7),
@@ -231,7 +232,10 @@ class _LobbyScreenState extends ConsumerState<LobbyScreen> {
                               const SizedBox(height: 4),
                               Text(
                                 subStatus,
-                                style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: 12),
+                                style: t.bodySmall?.copyWith(
+                                  color: c.textSecondary,
+                                  fontSize: ChummeType.bodySm,
+                                ),
                               ),
                               const SizedBox(height: ChummeSpace.s7),
                               switch (widget.userRole) {
@@ -320,7 +324,7 @@ class _Header extends StatelessWidget {
               spacing: 6,
               children: [
                 Icon(role.icon, size: 14, color: c.textPrimary),
-                Text(role.label, style: t.labelMedium?.copyWith(fontSize: 12)),
+                Text(role.label, style: t.labelMedium?.copyWith(fontSize: ChummeType.bodySm)),
               ],
             ),
           ),
@@ -344,7 +348,7 @@ class _Header extends StatelessWidget {
                     decoration: BoxDecoration(color: chumme.fills.brandBtn, shape: BoxShape.circle),
                     child: Text(
                       '$memberCount',
-                      style: t.labelSmall?.copyWith(fontSize: 10, letterSpacing: 0),
+                      style: t.labelSmall?.copyWith(fontSize: ChummeType.caption, letterSpacing: 0),
                     ),
                   ),
                 ),
@@ -458,7 +462,10 @@ class _AdminControls extends StatelessWidget {
               child: countdown != null
                   ? Text(
                       countdown == 0 ? '🎵' : '$countdown',
-                      style: t.displayMedium?.copyWith(fontSize: 36, color: c.textPrimary),
+                      style: t.displayMedium?.copyWith(
+                        fontSize: ChummeType.displayLg,
+                        color: c.textPrimary,
+                      ),
                     )
                   : Row(
                       mainAxisSize: MainAxisSize.min,
@@ -561,10 +568,13 @@ class _SingerControls extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Microphone', style: t.labelLarge?.copyWith(fontSize: 14)),
+                    Text('Microphone', style: t.labelLarge?.copyWith(fontSize: ChummeType.body)),
                     Text(
                       muted ? 'Muted' : 'Ready to record',
-                      style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: 12),
+                      style: t.bodySmall?.copyWith(
+                        color: c.textSecondary,
+                        fontSize: ChummeType.bodySm,
+                      ),
                     ),
                   ],
                 ),
@@ -631,7 +641,7 @@ class _ListenerControls extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 8,
                   children: [
-                    Text('Volume', style: t.labelLarge?.copyWith(fontSize: 14)),
+                    Text('Volume', style: t.labelLarge?.copyWith(fontSize: ChummeType.body)),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(3),
                       child: LinearProgressIndicator(
@@ -655,7 +665,7 @@ class _ListenerControls extends StatelessWidget {
               textAlign: TextAlign.center,
               style: t.bodySmall?.copyWith(
                 color: c.textPrimary.withValues(alpha: 0.5),
-                fontSize: 12,
+                fontSize: ChummeType.bodySm,
               ),
             ),
           ),
@@ -935,11 +945,11 @@ class _MemberRow extends StatelessWidget {
                   p.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: t.labelLarge?.copyWith(fontSize: 14),
+                  style: t.labelLarge?.copyWith(fontSize: ChummeType.body),
                 ),
                 Text(
                   isSinger ? (p.isReady ? 'Ready' : 'Not ready') : 'Listening',
-                  style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: 12),
+                  style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: ChummeType.bodySm),
                 ),
               ],
             ),

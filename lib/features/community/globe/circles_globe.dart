@@ -101,12 +101,29 @@ final class _OpenHere extends _Open {
 }
 
 class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixin {
-  /// One instance for the widget's life: MapWidget re-applies a viewport that
-  /// isn't identical, which would snap the camera back on every rebuild.
-  static final _initialViewport = CameraViewportState(
-    center: Point(coordinates: Position(GlobeConfig.defaultLng, GlobeConfig.defaultLat)),
-    zoom: GlobeConfig.defaultZoom,
+  /// The opening camera: zoomed out so the whole globe fits ([_fitDiameter]).
+  /// Made once, on the first layout, and then kept: MapWidget re-applies a
+  /// viewport that isn't identical, which would snap the camera back on every
+  /// rebuild.
+  CameraViewportState? _viewport;
+
+  /// How wide the whole globe can be drawn: the map's width or the height left
+  /// between the header and the tab bar, whichever is smaller, less a margin.
+  static double _fitDiameter(Size size, EdgeInsets obscured) => math.max(
+    math.min(size.width, size.height - obscured.vertical) - GlobeConfig.fitMargin * 2,
+    120,
   );
+
+  CameraViewportState _openingViewport(double diameter) {
+    final zoom = GlobeConfig.zoomForDiameter(diameter);
+    // The plates and the "in view" list work from this until the map reports
+    // its own camera.
+    _camera = (lng: _camera.lng, lat: _camera.lat, zoom: zoom, bearing: 0);
+    return CameraViewportState(
+      center: Point(coordinates: Position(GlobeConfig.defaultLng, GlobeConfig.defaultLat)),
+      zoom: zoom,
+    );
+  }
 
   MapboxMap? _map;
 
@@ -148,6 +165,23 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
 
   /// The map's size, from the last layout.
   Size _size = Size.zero;
+
+  /// The strips the header and the tab bar float over (RN `obscuredTop` /
+  /// `obscuredBottom`), from the screen's [MediaQuery] padding. The map draws
+  /// under them, but a Circle there isn't one the user can see.
+  EdgeInsets _obscured = EdgeInsets.zero;
+
+  /// [pointsInView] minus the strips under the header and the tab bar.
+  List<({CommunityPoint point, Offset at})> _visible(
+    Iterable<CommunityPoint> points,
+    CalloutCamera camera,
+  ) => pointsInView(
+    points,
+    camera,
+    _size,
+    obscuredTop: _obscured.top,
+    obscuredBottom: _obscured.bottom,
+  );
 
   // ── Callouts ──────────────────────────────────────────────────────────────
   List<PlacedCallout> _callouts = const [];
@@ -234,7 +268,12 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
 
   Future<void> _onMapCreated(MapboxMap map) async {
     _map = map;
+    // No map chrome, as RN (`scaleBarEnabled`/`logoEnabled`/`attributionEnabled`
+    // false, compass off by default there).
     unawaited(map.scaleBar.updateSettings(ScaleBarSettings(enabled: false)));
+    unawaited(map.logo.updateSettings(LogoSettings(enabled: false)));
+    unawaited(map.attribution.updateSettings(AttributionSettings(enabled: false)));
+    unawaited(map.compass.updateSettings(CompassSettings(enabled: false)));
     unawaited(map.setBounds(CameraBoundsOptions(maxZoom: GlobeConfig.maxZoom)));
     map
       ..addInteraction(TapInteraction.onMap(_onTap))
@@ -325,7 +364,7 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
     _computeInView();
 
     final selected = _selected;
-    if (selected != null && pointsInView([selected], _camera, _size).isEmpty) {
+    if (selected != null && _visible([selected], _camera).isEmpty) {
       unawaited(_close());
       return; // _close repicks
     }
@@ -333,8 +372,7 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
   }
 
   void _computeInView() {
-    final found = pointsInView(_points, _settledCamera, _size).map((v) => v.point).toList()
-      ..sort(_byMembers);
+    final found = _visible(_points, _settledCamera).map((v) => v.point).toList()..sort(_byMembers);
     _inView = (items: found.take(inViewMax).toList(), total: found.length);
   }
 
@@ -401,7 +439,10 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
           final p = callouts[i].point;
           // (-1, -1) is Mapbox for "not on screen"; the projector also drops
           // Circles sliding round the horizon, whose plates would pile on the limb.
-          if (s == null || (s.x == -1 && s.y == -1) || project(p.lng, p.lat) == null) continue;
+          // The plugin hands that over in logical pixels (-1 / devicePixelRatio),
+          // so any negative counts; an on-screen point never has one. Without
+          // this the plate lands on the map's top-left corner.
+          if (s == null || s.x < 0 || s.y < 0 || project(p.lng, p.lat) == null) continue;
           next[p.id] = Offset(s.x, s.y);
         }
         _positions.value = next;
@@ -543,8 +584,10 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
-        if (size != _size) {
+        final obscured = MediaQuery.paddingOf(context);
+        if (size != _size || obscured != _obscured) {
           _size = size;
+          _obscured = obscured;
           // Picking needs the size; run once the frame that has it is done.
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
@@ -554,6 +597,10 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
         }
         final loading = !_ready || widget.isLoading;
         final empty = !loading && _points.isEmpty;
+        // Bottom overlays sit on the tab bar, not under it.
+        final overlayBottom = _overlayEdge + obscured.bottom;
+        final globeDiameter = _fitDiameter(size, obscured);
+        final viewport = _viewport ??= _openingViewport(globeDiameter);
 
         return Stack(
           clipBehavior: Clip.hardEdge,
@@ -561,7 +608,7 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
             MapWidget(
               key: const ValueKey('circles-globe'),
               styleUri: MapboxStyles.DARK,
-              viewport: _initialViewport,
+              viewport: viewport,
               onMapCreated: _onMapCreated,
               onStyleLoadedListener: _onStyleLoaded,
               onCameraChangeListener: _onCameraChanged,
@@ -571,13 +618,17 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
             // The legend shares the bottom edge with the corner panel, so it
             // steps aside while a Circle or a group is open.
             if (!loading && !empty && _heatVisible && _open == null)
-              const Positioned(left: _overlayEdge, bottom: _overlayEdge, child: HeatLegend()),
+              Positioned(left: _overlayEdge, bottom: overlayBottom, child: const HeatLegend()),
             Positioned.fill(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 250),
                 child: loading
                     // The planet hides the stock map until the Chumme style is in.
-                    ? GlobeLoadingOverlay(showPlanet: !_ready, legendBottom: _overlayEdge)
+                    ? GlobeLoadingOverlay(
+                        showPlanet: !_ready,
+                        planetDiameter: globeDiameter,
+                        legendBottom: overlayBottom,
+                      )
                     : const SizedBox.shrink(),
               ),
             ),
@@ -585,12 +636,12 @@ class _CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMix
               Positioned(
                 left: 16,
                 right: 16,
-                bottom: _overlayEdge,
+                bottom: overlayBottom,
                 child: GlobeEmptyCard(onCreate: widget.onCreateCircle),
               ),
             Positioned(
               right: _overlayEdge,
-              bottom: _overlayEdge,
+              bottom: overlayBottom,
               child: GlobePanelSwitcher(child: _panel(size)),
             ),
           ],

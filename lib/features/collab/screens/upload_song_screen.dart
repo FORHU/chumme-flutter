@@ -17,6 +17,7 @@ import '../../../core/files/device_files.dart';
 import '../../../core/files/file_upload_repository.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
@@ -296,9 +297,7 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
     });
   }
 
-  void _snack(String message) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  void _snack(String message) => showChummeToast(context, message);
 
   @override
   Widget build(BuildContext context) {

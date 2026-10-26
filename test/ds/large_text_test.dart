@@ -90,12 +90,7 @@ void main() {
       tester,
       ChummeListGroup(
         children: [
-          ChummeListRow(
-            title: 'Language',
-            icon: Icons.language,
-            value: '12',
-            onPressed: () {},
-          ),
+          ChummeListRow(title: 'Language', icon: Icons.language, value: '12', onPressed: () {}),
           ChummeListRow(title: 'Notifications', icon: Icons.notifications, onPressed: () {}),
         ],
       ),

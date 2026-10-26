@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 import 'effects.dart';
@@ -69,8 +70,25 @@ ThemeData buildChummeTheme() {
     filledButtonTheme: _filledButtonTheme(chumme, t),
     snackBarTheme: _snackBarTheme(c, t),
     bottomSheetTheme: _bottomSheetTheme(c, scheme),
+    dialogTheme: _dialogTheme(c, scheme),
+    pageTransitionsTheme: _pageTransitions,
   );
 }
+
+/// One way to push a screen on every platform: it slides in from the right,
+/// and swiping from the left edge goes back. Android's default (a zoom) would
+/// make the same app move differently on two phones. Sheets rise from the
+/// bottom on their own ([showChummeSheet]).
+const _pageTransitions = PageTransitionsTheme(
+  builders: {
+    TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.fuchsia: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.linux: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
+  },
+);
 
 /// Flutter has no whole-widget opacity in a theme, so disabled colours carry
 /// RN Button's `disabled` opacity as alpha instead.
@@ -211,6 +229,22 @@ BottomSheetThemeData _bottomSheetTheme(ChummeThemeColors c, ColorScheme scheme) 
     ),
     clipBehavior: Clip.antiAlias,
     dragHandleColor: c.fog700,
+  );
+}
+
+/// The same surface, corners and hairline as a sheet, so a dialog and a sheet
+/// read as one family. No surface tint: M3 would wash the card towards the
+/// primary colour.
+DialogThemeData _dialogTheme(ChummeThemeColors c, ColorScheme scheme) {
+  return DialogThemeData(
+    backgroundColor: c.surfaceCard,
+    surfaceTintColor: Colors.transparent,
+    barrierColor: scheme.scrim.withValues(alpha: 0.54),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(ChummeRadius.lg),
+      side: BorderSide(color: c.hairlineLight),
+    ),
+    clipBehavior: Clip.antiAlias,
   );
 }
 

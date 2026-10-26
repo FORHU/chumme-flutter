@@ -11,6 +11,13 @@ abstract final class StorageKeys {
   static const privacySettings = 'PRIVACY_SETTINGS';
   static const chatLanguage = 'CHAT_LANGUAGE';
 
+  /// The league chip last picked on the Sports tab (RN uses this exact key,
+  /// outside `constants/StorageKeys.ts`).
+  static const sportsSelectedLeague = 'sports_selected_league';
+
+  /// The side picked in a fixture's match room (RN `useMatchSide`'s key).
+  static String sportsSide(String eventId) => 'sports_side_$eventId';
+
   /// The music player's queue and place. RN's zustand `persist` name.
   static const playerSession = 'player-store';
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -139,5 +141,66 @@ class MyRecordings extends AsyncNotifier<List<MusicRecording>> {
     if (current != null && ref.mounted) {
       state = AsyncData([...current.where((r) => r.id != id)]);
     }
+  }
+
+  /// Deletes still waiting out their delay, by recording id.
+  final _pending = <String, ({Timer timer, MusicRecording recording, int index})>{};
+  bool _flushOnDispose = false;
+
+  /// Takes [recording] off the list now and deletes it on the server [after]
+  /// that long (the Undo window), unless [undoDelete] comes first. [onFailed]
+  /// hears a refused delete, after the row has come back.
+  ///
+  /// Leaving the screen disposes this; a delete still waiting is sent then.
+  void deleteLater(
+    MusicRecording recording, {
+    required Duration after,
+    required void Function(Object error) onFailed,
+  }) {
+    final current = state.value;
+    if (current == null) return;
+    final index = current.indexWhere((r) => r.id == recording.id);
+    if (index == -1) return;
+    final repo = ref.read(musicRecordsRepositoryProvider);
+    if (!_flushOnDispose) {
+      _flushOnDispose = true;
+      ref.onDispose(() {
+        for (final MapEntry(:key, value: (:timer, recording: _, index: _)) in _pending.entries) {
+          timer.cancel();
+          repo.delete(key).ignore();
+        }
+        _pending.clear();
+      });
+    }
+    state = AsyncData([...current]..removeAt(index));
+    _pending[recording.id] = (
+      recording: recording,
+      index: index,
+      timer: Timer(after, () async {
+        _pending.remove(recording.id);
+        try {
+          await repo.delete(recording.id);
+        } on Object catch (e) {
+          if (!ref.mounted) return;
+          _putBack(recording, index);
+          onFailed(e);
+        }
+      }),
+    );
+  }
+
+  /// Brings back a recording [deleteLater] took off, before it was sent.
+  void undoDelete(String id) {
+    final pending = _pending.remove(id);
+    if (pending == null) return;
+    pending.timer.cancel();
+    _putBack(pending.recording, pending.index);
+  }
+
+  void _putBack(MusicRecording recording, int index) {
+    final current = [...?state.value];
+    if (current.any((r) => r.id == recording.id)) return;
+    current.insert(index.clamp(0, current.length), recording);
+    state = AsyncData(current);
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../ds/chumme_theme.dart';
+import '../../ds/toast.dart';
 import '../../ds/tokens.dart';
 import '../../ds/widgets/widgets.dart';
 
@@ -48,11 +49,7 @@ class _DesignSystemScreenState extends State<DesignSystemScreen> {
   }
 
   void _tapped(String what) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text('Tapped: $what'), duration: const Duration(milliseconds: 900)),
-      );
+    showChummeToast(context, 'Tapped: $what', duration: const Duration(milliseconds: 900));
   }
 
   Future<void> _fakeLoad() async {
@@ -73,7 +70,7 @@ class _DesignSystemScreenState extends State<DesignSystemScreen> {
       appBar: AppBar(
         title: const Text('Design system'),
         backgroundColor: c.bgApp,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: ChummePalette.transparent,
       ),
       // Overriding the media query lets "Reduce motion" act like the OS
       // setting for everything below it.

@@ -73,7 +73,7 @@ class SongDetailsScreen extends ConsumerWidget {
                         'PLAYING FROM PLAYLIST',
                         style: t.labelSmall?.copyWith(
                           color: c.textMuted,
-                          fontSize: 10,
+                          fontSize: ChummeType.caption,
                           letterSpacing: 1.2,
                         ),
                       ),
@@ -81,7 +81,7 @@ class SongDetailsScreen extends ConsumerWidget {
                         playlistName ?? 'Music Library',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: t.labelMedium?.copyWith(fontSize: 12),
+                        style: t.labelMedium?.copyWith(fontSize: ChummeType.bodySm),
                       ),
                     ],
                   ),
@@ -105,10 +105,13 @@ class SongDetailsScreen extends ConsumerWidget {
                 fit: StackFit.expand,
                 children: [
                   LayoutBuilder(
-                    builder: (context, box) => Artwork(
-                      imageUrl: track.coverUrl,
-                      size: box.maxWidth,
-                      fallbackKey: track.title,
+                    builder: (context, box) => Hero(
+                      tag: nowPlayingArtworkTag,
+                      child: Artwork(
+                        imageUrl: track.coverUrl,
+                        size: box.maxWidth,
+                        fallbackKey: track.title,
+                      ),
                     ),
                   ),
                   if (hasError)
@@ -145,7 +148,7 @@ class SongDetailsScreen extends ConsumerWidget {
                   tooltip: isLiked ? 'Unlike song' : 'Like song',
                   iconSize: 26,
                   color: isLiked ? c.brandPrimary : c.textMuted,
-                  onPressed: () => ref.read(likedSongsProvider.notifier).toggle(track),
+                  onPressed: () => toggleLike(context, ref, track),
                   icon: Icon(isLiked ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart),
                 ),
               ],
@@ -320,7 +323,7 @@ class _UpNext extends ConsumerWidget {
                   Text('Up Next', style: t.labelLarge),
                   Text(
                     'Tap to open queue',
-                    style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                    style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
                   ),
                 ],
               ),
@@ -329,12 +332,12 @@ class _UpNext extends ConsumerWidget {
                   '${next.title} • ${next.artistLabel}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                  style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
                 ),
               if (queue.isEmpty)
                 Text(
                   'Queue is empty',
-                  style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                  style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
                 ),
             ],
           ),

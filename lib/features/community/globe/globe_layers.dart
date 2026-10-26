@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart' show Colors;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 import '../../../app/env.dart';
+import '../../../ds/tokens.dart';
 import 'community_geo.dart';
 import 'globe_style.dart';
 import 'pulse_rings.dart';
@@ -157,7 +157,7 @@ Future<void> addGlobeLayers(
         GlobeConfig.heatFadeStart,
         GlobeConfig.clusterRadius,
       ],
-      circleColor: Colors.black.toARGB32(),
+      circleColor: ChummePalette.black.toARGB32(),
       circleOpacity: 0.01,
     ),
   );
@@ -167,7 +167,7 @@ Future<void> addGlobeLayers(
       sourceId: GlobeConfig.sourceId,
       filter: isCommunity,
       circleRadius: GlobeConfig.dotTapRadius,
-      circleColor: Colors.black.toARGB32(),
+      circleColor: ChummePalette.black.toARGB32(),
       circleOpacity: 0.01,
     ),
   );
@@ -184,7 +184,7 @@ Future<void> addGlobeLayers(
       circleRadiusExpression: dotRadius(1),
       circleColorExpression: ['get', 'color'],
       circleOpacityExpression: fadeIn,
-      circleStrokeColor: Colors.white.toARGB32(),
+      circleStrokeColor: ChummePalette.white.toARGB32(),
       circleStrokeWidth: 1,
       circleStrokeOpacityExpression: fadeIn,
     ),

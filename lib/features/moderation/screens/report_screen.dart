@@ -5,6 +5,8 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/moderation_models.dart';
@@ -92,8 +94,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       if (mounted) setState(() => _done = true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Report not sent. ${e.message}')));
+      showChummeToast(context, 'Report not sent. ${e.message}');
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -101,25 +102,15 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
 
   Future<void> _confirmDiscard() async {
     final navigator = Navigator.of(context);
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Discard report?'),
-        content: const Text('What you’ve written won’t be sent.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep editing'),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Discard'),
-          ),
-        ],
-      ),
+    final discard = await showChummeConfirm(
+      context,
+      title: 'Discard report?',
+      message: 'What you’ve written won’t be sent.',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+      destructive: true,
     );
-    if (discard ?? false) navigator.pop();
+    if (discard) navigator.pop();
   }
 
   @override

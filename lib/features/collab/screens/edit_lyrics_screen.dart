@@ -8,6 +8,8 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/lyrics_alignment.dart';
@@ -82,9 +84,7 @@ class _EditLyricsScreenState extends ConsumerState<EditLyricsScreen> {
       // Timings worked out from the old text no longer fit.
       unawaited(LyricsAligner.forget(widget.musicId));
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Lyrics saved')));
+      showChummeToast(context, 'Lyrics saved');
       _leave(true);
     } on ApiException catch (e) {
       Log.warn('[EditLyrics] Save failed: $e');
@@ -110,24 +110,15 @@ class _EditLyricsScreenState extends ConsumerState<EditLyricsScreen> {
       context.pop();
       return;
     }
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Discard changes?'),
-        content: const Text('Your edits to the lyrics will be lost.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Keep editing'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Discard', style: TextStyle(color: ChummePalette.coral400)),
-          ),
-        ],
-      ),
+    final discard = await showChummeConfirm(
+      context,
+      title: 'Discard changes?',
+      message: 'Your edits to the lyrics will be lost.',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+      destructive: true,
     );
-    if (discard == true && mounted) _leave();
+    if (discard && mounted) _leave();
   }
 
   /// Pops once the back guard has been rebuilt to allow it.
@@ -163,7 +154,17 @@ class _EditLyricsScreenState extends ConsumerState<EditLyricsScreen> {
         ),
       );
     } else if (!_loaded) {
-      body = const Center(child: CircularProgressIndicator());
+      // The editor's box, at the height of its ten empty lines.
+      body = const ChummeSkeleton(
+        label: 'Loading lyrics',
+        child: Padding(
+          padding: EdgeInsets.all(ChummeSpace.s4),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ChummeSkeletonBar(height: 240, radius: ChummeRadius.md),
+          ),
+        ),
+      );
     } else {
       body = ListView(
         padding: const EdgeInsets.all(ChummeSpace.s4),

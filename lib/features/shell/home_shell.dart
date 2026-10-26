@@ -14,9 +14,16 @@ import '../../ds/widgets/widgets.dart';
 /// Asks to show notifications the first time it opens, for users who
 /// onboarded before onboarding asked (see [NotificationPermission]).
 class HomeShell extends ConsumerStatefulWidget {
-  const HomeShell({super.key, required this.shell});
+  const HomeShell({super.key, required this.shell, this.navOverContent = false});
 
   final StatefulNavigationShell shell;
+
+  /// The page runs under the tab bar, as every RN tab does, rather than
+  /// stopping above it. Only the Circles globe asks for this: the map reaches
+  /// the bottom edge and its overlays clear the bar through the body's
+  /// MediaQuery padding. Other pages don't pad for the bar, so they keep it
+  /// out of their layout.
+  final bool navOverContent;
 
   static const _tabs = [
     ChummeBottomNavItem(
@@ -56,6 +63,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Widget build(BuildContext context) {
     final shell = widget.shell;
     return Scaffold(
+      extendBody: widget.navOverContent,
       body: shell,
       bottomNavigationBar: ChummeBottomNav(
         items: HomeShell._tabs,

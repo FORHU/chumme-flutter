@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -7,38 +10,56 @@ import '../../../app/router.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
+import '../data/music_models.dart';
 import '../data/studio_repository.dart';
 import '../providers/studio_providers.dart';
+import '../widgets/artwork.dart';
+import '../widgets/options_sheet.dart';
+import '../widgets/room_section_label.dart';
 import '../widgets/share_invite_sheet.dart';
+import 'song_list_screen.dart';
 
-enum _Tab { overview, participants }
-
-/// The room you're in, before the song starts: who's here, pick a song, share
-/// the invite. Port of RN `app/(tabs)/collaboration/room-overview.tsx` +
-/// `RoomOverviewScreen`.
+/// The room you've just started, before anyone sings: its invite code, the
+/// songs, who's here, and Start singing. Port of RN
+/// `app/(tabs)/collaboration/room-overview.tsx` + `RoomOverviewScreen`,
+/// reworked as the last step of starting a room.
 ///
-/// A [roomId] of null (the Collab hub's preview) shows just you. Leaving as the
-/// owner closes the room for everyone, so that asks first; RN doesn't.
+/// [songs] come from Start a room; Edit changes them here. Start singing tells
+/// the room the first is the active song and opens the karaoke screen as the
+/// host, the rest queued behind it.
 ///
-/// Not ported: Recordings (the screen isn't built) and Chat (a placeholder in
-/// RN too).
+/// A [roomId] of null (a preview) shows just you, with nothing to share or
+/// start. Leaving as the owner closes the room for everyone, so that asks
+/// first, for the back button and the back gesture alike; RN doesn't ask.
 class RoomOverviewScreen extends ConsumerStatefulWidget {
-  const RoomOverviewScreen({super.key, this.roomId, this.inviteCode});
+  const RoomOverviewScreen({
+    super.key,
+    this.roomId,
+    this.inviteCode,
+    this.roomName,
+    this.songs = const [],
+  });
 
   final String? roomId;
 
   /// Set on private rooms.
   final String? inviteCode;
+  final String? roomName;
+
+  /// In play order.
+  final List<Track> songs;
 
   @override
   ConsumerState<RoomOverviewScreen> createState() => _RoomOverviewScreenState();
 }
 
 class _RoomOverviewScreenState extends ConsumerState<RoomOverviewScreen> {
-  _Tab _tab = _Tab.overview;
+  late List<Track> _songs = widget.songs;
   bool _leaving = false;
+  bool _starting = false;
 
   bool get _isPrivate => widget.inviteCode != null && widget.inviteCode!.isNotEmpty;
   String get _roomId => widget.roomId ?? '';
@@ -64,28 +85,20 @@ class _RoomOverviewScreenState extends ConsumerState<RoomOverviewScreen> {
   }
 
   Future<void> _back(List<StudioMember> members) async {
+    if (_leaving) return;
     if (_roomId.isEmpty) return context.pop();
 
     final owner = _isOwner(members);
     if (owner) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Close this room?'),
-          content: const Text('You started it, so leaving closes it for everyone.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Stay'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Close room', style: TextStyle(color: ChummePalette.coral400)),
-            ),
-          ],
-        ),
+      final ok = await showChummeConfirm(
+        context,
+        title: 'Close this room?',
+        message: 'You started it, so leaving closes it for everyone.',
+        confirmLabel: 'Close room',
+        cancelLabel: 'Stay',
+        destructive: true,
       );
-      if (ok != true || !mounted) return;
+      if (!ok || !mounted) return;
     }
 
     setState(() => _leaving = true);
@@ -106,368 +119,510 @@ class _RoomOverviewScreenState extends ConsumerState<RoomOverviewScreen> {
     if (mounted) context.go(Routes.collab);
   }
 
+  Future<void> _editSongs() async {
+    final picks = await pickSongs(context, _songs);
+    if (picks != null && mounted) setState(() => _songs = picks);
+  }
+
+  Future<void> _start() async {
+    if (_starting || _songs.isEmpty) return;
+    setState(() => _starting = true);
+    final first = _songs.first;
+    // Best effort, like RN: the karaoke screen doesn't depend on the room
+    // hearing it.
+    try {
+      await ref.read(studioSocketProvider).selectSong(studioId: _roomId, musicId: first.id);
+    } on Object catch (e) {
+      Log.warn('[RoomOverview] Failed to persist song selection via socket: $e');
+    }
+    if (!mounted) return;
+    setState(() => _starting = false);
+    await context.push(
+      Routes.lyricsRecordingLocation(
+        studioId: _roomId,
+        songId: first.id,
+        keyPassword: widget.inviteCode,
+        // The first song is the active one; the rest queue behind it.
+        queueSongIds: [for (final t in _songs.skip(1)) t.id],
+      ),
+    );
+  }
+
   void _share() => showShareInviteSheet(
     context,
     inviteUrl: studioInviteUrl(_roomId, inviteCode: widget.inviteCode),
     inviteCode: widget.inviteCode,
   );
 
+  void _options(List<StudioMember> members, String title) {
+    final owner = _isOwner(members);
+    showOptionsSheet(
+      context,
+      title: title,
+      subtitle: _isPrivate ? 'Private room' : 'Public room',
+      actions: [
+        SheetAction(
+          icon: PhosphorIconsRegular.clockCounterClockwise,
+          label: 'My recordings',
+          onPressed: () => context.push(Routes.myRecordings),
+        ),
+        SheetAction(
+          icon: PhosphorIconsRegular.signOut,
+          label: owner ? 'Close room' : 'Leave room',
+          destructive: true,
+          onPressed: () => _back(members),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
     final members = _members();
+    final owner = _isOwner(members);
+    final hasRoom = _roomId.isNotEmpty;
+    final name = widget.roomName?.trim().isNotEmpty == true
+        ? widget.roomName!.trim()
+        : (_isPrivate ? 'Private room' : 'Public room');
 
-    final (roomIcon, roomTone, roomLabel) = _isPrivate
-        ? (PhosphorIconsFill.lock, ChummePalette.gold400, 'Private Room')
-        : (PhosphorIconsFill.globe, ChummePalette.mint400, 'Public Room');
-
-    return Scaffold(
-      body: ChummeAmbientBackground(
-        child: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  ChummeSpace.s5,
-                  ChummeSpace.s2,
-                  ChummeSpace.s5,
-                  ChummeSpace.s5,
-                ),
-                child: Row(
-                  children: [
-                    ChummeIconButton(
-                      size: 40,
-                      semanticLabel: 'Go back',
-                      onPressed: _leaving ? null : () => _back(members),
-                      icon: const Icon(PhosphorIconsBold.caretLeft),
-                    ),
-                    Expanded(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        spacing: ChummeSpace.s2,
-                        children: [
-                          Icon(roomIcon, size: 18, color: roomTone),
-                          Text(
-                            roomLabel,
-                            style: t.titleSmall?.copyWith(
-                              color: _isPrivate ? ChummePalette.gold400 : c.brandPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // Keeps the title centred.
-                    const SizedBox(width: 40),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: RefreshIndicator(
-                  color: c.brandPrimary,
-                  onRefresh: () async {
-                    if (_roomId.isEmpty) return;
-                    ref.invalidate(studioMembersProvider(_roomId));
-                    await ref
-                        .read(studioMembersProvider(_roomId).future)
-                        .then<void>((_) {}, onError: (_) {});
-                  },
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(
-                      ChummeSpace.s5,
-                      0,
-                      ChummeSpace.s5,
-                      ChummeSpace.s7,
-                    ),
+    return PopScope(
+      // The back gesture asks too: leaving may close the room.
+      canPop: !hasRoom,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back(members);
+      },
+      child: Scaffold(
+        body: ChummeAmbientBackground(
+          child: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    ChummeSpace.s4,
+                    ChummeSpace.s4,
+                    ChummeSpace.s4,
+                    ChummeSpace.s5,
+                  ),
+                  child: Row(
+                    spacing: ChummeSpace.s2,
                     children: [
-                      _StatusCard(count: members.length),
-                      const SizedBox(height: ChummeSpace.s6),
-                      _Tabs(
-                        selected: _tab,
-                        participants: members.length,
-                        onSelected: (tab) => setState(() => _tab = tab),
+                      ChummeIconButton(
+                        semanticLabel: hasRoom ? 'Leave room' : 'Go back',
+                        onPressed: _leaving ? null : () => _back(members),
+                        icon: const Icon(PhosphorIconsBold.caretLeft),
                       ),
-                      const SizedBox(height: ChummeSpace.s7),
-                      if (_tab == _Tab.overview)
-                        _Overview(
-                          canShare: _roomId.isNotEmpty,
-                          onSelectSong: () => context.push(
-                            Routes.collabSongListLocation(
-                              roomId: widget.roomId,
-                              inviteCode: widget.inviteCode,
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.titleMedium?.copyWith(fontSize: ChummeType.subtitle),
+                              ),
                             ),
-                          ),
-                          onRecordings: () => context.push(Routes.myRecordings),
-                          onShare: _share,
-                        )
-                      else
-                        for (final m in members) _ParticipantRow(member: m),
+                            const SizedBox(height: 2),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              spacing: 4,
+                              children: [
+                                Icon(
+                                  _isPrivate ? PhosphorIconsBold.lock : PhosphorIconsBold.globe,
+                                  size: 12,
+                                  color: c.textMuted,
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    [
+                                      _isPrivate ? 'Private' : 'Public',
+                                      if (owner) "You're hosting",
+                                    ].join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: t.bodySmall?.copyWith(
+                                      color: c.textMuted,
+                                      fontSize: ChummeType.bodySm,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      ChummeIconButton(
+                        semanticLabel: 'Room options',
+                        onPressed: _leaving ? null : () => _options(members, name),
+                        icon: const Icon(PhosphorIconsBold.dotsThree),
+                      ),
                     ],
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final chumme = context.chumme;
-    final c = chumme.colors;
-    final t = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(ChummeSpace.s6),
-      decoration: BoxDecoration(
-        color: chumme.fills.brandBtn.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: ChummePalette.pinkLegacy.withValues(alpha: 0.2)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'ROOM STATUS',
-                  style: t.labelSmall?.copyWith(color: c.textMuted, fontSize: 12, letterSpacing: 1),
+                Expanded(
+                  child: RefreshIndicator(
+                    color: c.brandPrimary,
+                    onRefresh: () async {
+                      if (_roomId.isEmpty) return;
+                      ref.invalidate(studioMembersProvider(_roomId));
+                      await ref
+                          .read(studioMembersProvider(_roomId).future)
+                          .then<void>((_) {}, onError: (_) {});
+                    },
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(
+                        ChummeSpace.s4,
+                        0,
+                        ChummeSpace.s4,
+                        ChummeSpace.s4,
+                      ),
+                      children: [
+                        if (hasRoom) ...[
+                          _InviteCard(code: widget.inviteCode, onShare: _share),
+                          const SizedBox(height: ChummeSpace.s4),
+                        ],
+                        _Songs(songs: _songs, onEdit: _editSongs),
+                        const SizedBox(height: ChummeSpace.s5),
+                        _People(
+                          members: members,
+                          meId: ref.watch(currentUserProvider)?.id,
+                          meHosting: owner,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                const SizedBox(height: ChummeSpace.s2),
-                Row(
-                  spacing: ChummeSpace.s2,
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: ChummePalette.mint400,
-                        shape: BoxShape.circle,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    ChummeSpace.s4,
+                    ChummeSpace.s4,
+                    ChummeSpace.s4,
+                    ChummeSpace.s4,
+                  ),
+                  child: Column(
+                    spacing: 10,
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        child: ChummeButton(
+                          size: ChummeButtonSize.lg,
+                          label: 'Start singing',
+                          loading: _starting,
+                          onPressed: hasRoom && _songs.isNotEmpty && !_leaving ? _start : null,
+                        ),
                       ),
-                    ),
-                    Flexible(
-                      child: Text(
-                        'Active • Waiting',
-                        style: t.titleSmall,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+                      if (_songs.isEmpty || (hasRoom && owner))
+                        Text(
+                          _songs.isEmpty
+                              ? 'Pick a song to start singing'
+                              : 'Leaving closes the room for everyone',
+                          textAlign: TextAlign.center,
+                          style: t.bodySmall?.copyWith(
+                            color: c.textMuted,
+                            fontSize: ChummeType.bodySm,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: ChummeSpace.s3),
-          Semantics(
-            label: '$count in the room',
-            excludeSemantics: true,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: c.textPrimary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                spacing: 6,
-                children: [
-                  const Icon(PhosphorIconsRegular.users, size: 16, color: ChummePalette.slate200),
-                  Text('$count', style: t.labelLarge),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _Tabs extends StatelessWidget {
-  const _Tabs({required this.selected, required this.participants, required this.onSelected});
+/// The invite, right on screen: a private room's code to read out or copy,
+/// and the link for any room.
+class _InviteCard extends StatefulWidget {
+  const _InviteCard({required this.code, required this.onShare});
 
-  final _Tab selected;
-  final int participants;
-  final ValueChanged<_Tab> onSelected;
+  final String? code;
+  final VoidCallback onShare;
+
+  @override
+  State<_InviteCard> createState() => _InviteCardState();
+}
+
+class _InviteCardState extends State<_InviteCard> {
+  static const _copiedFor = Duration(seconds: 2);
+
+  bool _copied = false;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy(String code) async {
+    await Clipboard.setData(ClipboardData(text: code));
+    unawaited(HapticFeedback.lightImpact());
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(_copiedFor, () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final chumme = context.chumme;
-    final c = chumme.colors;
+    final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
+    final code = widget.code;
+    final hasCode = code != null && code.isNotEmpty;
 
-    Widget tab(_Tab value, String label) {
-      final active = selected == value;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: active,
-          label: value == _Tab.participants ? 'Participants, $participants' : label,
-          excludeSemantics: true,
-          child: Material(
-            color: active ? chumme.fills.brandBtn.withValues(alpha: 0.8) : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => onSelected(value),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Center(
-                  child: Text(
-                    label,
-                    style: t.labelLarge?.copyWith(
-                      fontSize: 14,
-                      color: active ? c.textPrimary : c.textMuted,
+    return Container(
+      padding: const EdgeInsets.all(ChummeSpace.s5),
+      decoration: BoxDecoration(
+        color: c.brandPrimary.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.brandPrimary.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: ChummeSpace.s4,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  'Invite friends',
+                  style: t.titleSmall?.copyWith(fontSize: ChummeType.subtitle),
+                ),
+              ),
+              Text(
+                hasCode ? "They'll need this code to join" : 'Anyone with the link can join',
+                style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: ChummeType.bodySm),
+              ),
+            ],
+          ),
+          if (hasCode)
+            Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    // Spelled out, so it's read as characters, not a word.
+                    label: 'Room code ${code.split('').join(' ')}',
+                    excludeSemantics: true,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        code,
+                        style: t.displaySmall?.copyWith(
+                          fontSize: ChummeType.displayLg,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 6,
+                        ),
+                      ),
                     ),
+                  ),
+                ),
+                Semantics(
+                  button: true,
+                  label: _copied ? 'Code copied' : 'Copy room code',
+                  excludeSemantics: true,
+                  onTap: () => _copy(code),
+                  child: Material(
+                    color: ChummePalette.transparent,
+                    shape: StadiumBorder(
+                      side: BorderSide(color: c.textPrimary.withValues(alpha: 0.2)),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _copy(code),
+                      child: Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 6,
+                          children: [
+                            Icon(
+                              _copied ? PhosphorIconsBold.check : PhosphorIconsBold.copy,
+                              size: 16,
+                              color: c.textPrimary,
+                            ),
+                            Text(
+                              _copied ? 'Copied' : 'Copy',
+                              style: t.labelLarge?.copyWith(fontSize: ChummeType.body),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          Semantics(
+            button: true,
+            label: 'Share invite link',
+            excludeSemantics: true,
+            onTap: widget.onShare,
+            child: Material(
+              color: c.textPrimary.withValues(alpha: 0.10),
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: widget.onShare,
+                child: SizedBox(
+                  height: 48,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: ChummeSpace.s2,
+                    children: [
+                      Icon(PhosphorIconsBold.shareNetwork, size: 18, color: c.textPrimary),
+                      Text(
+                        'Share invite link',
+                        style: t.labelLarge?.copyWith(fontSize: ChummeType.body),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: c.textPrimary.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          tab(_Tab.overview, 'Overview'),
-          tab(_Tab.participants, 'Participants ($participants)'),
         ],
       ),
     );
   }
 }
 
-class _Overview extends StatelessWidget {
-  const _Overview({
-    required this.canShare,
-    required this.onSelectSong,
-    required this.onRecordings,
-    required this.onShare,
-  });
+/// The songs in play order, or a prompt to pick some.
+class _Songs extends StatelessWidget {
+  const _Songs({required this.songs, required this.onEdit});
 
-  final bool canShare;
-  final VoidCallback onSelectSong;
-  final VoidCallback onRecordings;
-  final VoidCallback onShare;
+  final List<Track> songs;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
-    final chumme = context.chumme;
-    final c = chumme.colors;
+    final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
 
-    Widget sectionHeader(String title, [String? subtitle]) => Padding(
-      padding: const EdgeInsets.only(bottom: ChummeSpace.s4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 4,
-        children: [
-          Semantics(header: true, child: Text(title, style: t.titleMedium)),
-          if (subtitle != null) Text(subtitle, style: t.bodyMedium?.copyWith(color: c.textMuted)),
-        ],
-      ),
-    );
-
-    Widget action(IconData icon, String label, VoidCallback? onTap) => Expanded(
-      child: Semantics(
-        button: true,
-        enabled: onTap != null,
-        label: label,
-        excludeSemantics: true,
-        child: Opacity(
-          opacity: onTap == null ? 0.4 : 1,
-          child: Material(
-            color: c.textPrimary.withValues(alpha: 0.03),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(color: c.textPrimary.withValues(alpha: 0.08)),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.all(ChummeSpace.s5),
-                child: Column(
-                  spacing: ChummeSpace.s3,
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: ChummePalette.pinkLegacy.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(icon, size: 24, color: c.pink500),
+    Widget row(Track song, int i) {
+      final first = i == 0;
+      final place = switch (i) {
+        0 => 'plays first',
+        1 => 'up next',
+        _ => '#${i + 1} in the queue',
+      };
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: c.textPrimary.withValues(alpha: first ? 0.04 : 0.02),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          spacing: 12,
+          children: [
+            Artwork(imageUrl: song.coverUrl, size: 48, radius: 10, fallbackKey: song.title),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(
+                    song.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.titleSmall?.copyWith(
+                      fontSize: ChummeType.body,
+                      color: first ? c.textPrimary : c.textSecondary,
                     ),
-                    Text(label, style: t.labelLarge?.copyWith(fontSize: 14)),
-                  ],
-                ),
+                  ),
+                  Text(
+                    [if (song.artistLabel.isNotEmpty) song.artistLabel, place].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.bodySmall?.copyWith(
+                      color: first ? c.textSecondary : c.textMuted,
+                      fontSize: ChummeType.bodySm,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
+          ],
         ),
-      ),
-    );
+      );
+    }
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ChummeSpace.s2,
       children: [
-        sectionHeader('Picked Songs', 'Tap a song to start singing'),
-        Semantics(
-          button: true,
-          label: 'Choose a song',
-          hint: 'Select songs to start singing',
-          excludeSemantics: true,
-          child: CustomPaint(
-            foregroundPainter: _DashedBorder(
-              color: c.textPrimary.withValues(alpha: 0.1),
-              radius: 20,
-            ),
+        Row(
+          children: [
+            Expanded(child: RoomSectionLabel('SONGS · ${songs.length}')),
+            if (songs.isNotEmpty)
+              TextButton(
+                onPressed: onEdit,
+                style: TextButton.styleFrom(
+                  foregroundColor: c.brandPrimary,
+                  minimumSize: const Size(44, 44),
+                ),
+                child: const Text('Edit', semanticsLabel: 'Edit songs'),
+              ),
+          ],
+        ),
+        if (songs.isEmpty)
+          Semantics(
+            button: true,
+            label: 'Pick songs',
+            excludeSemantics: true,
+            onTap: onEdit,
             child: Material(
-              color: c.textPrimary.withValues(alpha: 0.02),
-              borderRadius: BorderRadius.circular(20),
+              color: c.textPrimary.withValues(alpha: 0.03),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: c.textPrimary.withValues(alpha: 0.12)),
+              ),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: onSelectSong,
+                onTap: onEdit,
                 child: Padding(
-                  padding: const EdgeInsets.all(ChummeSpace.s7),
+                  padding: const EdgeInsets.all(12),
                   child: Row(
-                    spacing: ChummeSpace.s4,
+                    spacing: 12,
                     children: [
                       Container(
-                        width: 50,
-                        height: 50,
+                        width: 48,
+                        height: 48,
                         decoration: BoxDecoration(
-                          color: chumme.fills.brandBtn.withValues(alpha: 0.5),
-                          shape: BoxShape.circle,
+                          color: c.brandPrimary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(PhosphorIconsFill.musicNotes, size: 24, color: c.textPrimary),
+                        child: Icon(PhosphorIconsBold.plus, size: 22, color: c.brandPrimary),
                       ),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 4,
+                          spacing: 2,
                           children: [
-                            Text('Choose a Song', style: t.titleSmall),
                             Text(
-                              'Select songs to start singing',
-                              style: t.bodySmall?.copyWith(color: c.textMuted),
+                              'Pick songs',
+                              style: t.titleSmall?.copyWith(fontSize: ChummeType.body),
+                            ),
+                            Text(
+                              'First pick plays first',
+                              style: t.bodySmall?.copyWith(
+                                color: c.textSecondary,
+                                fontSize: ChummeType.bodySm,
+                              ),
                             ),
                           ],
                         ),
@@ -477,103 +632,85 @@ class _Overview extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-        ),
-        const SizedBox(height: ChummeSpace.s7),
-        sectionHeader('Quick Actions'),
-        // Public rooms need an invite link too: only the room code is
-        // private-only, so sharing needs a real room, not a code.
-        Row(
-          spacing: ChummeSpace.s3,
-          children: [
-            action(PhosphorIconsRegular.clockCounterClockwise, 'Recordings', onRecordings),
-            action(PhosphorIconsRegular.shareNetwork, 'Share Invite', canShare ? onShare : null),
-          ],
-        ),
+          )
+        else
+          for (final (i, song) in songs.indexed) row(song, i),
       ],
     );
   }
 }
 
-class _ParticipantRow extends StatelessWidget {
-  const _ParticipantRow({required this.member});
+/// Who's here: overlapping avatars and their names.
+class _People extends StatelessWidget {
+  const _People({required this.members, required this.meId, required this.meHosting});
 
-  final StudioMember member;
+  final List<StudioMember> members;
+  final String? meId;
+
+  /// Whether "You" is the host, to say so.
+  final bool meHosting;
+
+  static const _maxAvatars = 4;
 
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
-    final role = member.role.name;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: c.hairlineFaint)),
-      ),
-      child: Row(
-        spacing: 12,
-        children: [
-          ChummeAvatar(src: member.avatarUrl, name: member.name, size: 40),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 4,
-              children: [
-                Text(
-                  member.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.titleSmall,
+
+    // You first.
+    final ordered = [...members.where((m) => m.id == meId), ...members.where((m) => m.id != meId)];
+    final names = [
+      for (final m in ordered) m.id == meId ? (meHosting ? 'You (host)' : 'You') : m.name,
+    ];
+    final summary = switch (names.length) {
+      0 => '',
+      1 => names.first,
+      2 => '${names[0]} and ${names[1]}',
+      3 => '${names[0]}, ${names[1]} and ${names[2]}',
+      final n => '${names[0]}, ${names[1]} and ${n - 2} others',
+    };
+    final shown = ordered.take(_maxAvatars).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 10,
+      children: [
+        RoomSectionLabel('IN THE ROOM · ${members.length}'),
+        Row(
+          spacing: 12,
+          children: [
+            ExcludeSemantics(
+              child: SizedBox(
+                width: 40 + (shown.length - 1) * 30,
+                height: 40,
+                child: Stack(
+                  children: [
+                    for (final (i, m) in shown.indexed)
+                      Positioned(
+                        left: i * 30,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: c.bgApp, width: 2),
+                          ),
+                          child: ChummeAvatar(src: m.avatarUrl, name: m.name, size: 36),
+                        ),
+                      ),
+                  ],
                 ),
-                Text(
-                  '${role[0].toUpperCase()}${role.substring(1)}',
-                  style: t.bodySmall?.copyWith(color: c.textMuted),
-                ),
-              ],
+              ),
             ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: ChummePalette.green400.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(12),
+            Expanded(
+              child: Text(
+                summary,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: t.bodyMedium?.copyWith(color: c.textSecondary, fontSize: ChummeType.body),
+              ),
             ),
-            child: Text(
-              'Ready',
-              style: t.labelMedium?.copyWith(color: ChummePalette.mint400, fontSize: 12),
-            ),
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
-}
-
-/// A dashed rounded outline: the "drop a song here" look of the Choose a Song
-/// card.
-class _DashedBorder extends CustomPainter {
-  _DashedBorder({required this.color, required this.radius});
-
-  final Color color;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)));
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    const dash = 6.0;
-    const gap = 4.0;
-    for (final metric in path.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += dash + gap) {
-        canvas.drawPath(metric.extractPath(d, (d + dash).clamp(0, metric.length)), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBorder old) => old.color != color || old.radius != radius;
 }

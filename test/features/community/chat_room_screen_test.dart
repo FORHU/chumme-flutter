@@ -1,3 +1,4 @@
+import 'package:chumme/ds/debouncer.dart';
 import 'package:chumme/app/router.dart';
 import 'package:chumme/core/api/api_exception.dart';
 import 'package:chumme/core/auth/app_user.dart';
@@ -277,7 +278,7 @@ void main() {
     await tester.tap(find.byTooltip('Translation language, English'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Search languages'), 'espa');
-    await tester.pump();
+    await tester.pump(searchDebounce);
     await tester.tap(find.text('Español'));
     await tester.pump();
     await tester.tap(find.text('Translate to Spanish'));

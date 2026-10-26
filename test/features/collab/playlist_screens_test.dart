@@ -12,6 +12,7 @@ import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/ds/widgets/widgets.dart';
 import 'package:chumme/features/collab/data/music_models.dart';
 import 'package:chumme/features/collab/data/music_repository.dart';
+import 'package:chumme/features/collab/providers/library_providers.dart';
 import 'package:chumme/features/collab/providers/liked_songs.dart';
 import 'package:chumme/features/collab/providers/player_controller.dart';
 import 'package:chumme/features/collab/screens/collection_screens.dart';
@@ -580,6 +581,125 @@ void main() {
       expect(find.text('Could not remove'), findsOneWidget);
     });
 
+    screenTest('Undo after a remove puts the song back where it was', (tester) async {
+      setUpFakes();
+      // A server that really forgets the song, and takes it back.
+      var server = [dynamite, butter];
+      music
+        ..onMutation = ((call) async {
+          if (call == 'remove') server = [butter];
+          if (call == 'add') server = [...server, dynamite];
+          if (call == 'reorder') server = [dynamite, butter];
+        })
+        ..onPlaylist = ((id) async =>
+            Playlist(id: id, name: 'Faves', description: 'My favourites', tracks: server));
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+
+      await tester.tap(find.byTooltip('More options for Dynamite'));
+      await openSheet(tester);
+      await tester.tap(find.text('Remove from Playlist'));
+      await settle(tester);
+      expect(find.text('Dynamite'), findsNothing);
+      expect(find.text('Removed "Dynamite"'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      expect(music.calls, containsAllInOrder(['remove p1 1', 'add p1 1', 'reorder p1 1,2']));
+      expect(
+        tester.getTopLeft(find.text('Dynamite')).dy,
+        lessThan(tester.getTopLeft(find.text('Butter')).dy),
+        reason: 'first again, not appended',
+      );
+    });
+
+    Future<void> dragFirstRowDown(WidgetTester tester) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byIcon(PhosphorIconsBold.dotsSixVertical).first),
+      );
+      await tester.pump();
+      for (var i = 0; i < 6; i++) {
+        await gesture.moveBy(const Offset(0, 25));
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.pump();
+    }
+
+    double rowY(WidgetTester tester, String title) => tester.getTopLeft(find.text(title)).dy;
+
+    screenTest('a new order shows at once, before the server has it', (tester) async {
+      setUpFakes();
+      final saved = Completer<void>();
+      music.onMutation = (call) async {
+        if (call == 'reorder') await saved.future;
+      };
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+      expect(rowY(tester, 'Dynamite'), lessThan(rowY(tester, 'Butter')));
+
+      await dragFirstRowDown(tester);
+      await settle(tester);
+
+      expect(music.calls, contains('reorder p1 2,1'));
+      expect(rowY(tester, 'Butter'), lessThan(rowY(tester, 'Dynamite')));
+      saved.complete();
+      await settle(tester);
+    });
+
+    screenTest('a new order the server refuses goes back, with a toast', (tester) async {
+      setUpFakes();
+      final answer = Completer<void>();
+      music.onMutation = (call) async {
+        if (call == 'reorder') {
+          await answer.future;
+          throw ApiException(message: 'Server is down', kind: ApiErrorKind.server);
+        }
+      };
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+
+      await dragFirstRowDown(tester);
+      await settle(tester);
+      expect(rowY(tester, 'Butter'), lessThan(rowY(tester, 'Dynamite')));
+
+      answer.complete();
+      await settle(tester);
+      expect(rowY(tester, 'Dynamite'), lessThan(rowY(tester, 'Butter')));
+      expect(find.text('Could not save the new order. Server is down'), findsOneWidget);
+    });
+
+    screenTest('added songs show at once, and come off with a toast if refused', (tester) async {
+      setUpFakes();
+      final answer = Completer<void>();
+      music.onMutation = (call) async {
+        if (call == 'add') {
+          await answer.future;
+          throw ApiException(message: 'Playlist is full', kind: ApiErrorKind.server);
+        }
+      };
+      await pump(tester, const PlaylistScreen());
+      await openFaves(tester);
+
+      await tester.tap(find.text('Add songs'));
+      await openSheet(tester);
+      await tester.tap(find.text('Hype Boy'));
+      await tester.pump();
+      await tester.tap(find.text('Add 1'));
+      await settle(tester);
+
+      // The sheet has closed and the song is on the playlist already.
+      expect(find.text('Add 1'), findsNothing);
+      expect(find.text('Hype Boy'), findsOneWidget);
+      expect(find.text('3 songs • 9:02'), findsOneWidget);
+
+      answer.complete();
+      await settle(tester);
+      expect(find.text('Hype Boy'), findsNothing);
+      expect(find.text('2 songs • 6:03'), findsOneWidget);
+      expect(find.text('Could not add "Hype Boy". Playlist is full'), findsOneWidget);
+    });
+
     screenTest('Delete asks first, then deletes and goes back', (tester) async {
       setUpFakes();
       await pump(tester, const PlaylistScreen());
@@ -804,9 +924,11 @@ void main() {
 
       music.onToggleLike = (_, _) async =>
           throw ApiException(message: 'no', kind: ApiErrorKind.server);
-      final stillLiked = await container.read(likedSongsProvider.notifier).toggle(dynamite);
+      await expectLater(
+        container.read(likedSongsProvider.notifier).toggle(dynamite),
+        throwsA(isA<ApiException>()),
+      );
 
-      expect(stillLiked, isTrue);
       expect(container.read(likedIdsProvider), {'1'});
     });
 
@@ -1016,6 +1138,101 @@ void main() {
       await settle(tester);
       expect(music.calls, contains('add p2 1'));
       expect(find.text('Added to Empty'), findsOneWidget);
+    });
+
+    screenTest('Add to Playlist counts the song at once, and takes it back if refused', (
+      tester,
+    ) async {
+      setUpFakes();
+      final answer = Completer<void>();
+      music.onMutation = (call) async {
+        if (call == 'add') {
+          await answer.future;
+          throw ApiException(message: 'Playlist is full', kind: ApiErrorKind.server);
+        }
+      };
+      await pump(tester, const PlaylistScreen());
+      final container = containerOf(tester);
+      // The library's list stays loaded, as the Playlists tab keeps it.
+      final sub = container.listen(playlistsProvider, (_, _) {});
+      addTearDown(sub.close);
+      await settle(tester);
+      int countOf(String id) =>
+          container.read(playlistsProvider).value!.firstWhere((p) => p.id == id).trackCount;
+
+      await tester.tap(find.byTooltip('More options for Dynamite').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Add to Playlist'));
+      await openSheet(tester);
+      await tester.tap(find.text('Empty').last);
+      await tester.pump();
+
+      expect(find.text('Added to Empty'), findsOneWidget);
+      expect(countOf('p2'), 1);
+
+      answer.complete();
+      await settle(tester);
+      expect(countOf('p2'), 0);
+      expect(find.text('Could not add "Dynamite" to Empty. Playlist is full'), findsOneWidget);
+    });
+
+    screenTest('a like the server refuses goes back, with a toast', (tester) async {
+      setUpFakes();
+      final answer = Completer<bool>();
+      music.onToggleLike = (_, _) => answer.future;
+      await pump(tester, const PlaylistScreen());
+      final container = containerOf(tester);
+
+      await tester.tap(find.byTooltip('More options for Dynamite').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Add to Liked Songs'));
+      await tester.pump();
+      expect(container.read(likedIdsProvider), contains('1'));
+
+      answer.completeError(ApiException(message: 'Server is down', kind: ApiErrorKind.server));
+      await settle(tester);
+      expect(container.read(likedIdsProvider), isNot(contains('1')));
+      expect(find.text('Could not add "Dynamite" to Liked Songs. Server is down'), findsOneWidget);
+    });
+
+    screenTest('a second like tap while the first is on its way is ignored', (tester) async {
+      setUpFakes();
+      final answer = Completer<bool>();
+      music.onToggleLike = (_, _) => answer.future;
+      await pump(tester, const PlaylistScreen());
+      final likes = containerOf(tester).read(likedSongsProvider.notifier);
+
+      final first = likes.toggle(dynamite);
+      final second = await likes.toggle(dynamite);
+      expect(second, isTrue, reason: 'still liked: the second tap did nothing');
+      answer.complete(true);
+      await first;
+
+      expect(music.calls.where((c) => c == 'toggleLike 1'), hasLength(1));
+      expect(containerOf(tester).read(likedIdsProvider), contains('1'));
+    });
+
+    screenTest('an unlike offers Undo, which likes it again', (tester) async {
+      setUpFakes();
+      music
+        ..onLiked = (() async => [dynamite])
+        ..likedIds.add('1');
+      await pump(tester, const PlaylistScreen());
+      final container = containerOf(tester);
+      await container.read(likedSongsProvider.notifier).refresh();
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('More options for Dynamite').first);
+      await openSheet(tester);
+      await tester.tap(find.text('Remove from Liked Songs'));
+      await settle(tester);
+      expect(container.read(likedIdsProvider), isNot(contains('1')));
+      expect(find.text('Removed "Dynamite" from Liked Songs'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      expect(container.read(likedIdsProvider), contains('1'));
+      expect(music.calls.where((c) => c == 'toggleLike 1'), hasLength(2));
     });
 
     screenTest('Add to Liked Songs likes it', (tester) async {

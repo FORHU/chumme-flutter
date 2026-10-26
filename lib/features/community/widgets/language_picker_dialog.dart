@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/debouncer.dart';
+import '../../../ds/dialogs.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/chat_languages.dart';
@@ -14,35 +16,17 @@ import '../data/chat_languages.dart';
 /// A floating dialog in the middle of the screen (RN uses a bottom sheet).
 /// Thirty languages scroll, so a tap stages a choice rather than closing; the
 /// footer button commits it. Returns the code, or null if dismissed.
-Future<String?> showLanguagePicker(BuildContext context, {required String selected}) {
-  return showDialog<String>(
-    context: context,
-    builder: (context) {
-      final c = context.chumme.colors;
-      return Dialog(
-        backgroundColor: c.surfaceCard,
-        surfaceTintColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(
-          horizontal: ChummeSpace.s4,
-          vertical: ChummeSpace.s6,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(ChummeRadius.lg),
-          side: BorderSide(color: c.hairlineLight),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ConstrainedBox(
-          // Leaves the chat visible around it, so it reads as part of the room.
-          constraints: BoxConstraints(
-            maxWidth: 440,
-            maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-          ),
-          child: _LanguagePicker(selected: selected),
-        ),
-      );
-    },
-  );
-}
+Future<String?> showLanguagePicker(BuildContext context, {required String selected}) =>
+    showChummeDialog<String>(
+      context,
+      // Leaves the chat visible around it, so it reads as part of the room.
+      maxHeightFactor: 0.8,
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: ChummeSpace.s4,
+        vertical: ChummeSpace.s6,
+      ),
+      builder: (_) => _LanguagePicker(selected: selected),
+    );
 
 class _LanguagePicker extends StatefulWidget {
   const _LanguagePicker({required this.selected});
@@ -56,10 +40,12 @@ class _LanguagePicker extends StatefulWidget {
 class _LanguagePickerState extends State<_LanguagePicker> {
   late String _staged = widget.selected;
   final _query = TextEditingController();
+  final _debounce = Debouncer();
   final _suggested = deviceChatLanguage(PlatformDispatcher.instance.locale);
 
   @override
   void dispose() {
+    _debounce.cancel();
     _query.dispose();
     super.dispose();
   }
@@ -73,7 +59,7 @@ class _LanguagePickerState extends State<_LanguagePicker> {
     final results = chatLanguages.where((l) => l.matches(query)).toList();
     final suggested = _suggested;
     final section = t.labelSmall?.copyWith(
-      fontSize: 11,
+      fontSize: ChummeType.caption,
       letterSpacing: 0.8,
       fontWeight: FontWeight.w600,
       color: c.textMuted,
@@ -147,7 +133,7 @@ class _LanguagePickerState extends State<_LanguagePicker> {
           ),
           TextField(
             controller: _query,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => _debounce(() => setState(() {})),
             autocorrect: false,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
@@ -156,7 +142,10 @@ class _LanguagePickerState extends State<_LanguagePicker> {
               suffixIcon: searching
                   ? IconButton(
                       tooltip: 'Clear search',
-                      onPressed: () => setState(_query.clear),
+                      onPressed: () {
+                        _debounce.cancel();
+                        setState(_query.clear);
+                      },
                       icon: const Icon(PhosphorIconsFill.xCircle, size: 18),
                     )
                   : null,
@@ -236,7 +225,7 @@ class _LanguageRow extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(ChummeRadius.md),
-      side: BorderSide(color: selected ? c.borderBrand : Colors.transparent),
+      side: BorderSide(color: selected ? c.borderBrand : ChummePalette.transparent),
     );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -246,7 +235,7 @@ class _LanguageRow extends StatelessWidget {
         label: detail == null ? title : '$title, $detail',
         excludeSemantics: true,
         child: Material(
-          color: selected ? c.brandPrimary.withValues(alpha: 0.1) : Colors.transparent,
+          color: selected ? c.brandPrimary.withValues(alpha: 0.1) : ChummePalette.transparent,
           shape: shape,
           child: InkWell(
             customBorder: shape,
@@ -286,7 +275,10 @@ class _LanguageRow extends StatelessWidget {
                               detail!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: t.bodySmall?.copyWith(fontSize: 12, color: c.textMuted),
+                              style: t.bodySmall?.copyWith(
+                                fontSize: ChummeType.bodySm,
+                                color: c.textMuted,
+                              ),
                             ),
                         ],
                       ),

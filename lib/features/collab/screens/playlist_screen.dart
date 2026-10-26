@@ -6,6 +6,8 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
@@ -179,9 +181,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
       final player = ref.read(playerProvider.notifier);
       if (queueOnly) {
         tracks.forEach(player.addToQueue);
-        messenger.showSnackBar(
-          SnackBar(content: Text('Added ${tracks.length} songs to the queue')),
-        );
+        messenger.toast('Added ${tracks.length} songs to the queue');
       } else if (tracks.isNotEmpty) {
         player.setTrack(
           tracks.first,
@@ -191,7 +191,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         );
       }
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      messenger.toast(e.message);
     }
   }
 
@@ -313,7 +313,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                   onTap: _pickSort,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    child: Text(_sort.label, style: t.labelMedium?.copyWith(fontSize: 12)),
+                    child: Text(
+                      _sort.label,
+                      style: t.labelMedium?.copyWith(fontSize: ChummeType.bodySm),
+                    ),
                   ),
                 ),
               ),
@@ -324,7 +327,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
               color: c.brandPrimary,
               onRefresh: _refresh,
               child: library.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => const ChummeListSkeleton(
+                  label: 'Loading songs',
+                  padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
+                ),
                 error: (_, _) => const SizedBox.shrink(),
                 data: (items) {
                   final sorted = _sort.apply(items);
@@ -349,7 +355,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
             padding: const EdgeInsets.all(ChummeSpace.s4),
             children: [for (final a in items) Center(child: _ArtistCard(artist: a, size: 100))],
           ),
-          orElse: () => const Center(child: CircularProgressIndicator()),
+          orElse: () => const ShelfGridSkeleton(
+            label: 'Loading artists',
+            size: 100,
+            aspectRatio: 0.9,
+            round: true,
+          ),
         ),
       ),
       LibraryTab.albums => RefreshIndicator(
@@ -362,7 +373,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
             padding: const EdgeInsets.all(ChummeSpace.s4),
             children: [for (final a in items) Center(child: _AlbumCard(album: a, size: 110))],
           ),
-          orElse: () => const Center(child: CircularProgressIndicator()),
+          orElse: () =>
+              const ShelfGridSkeleton(label: 'Loading albums', size: 110, aspectRatio: 0.8),
         ),
       ),
       LibraryTab.playlists => scrolling([const SizedBox(height: ChummeSpace.s2), playlistList]),
@@ -435,24 +447,14 @@ Future<void> confirmDeletePlaylist(
   VoidCallback? onDeleted,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Delete Playlist'),
-      content: Text('Are you sure you want to delete "${playlist.name}"? This cannot be undone.'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('Delete', style: TextStyle(color: ChummePalette.coral400)),
-        ),
-      ],
-    ),
+  final ok = await showChummeConfirm(
+    context,
+    title: 'Delete Playlist',
+    message: 'Are you sure you want to delete "${playlist.name}"? This cannot be undone.',
+    confirmLabel: 'Delete',
+    destructive: true,
   );
-  if (ok != true) return;
+  if (!ok) return;
 
   try {
     await ref.read(musicRepositoryProvider).deletePlaylist(playlist.id);
@@ -465,7 +467,7 @@ Future<void> confirmDeletePlaylist(
     }
     onDeleted?.call();
   } on ApiException catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    messenger.toast(e.message);
   }
 }
 
@@ -597,10 +599,13 @@ class _ArtistCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: t.labelLarge?.copyWith(fontSize: 14),
+                style: t.labelLarge?.copyWith(fontSize: ChummeType.body),
               ),
               const SizedBox(height: 4),
-              Text('Artist', style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12)),
+              Text(
+                'Artist',
+                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
+              ),
             ],
           ),
         ),

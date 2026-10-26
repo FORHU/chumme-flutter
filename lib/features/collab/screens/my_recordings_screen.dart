@@ -12,6 +12,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
@@ -84,9 +85,7 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
     super.dispose();
   }
 
-  void _say(String message) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  void _say(String message) => showChummeToast(context, message);
 
   Future<void> _toggle(MusicRecording recording) async {
     unawaited(HapticFeedback.lightImpact());
@@ -155,37 +154,23 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
     await _engine.pause();
   }
 
-  Future<void> _confirmDelete(MusicRecording recording) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete Recording'),
-        content: const Text(
-          'Are you sure you want to delete this recording? This action cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete', style: TextStyle(color: ChummePalette.coral400)),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-
+  /// The row goes at once and the server delete waits out the Undo window,
+  /// instead of RN's "cannot be undone" confirmation. A refused delete puts
+  /// the row back and says why.
+  Future<void> _delete(MusicRecording recording) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final records = ref.read(myRecordingsProvider.notifier);
     await _stopIfActive(recording.id);
-    try {
-      await ref.read(myRecordingsProvider.notifier).delete(recording.id);
-      unawaited(HapticFeedback.mediumImpact());
-      if (mounted) _say('Recording deleted successfully');
-    } on Object catch (e, st) {
-      Log.error('[MyRecordings] Delete failed', e, st);
-      if (mounted) _say(e is ApiException ? e.message : 'Failed to delete recording');
-    }
+    records.deleteLater(
+      recording,
+      after: undoWindow,
+      onFailed: (e) {
+        Log.error('[MyRecordings] Delete failed', e);
+        messenger.toast(e is ApiException ? e.message : 'Failed to delete recording');
+      },
+    );
+    unawaited(HapticFeedback.mediumImpact());
+    messenger.undoToast('Recording deleted', () => records.undoDelete(recording.id));
   }
 
   Future<void> _share(MusicRecording recording) async {
@@ -219,7 +204,7 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
             icon: PhosphorIconsRegular.trash,
             label: 'Delete',
             destructive: true,
-            onPressed: () => _confirmDelete(recording),
+            onPressed: () => _delete(recording),
           ),
         ],
       ),
@@ -236,12 +221,20 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
 
     final Widget list;
     if (records.isLoading && !records.hasValue) {
-      list = const _Message(loading: true);
+      list = const ChummeListSkeleton(
+        label: 'Loading recordings',
+        count: 5,
+        leadingSize: 52,
+        leadingRadius: 10,
+        card: true,
+        spacing: 10,
+        padding: EdgeInsets.all(20),
+      );
     } else if (items.isEmpty && records.hasError) {
       // The banner says why; "no recordings" would be a claim it can't make.
       list = const SizedBox.shrink();
     } else if (items.isEmpty) {
-      list = const _Message(loading: false);
+      list = const _Message();
     } else {
       list = ListView.builder(
         padding: const EdgeInsets.all(20),
@@ -259,7 +252,7 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
             duration: _duration,
             onPlayPause: () => _toggle(r),
             onSeek: _seek,
-            onDelete: () => _confirmDelete(r),
+            onDelete: () => _delete(r),
             onOptions: () => _options(r),
           );
         },
@@ -326,7 +319,7 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
                 child: RefreshIndicator(
                   color: c.brandPrimary,
                   onRefresh: notifier.refresh,
-                  child: list is ListView
+                  child: list is ListView || list is ChummeListSkeleton
                       ? list
                       // Pull-to-refresh needs something scrollable, even when
                       // there's nothing to list.
@@ -349,32 +342,13 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
   }
 }
 
-/// Loading, or nothing recorded yet. RN `MusicRecordsList.renderEmpty`.
+/// Nothing recorded yet. RN `MusicRecordsList.renderEmpty`.
 class _Message extends StatelessWidget {
-  const _Message({required this.loading});
-
-  final bool loading;
+  const _Message();
 
   @override
   Widget build(BuildContext context) {
-    final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
-    if (loading) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 80),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: ChummeSpace.s4,
-          children: [
-            CircularProgressIndicator(color: c.brandPrimary),
-            Text(
-              'Loading recordings...',
-              style: t.bodyMedium?.copyWith(color: ChummePalette.white.withValues(alpha: 0.5)),
-            ),
-          ],
-        ),
-      );
-    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 80, horizontal: ChummeSpace.s5),
       child: Column(
@@ -531,7 +505,7 @@ class _RecordingCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: t.titleSmall?.copyWith(
-                                fontSize: 15,
+                                fontSize: ChummeType.body,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -541,7 +515,7 @@ class _RecordingCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: t.bodySmall?.copyWith(
-                                fontSize: 13,
+                                fontSize: ChummeType.bodySm,
                                 color: white.withValues(alpha: 0.5),
                               ),
                             ),
@@ -551,7 +525,7 @@ class _RecordingCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: t.bodySmall?.copyWith(
-                                fontSize: 12,
+                                fontSize: ChummeType.bodySm,
                                 color: white.withValues(alpha: 0.6),
                               ),
                             ),

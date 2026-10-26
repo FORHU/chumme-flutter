@@ -7,6 +7,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../auth/data/auth_validation.dart';
@@ -83,6 +84,7 @@ class _LoginFieldsState extends ConsumerState<_LoginFields> {
   /// Starts an email change; the account keeps its address until the code
   /// sent to the new one comes back.
   Future<void> _saveEmail() async {
+    if (_savingEmail) return;
     final current = ref.read(currentUserProvider)?.email ?? '';
     final next = _email.text.trim();
     if (next == current) return;
@@ -128,6 +130,7 @@ class _LoginFieldsState extends ConsumerState<_LoginFields> {
   }
 
   Future<void> _saveUsername() async {
+    if (_savingUsername) return;
     final current = ref.read(currentUserProvider)?.username ?? '';
     final next = _username.text.trim();
     if (next == current) return;
@@ -147,8 +150,7 @@ class _LoginFieldsState extends ConsumerState<_LoginFields> {
     }
   }
 
-  void _snack(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _snack(String text) => showChummeToast(context, text);
 
   @override
   Widget build(BuildContext context) {
@@ -283,6 +285,7 @@ class _ChangePasswordState extends ConsumerState<_ChangePassword> {
   /// Step 1: the server checks the current password and emails a code.
   /// Step 2, in the sheet: the code sets the new password.
   Future<void> _update() async {
+    if (_saving) return;
     if (!_canUpdate) return;
     if (_current.text == _next.text) {
       setState(() => _error = 'Your new password must be different from your current one.');
@@ -322,9 +325,7 @@ class _ChangePasswordState extends ConsumerState<_ChangePassword> {
     _current.clear();
     _next.clear();
     _confirm.clear();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Password changed. Your other devices were signed out.')),
-    );
+    showChummeToast(context, 'Password changed. Your other devices were signed out.');
   }
 
   @override
@@ -427,7 +428,7 @@ class _ChangePasswordState extends ConsumerState<_ChangePassword> {
               child: Text(
                 'Changing your password signs out your other devices.',
                 textAlign: TextAlign.center,
-                style: t.bodySmall?.copyWith(fontSize: 12, color: c.textMuted),
+                style: t.bodySmall?.copyWith(fontSize: ChummeType.bodySm, color: c.textMuted),
               ),
             ),
           ],

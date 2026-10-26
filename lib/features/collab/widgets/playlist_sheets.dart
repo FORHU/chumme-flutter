@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,11 +10,15 @@ import '../../../core/files/device_files.dart';
 import '../../../core/files/file_upload_repository.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/debouncer.dart';
+import '../../../ds/sheets.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
 import '../data/music_repository.dart';
 import '../providers/library_providers.dart';
+import '../providers/playlist_edits.dart';
 import 'artwork.dart';
 
 /// The cap shown by the counter under the description. RN
@@ -39,34 +44,22 @@ String? validatePlaylistDescription(String value) {
 Future<Playlist?> showCreatePlaylistSheet(
   BuildContext context, {
   List<Track> initialTracks = const [],
-}) => showModalBottomSheet<Playlist>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  builder: (_) => _PlaylistForm(initialTracks: initialTracks),
-);
+}) =>
+    showChummeSheet<Playlist>(context, builder: (_) => _PlaylistForm(initialTracks: initialTracks));
 
 /// Rename, re-describe, change the cover. Returns true once saved.
 Future<bool?> showEditPlaylistSheet(BuildContext context, Playlist playlist) =>
-    showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => _PlaylistForm(editing: playlist),
-    );
+    showChummeSheet<bool>(context, builder: (_) => _PlaylistForm(editing: playlist));
 
-/// Add songs to an existing playlist. Returns true if any were added.
+/// Add songs to an existing playlist. Returns true if any were picked: they
+/// show on the playlist at once and come off again, with a toast, if the
+/// server refuses them.
 Future<bool?> showAddSongsSheet(
   BuildContext context, {
   required String playlistId,
   required Set<String> existingIds,
-}) => showModalBottomSheet<bool>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
+}) => showChummeSheet<bool>(
+  context,
   builder: (_) => _AddSongs(playlistId: playlistId, existingIds: existingIds),
 );
 
@@ -149,6 +142,7 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
   }
 
   Future<void> _submit() async {
+    if (_saving) return;
     final nameError = validatePlaylistName(_name.text);
     final descriptionError = validatePlaylistDescription(_description.text);
     setState(() {
@@ -236,127 +230,126 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
     final t = Theme.of(context).textTheme;
     final library = ref.watch(libraryTracksProvider);
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s5),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: ChummeSpace.s3,
-          children: [
-            Text(_isEdit ? 'Edit playlist' : 'New playlist', style: t.titleLarge),
-            Row(
-              spacing: ChummeSpace.s4,
-              children: [
-                // The buttons beside it say the same to a screen reader.
-                ExcludeSemantics(
-                  child: GestureDetector(
-                    onTap: _saving ? null : _pickCover,
-                    child: _coverPreview(context),
-                  ),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: ChummeSpace.s3,
+        children: [
+          Text(_isEdit ? 'Edit playlist' : 'New playlist', style: t.titleLarge),
+          Row(
+            spacing: ChummeSpace.s4,
+            children: [
+              // The buttons beside it say the same to a screen reader.
+              ExcludeSemantics(
+                child: GestureDetector(
+                  onTap: _saving ? null : _pickCover,
+                  child: _coverPreview(context),
                 ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: ChummeSpace.s2,
-                    children: [
-                      Text('Cover', style: t.titleSmall),
-                      Text(
-                        _hasCover
-                            ? 'Shown on the playlist and in your library.'
-                            : "Optional. Without one, the first song's cover shows.",
-                        style: t.bodySmall?.copyWith(color: c.textMuted),
-                      ),
-                      Wrap(
-                        spacing: ChummeSpace.s2,
-                        runSpacing: ChummeSpace.s2,
-                        children: [
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: ChummeSpace.s2,
+                  children: [
+                    Text('Cover', style: t.titleSmall),
+                    Text(
+                      _hasCover
+                          ? 'Shown on the playlist and in your library.'
+                          : "Optional. Without one, the first song's cover shows.",
+                      style: t.bodySmall?.copyWith(color: c.textMuted),
+                    ),
+                    Wrap(
+                      spacing: ChummeSpace.s2,
+                      runSpacing: ChummeSpace.s2,
+                      children: [
+                        ChummeButton(
+                          label: _hasCover ? 'Change cover' : 'Choose image',
+                          size: ChummeButtonSize.sm,
+                          variant: ChummeButtonVariant.secondary,
+                          onPressed: _saving ? null : _pickCover,
+                        ),
+                        if (_hasCover)
                           ChummeButton(
-                            label: _hasCover ? 'Change cover' : 'Choose image',
+                            label: 'Remove',
                             size: ChummeButtonSize.sm,
-                            variant: ChummeButtonVariant.secondary,
-                            onPressed: _saving ? null : _pickCover,
+                            variant: ChummeButtonVariant.ghost,
+                            onPressed: _saving ? null : _removeCover,
                           ),
-                          if (_hasCover)
-                            ChummeButton(
-                              label: 'Remove',
-                              size: ChummeButtonSize.sm,
-                              variant: ChummeButtonVariant.ghost,
-                              onPressed: _saving ? null : _removeCover,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            TextField(
-              controller: _name,
-              textInputAction: TextInputAction.next,
-              textCapitalization: TextCapitalization.sentences,
-              onChanged: (v) {
-                if (_nameError != null) setState(() => _nameError = validatePlaylistName(v));
-              },
-              decoration: InputDecoration(labelText: 'Name', errorText: _nameError),
-            ),
-            TextField(
-              controller: _description,
-              minLines: 2,
-              maxLines: 4,
-              maxLength: playlistDescriptionMax,
-              textCapitalization: TextCapitalization.sentences,
-              onChanged: (v) {
-                if (_descriptionError != null) {
-                  setState(() => _descriptionError = validatePlaylistDescription(v));
-                }
-              },
-              decoration: InputDecoration(labelText: 'Description', errorText: _descriptionError),
-            ),
-            if (!_isEdit) ...[
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _public,
-                onChanged: (v) => setState(() => _public = v),
-                title: const Text('Public'),
-                subtitle: Text(
-                  'Anyone can find and play it',
-                  style: t.bodySmall?.copyWith(color: c.textMuted),
-                ),
-              ),
-              Text(
-                _picked.isEmpty ? 'Add songs' : 'Add songs (${_picked.length} selected)',
-                style: t.titleSmall,
-              ),
-              library.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.all(ChummeSpace.s5),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-                error: (e, _) => Text(
-                  e is ApiException ? e.message : 'Could not load songs.',
-                  style: t.bodySmall?.copyWith(color: c.textMuted),
-                ),
-                data: (tracks) => SongPicker(
-                  tracks: tracks,
-                  selectedIds: _picked.keys.toSet(),
-                  onToggle: (track) => setState(() {
-                    _picked.containsKey(track.id)
-                        ? _picked.remove(track.id)
-                        : _picked[track.id] = track;
-                  }),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],
-            if (_failure != null)
-              Text(_failure!, style: t.bodySmall?.copyWith(color: ChummePalette.coral400)),
-            ChummeButton(
-              label: _isEdit ? 'Save' : 'Create playlist',
-              loading: _saving,
-              onPressed: _saving ? null : _submit,
+          ),
+          TextField(
+            controller: _name,
+            textInputAction: TextInputAction.next,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (v) {
+              if (_nameError != null) setState(() => _nameError = validatePlaylistName(v));
+            },
+            decoration: InputDecoration(labelText: 'Name', errorText: _nameError),
+          ),
+          TextField(
+            controller: _description,
+            minLines: 2,
+            maxLines: 4,
+            maxLength: playlistDescriptionMax,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (v) {
+              if (_descriptionError != null) {
+                setState(() => _descriptionError = validatePlaylistDescription(v));
+              }
+            },
+            decoration: InputDecoration(labelText: 'Description', errorText: _descriptionError),
+          ),
+          if (!_isEdit) ...[
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _public,
+              onChanged: (v) => setState(() => _public = v),
+              title: const Text('Public'),
+              subtitle: Text(
+                'Anyone can find and play it',
+                style: t.bodySmall?.copyWith(color: c.textMuted),
+              ),
+            ),
+            Text(
+              _picked.isEmpty ? 'Add songs' : 'Add songs (${_picked.length} selected)',
+              style: t.titleSmall,
+            ),
+            library.when(
+              loading: () => const ChummeListSkeleton(
+                label: 'Loading songs',
+                count: 5,
+                leadingSize: 40,
+                leadingRadius: 8,
+              ),
+              error: (e, _) => Text(
+                e is ApiException ? e.message : 'Could not load songs.',
+                style: t.bodySmall?.copyWith(color: c.textMuted),
+              ),
+              data: (tracks) => SongPicker(
+                tracks: tracks,
+                selectedIds: _picked.keys.toSet(),
+                onToggle: (track) => setState(() {
+                  _picked.containsKey(track.id)
+                      ? _picked.remove(track.id)
+                      : _picked[track.id] = track;
+                }),
+              ),
             ),
           ],
-        ),
+          if (_failure != null)
+            Text(_failure!, style: t.bodySmall?.copyWith(color: ChummePalette.coral400)),
+          ChummeButton(
+            label: _isEdit ? 'Save' : 'Create playlist',
+            loading: _saving,
+            onPressed: _saving ? null : _submit,
+          ),
+        ],
       ),
     );
   }
@@ -374,36 +367,21 @@ class _AddSongs extends ConsumerStatefulWidget {
 
 class _AddSongsState extends ConsumerState<_AddSongs> {
   final Map<String, Track> _picked = {};
-  bool _saving = false;
-  String? _failure;
 
-  Future<void> _submit() async {
-    setState(() {
-      _saving = true;
-      _failure = null;
-    });
-    final repo = ref.read(musicRepositoryProvider);
-    final navigator = Navigator.of(context);
-    var added = 0;
-    try {
-      for (final track in _picked.values) {
-        await repo.addTrack(widget.playlistId, track.id);
-        added++;
-      }
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _failure = added == 0 ? e.message : 'Added $added, then: ${e.message}';
-      });
-    } finally {
-      if (added > 0) {
-        ref
-          ..invalidate(playlistsProvider)
-          ..invalidate(playlistProvider(widget.playlistId));
-      }
-    }
-    if (_failure == null && mounted) navigator.pop(added > 0);
+  /// Closes straight away; the playlist already shows the songs.
+  void _submit() {
+    final tracks = [..._picked.values];
+    final messenger = ScaffoldMessenger.of(context);
+    final edits = ref.read(playlistEditsProvider);
+    Navigator.of(context).pop(true);
+    unawaited(
+      edits.add(widget.playlistId, tracks).catchError((Object e) {
+        final what = tracks.length == 1
+            ? 'Could not add "${tracks.single.title}".'
+            : 'Some of the songs could not be added.';
+        messenger.toast(e is ApiException ? '$what ${e.message}' : what);
+      }),
+    );
   }
 
   @override
@@ -412,44 +390,40 @@ class _AddSongsState extends ConsumerState<_AddSongs> {
     final t = Theme.of(context).textTheme;
     final library = ref.watch(libraryTracksProvider);
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s5),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: ChummeSpace.s3,
-          children: [
-            Text('Add songs', style: t.titleLarge),
-            library.when(
-              loading: () => const Padding(
-                padding: EdgeInsets.all(ChummeSpace.s5),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-              error: (e, _) => Text(
-                e is ApiException ? e.message : 'Could not load songs.',
-                style: t.bodySmall?.copyWith(color: c.textMuted),
-              ),
-              data: (tracks) => SongPicker(
-                tracks: tracks,
-                selectedIds: _picked.keys.toSet(),
-                disabledIds: widget.existingIds,
-                onToggle: (track) => setState(() {
-                  _picked.containsKey(track.id)
-                      ? _picked.remove(track.id)
-                      : _picked[track.id] = track;
-                }),
-              ),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: ChummeSpace.s3,
+        children: [
+          Text('Add songs', style: t.titleLarge),
+          library.when(
+            loading: () => const ChummeListSkeleton(
+              label: 'Loading songs',
+              count: 5,
+              leadingSize: 40,
+              leadingRadius: 8,
             ),
-            if (_failure != null)
-              Text(_failure!, style: t.bodySmall?.copyWith(color: ChummePalette.coral400)),
-            ChummeButton(
-              label: _picked.isEmpty ? 'Add' : 'Add ${_picked.length}',
-              loading: _saving,
-              onPressed: _saving || _picked.isEmpty ? null : _submit,
+            error: (e, _) => Text(
+              e is ApiException ? e.message : 'Could not load songs.',
+              style: t.bodySmall?.copyWith(color: c.textMuted),
             ),
-          ],
-        ),
+            data: (tracks) => SongPicker(
+              tracks: tracks,
+              selectedIds: _picked.keys.toSet(),
+              disabledIds: widget.existingIds,
+              onToggle: (track) => setState(() {
+                _picked.containsKey(track.id)
+                    ? _picked.remove(track.id)
+                    : _picked[track.id] = track;
+              }),
+            ),
+          ),
+          ChummeButton(
+            label: _picked.isEmpty ? 'Add' : 'Add ${_picked.length}',
+            onPressed: _picked.isEmpty ? null : _submit,
+          ),
+        ],
       ),
     );
   }
@@ -477,6 +451,13 @@ class SongPicker extends StatefulWidget {
 
 class _SongPickerState extends State<SongPicker> {
   String _query = '';
+  final _debounce = Debouncer();
+
+  @override
+  void dispose() {
+    _debounce.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -496,7 +477,7 @@ class _SongPickerState extends State<SongPicker> {
       spacing: ChummeSpace.s2,
       children: [
         TextField(
-          onChanged: (v) => setState(() => _query = v),
+          onChanged: (v) => _debounce(() => setState(() => _query = v)),
           decoration: InputDecoration(
             hintText: 'Search songs',
             isDense: true,

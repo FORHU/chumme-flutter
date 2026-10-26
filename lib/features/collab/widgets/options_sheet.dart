@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/sheets.dart';
 import '../../../ds/tokens.dart';
 import 'artwork.dart';
 
@@ -32,76 +33,65 @@ Future<void> showOptionsSheet(
   String? artworkUrl,
   required List<SheetAction> actions,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
+  return showChummeSheet<void>(
+    context,
+    maxHeightFactor: 0.8,
     builder: (sheetContext) {
       final c = sheetContext.chumme.colors;
       final t = Theme.of(sheetContext).textTheme;
-      return SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.8),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: ChummeSpace.s2),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    ChummeSpace.s5,
-                    0,
-                    ChummeSpace.s5,
-                    ChummeSpace.s3,
-                  ),
-                  child: Row(
-                    spacing: ChummeSpace.s3,
-                    children: [
-                      Artwork(imageUrl: artworkUrl, size: 48, radius: 8, fallbackKey: title),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: t.titleSmall,
-                            ),
-                            if (subtitle != null && subtitle.isNotEmpty)
-                              Text(
-                                subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: t.bodySmall?.copyWith(color: c.textMuted),
-                              ),
-                          ],
+      return SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: ChummeSpace.s2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(ChummeSpace.s5, 0, ChummeSpace.s5, ChummeSpace.s3),
+              child: Row(
+                spacing: ChummeSpace.s3,
+                children: [
+                  Artwork(imageUrl: artworkUrl, size: 48, radius: 8, fallbackKey: title),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.titleSmall,
                         ),
-                      ),
-                    ],
+                        if (subtitle != null && subtitle.isNotEmpty)
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.bodySmall?.copyWith(color: c.textMuted),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: c.borderSubtle),
+            for (final action in actions)
+              ListTile(
+                leading: Icon(
+                  action.icon,
+                  color: action.destructive ? ChummePalette.coral400 : c.textSecondary,
+                ),
+                title: Text(
+                  action.label,
+                  style: t.bodyLarge?.copyWith(
+                    color: action.destructive ? ChummePalette.coral400 : c.textPrimary,
                   ),
                 ),
-                Divider(height: 1, color: c.borderSubtle),
-                for (final action in actions)
-                  ListTile(
-                    leading: Icon(
-                      action.icon,
-                      color: action.destructive ? ChummePalette.coral400 : c.textSecondary,
-                    ),
-                    title: Text(
-                      action.label,
-                      style: t.bodyLarge?.copyWith(
-                        color: action.destructive ? ChummePalette.coral400 : c.textPrimary,
-                      ),
-                    ),
-                    onTap: () {
-                      Navigator.of(sheetContext).pop();
-                      action.onPressed();
-                    },
-                  ),
-              ],
-            ),
-          ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  action.onPressed();
+                },
+              ),
+          ],
         ),
       );
     },

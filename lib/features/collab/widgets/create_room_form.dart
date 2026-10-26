@@ -4,21 +4,34 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
+import '../../../ds/widgets/widgets.dart';
+import '../data/music_models.dart';
+import '../screens/song_list_screen.dart';
+import 'artwork.dart';
+import 'room_section_label.dart';
 
-/// The Room Browser's "Create Room" tab: name the collab, pick public or
-/// private, create. Port of RN `CreateRoomForm.tsx` (`CreateRoomFormFields` +
-/// `CreateRoomFormButton`) as the browser embeds it, with no song picked yet.
+/// The Room Browser's "Start a room" tab: pick the songs, name the room, say
+/// who can join, start. Port of RN `CreateRoomForm.tsx`
+/// (`CreateRoomFormFields` + `CreateRoomFormButton`) as the browser embeds it.
+///
+/// Unlike RN, the songs are picked here, before the room exists, so the room
+/// is ready to sing the moment it's made. Public is preselected, so only the
+/// songs and the name can be missing; the button stays off until both are in,
+/// and the line under it says which.
 ///
 /// Not ported: the "Invite link" block. RN fills it with a made-up
 /// `chumme://join/crowd/<random>` link (and, for private rooms, a code that
 /// isn't the one the room is then created with), so it can't be opened. The
-/// real code and link are on the room overview's Share Invite, once the room
-/// exists.
+/// real code and link are on the room-ready screen, once the room exists.
+///
+/// Fills the space it's given: the fields scroll and the button stays at the
+/// bottom.
 class CreateRoomForm extends StatefulWidget {
   const CreateRoomForm({super.key, required this.onCreate});
 
-  /// Called with the trimmed name once the form is valid.
-  final void Function(String name, {required bool isPrivate}) onCreate;
+  /// Called with the trimmed name once the form is valid. [songs] are in play
+  /// order.
+  final void Function(String name, {required bool isPrivate, required List<Track> songs}) onCreate;
 
   static const maxNameLength = 30;
 
@@ -28,7 +41,8 @@ class CreateRoomForm extends StatefulWidget {
 
 class _CreateRoomFormState extends State<CreateRoomForm> {
   final _name = TextEditingController();
-  bool? _private;
+  bool _private = false;
+  List<Track> _songs = const [];
 
   @override
   void dispose() {
@@ -37,355 +51,328 @@ class _CreateRoomFormState extends State<CreateRoomForm> {
   }
 
   String get _trimmed => _name.text.trim();
-  bool get _valid => _trimmed.isNotEmpty && _private != null;
+  bool get _valid => _trimmed.isNotEmpty && _songs.isNotEmpty;
+
+  Future<void> _pickSongs() async {
+    final picks = await pickSongs(context, _songs);
+    if (picks != null && mounted) setState(() => _songs = picks);
+  }
 
   void _create() {
-    final messenger = ScaffoldMessenger.of(context);
-    if (_trimmed.isEmpty) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Collab Name Required. Enter a collab name to create your room.'),
-          ),
-        );
-      return;
-    }
-    if (_private == null) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Room Type Required. Choose Public or Private to create your room.'),
-          ),
-        );
-      return;
-    }
     HapticFeedback.mediumImpact();
-    widget.onCreate(_trimmed, isPrivate: _private!);
+    widget.onCreate(_trimmed, isPrivate: _private, songs: _songs);
   }
 
   @override
   Widget build(BuildContext context) {
-    final chumme = context.chumme;
-    final c = chumme.colors;
+    final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
 
-    Widget label(String text) => Padding(
-      padding: const EdgeInsets.only(bottom: ChummeSpace.s3),
-      child: Semantics(
-        header: true,
-        child: Text(
-          text,
-          style: t.labelSmall?.copyWith(color: c.textMuted, fontSize: 10, letterSpacing: 1),
-        ),
-      ),
-    );
+    final hint = switch ((_songs.isEmpty, _trimmed.isEmpty)) {
+      (true, true) => 'Pick a song and name your room to start',
+      (true, false) => 'Pick a song to start',
+      (false, true) => 'Name your room to start',
+      (false, false) => 'You can add more songs from inside the room',
+    };
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        label('SELECTED SONG'),
-        const _SongPlaceholder(),
-        const SizedBox(height: ChummeSpace.s6),
-        label('COLLAB NAME'),
-        TextField(
-          controller: _name,
-          maxLength: CreateRoomForm.maxNameLength,
-          maxLengthEnforcement: MaxLengthEnforcement.enforced,
-          textInputAction: TextInputAction.done,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            hintText: 'Enter collab name...',
-            isDense: true,
-            // The count is shown below, as RN does.
-            counterText: '',
+        Expanded(
+          child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(
+              ChummeSpace.s4,
+              ChummeSpace.s1,
+              ChummeSpace.s4,
+              ChummeSpace.s4,
+            ),
+            children: [
+              const RoomSectionLabel('SONGS'),
+              const SizedBox(height: ChummeSpace.s2),
+              _SongSlot(songs: _songs, onPressed: _pickSongs),
+              const SizedBox(height: ChummeSpace.s6),
+              const RoomSectionLabel('ROOM NAME'),
+              const SizedBox(height: ChummeSpace.s2),
+              TextField(
+                controller: _name,
+                maxLength: CreateRoomForm.maxNameLength,
+                maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                textInputAction: TextInputAction.done,
+                onChanged: (_) => setState(() {}),
+                // Done creates the room once the form is complete, like the button.
+                onSubmitted: (_) {
+                  if (_valid) _create();
+                },
+                decoration: const InputDecoration(
+                  hintText: 'Name your room',
+                  // The count is shown below, beside the hint.
+                  counterText: '',
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: ChummeSpace.s2),
+                child: Row(
+                  spacing: ChummeSpace.s2,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Shown in the rooms list',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.bodySmall?.copyWith(
+                          color: c.textMuted,
+                          fontSize: ChummeType.bodySm,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${_name.text.length}/${CreateRoomForm.maxNameLength}',
+                      style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: ChummeSpace.s6),
+              const RoomSectionLabel('WHO CAN JOIN'),
+              const SizedBox(height: ChummeSpace.s4),
+              _AccessOption(
+                icon: PhosphorIconsBold.globe,
+                title: 'Public',
+                description: 'Anyone can find and join it',
+                selected: !_private,
+                onTap: () => setState(() => _private = false),
+              ),
+              const SizedBox(height: ChummeSpace.s2),
+              _AccessOption(
+                icon: PhosphorIconsBold.lock,
+                title: 'Private',
+                description: 'Only people with the code',
+                selected: _private,
+                onTap: () => setState(() => _private = true),
+              ),
+            ],
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(2, ChummeSpace.s2, 2, 0),
-          child: Row(
-            spacing: ChummeSpace.s2,
-            children: [
-              Expanded(
-                child: Text(
-                  'This will be visible to other users',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 10),
-                ),
-              ),
-              Text(
-                '${_name.text.length}/${CreateRoomForm.maxNameLength}',
-                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 10),
-              ),
-            ],
+          padding: const EdgeInsets.fromLTRB(
+            ChummeSpace.s4,
+            ChummeSpace.s2,
+            ChummeSpace.s4,
+            ChummeSpace.s4,
           ),
-        ),
-        const SizedBox(height: ChummeSpace.s6),
-        label('COLLAB TYPE'),
-        // IntrinsicHeight: the cards stretch to the taller one, and this sits in
-        // a scroll view, where the height is otherwise unbounded.
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Column(
             spacing: 10,
             children: [
-              Expanded(
-                child: _TypeCard(
-                  semanticLabel: 'Public collab',
-                  icon: PhosphorIconsBold.globe,
-                  title: 'Public Collab',
-                  badge: 'OPEN',
-                  description: 'Anyone can find and join',
-                  selected: _private == false,
-                  onTap: () => setState(() => _private = false),
+              SizedBox(
+                width: double.infinity,
+                child: ChummeButton(
+                  size: ChummeButtonSize.lg,
+                  label: 'Start room',
+                  onPressed: _valid ? _create : null,
                 ),
               ),
-              Expanded(
-                child: _TypeCard(
-                  semanticLabel: 'Private collab',
-                  icon: PhosphorIconsBold.lock,
-                  title: 'Private Collab',
-                  badge: 'CODE REQUIRED',
-                  description: 'Only people with code can join',
-                  selected: _private == true,
-                  onTap: () => setState(() => _private = true),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  hint,
+                  textAlign: TextAlign.center,
+                  style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: ChummeSpace.s6),
-        _CreateButton(valid: _valid, onPressed: _create),
       ],
     );
   }
 }
 
-/// RN's "Choose song after" card: with no song picked, it says so.
-class _SongPlaceholder extends StatelessWidget {
-  const _SongPlaceholder();
+/// The songs so far, or a prompt to pick some. Opens the picker either way.
+class _SongSlot extends StatelessWidget {
+  const _SongSlot({required this.songs, required this.onPressed});
+
+  final List<Track> songs;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final chumme = context.chumme;
-    final c = chumme.colors;
+    final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
-    final fill = chumme.fills.brandBtn;
+    final first = songs.isEmpty ? null : songs.first;
+    final more = songs.length - 1;
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: ChummePalette.white.withValues(alpha: 0.02),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: ChummePalette.white.withValues(alpha: 0.05)),
-      ),
-      child: Row(
-        spacing: 12,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: fill.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(PhosphorIconsFill.globe, size: 20, color: fill),
+    final (title, subtitle, action) = first == null
+        ? ('Pick songs', 'First pick plays first', 'Choose')
+        : (
+            first.title,
+            [
+              if (first.artistLabel.isNotEmpty) first.artistLabel,
+              if (more > 0) '+$more up next',
+            ].join(' · '),
+            'Change',
+          );
+
+    return Semantics(
+      button: true,
+      label: first == null
+          ? 'Pick songs'
+          : 'Songs: ${first.title}${more > 0 ? ', and $more more' : ''}. Change',
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: Material(
+        color: first == null
+            ? c.textPrimary.withValues(alpha: 0.03)
+            : c.brandPrimary.withValues(alpha: 0.08),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: first == null
+                ? c.textPrimary.withValues(alpha: 0.12)
+                : c.brandPrimary.withValues(alpha: 0.35),
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              spacing: 12,
               children: [
-                Text(
-                  'Choose song after',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.titleSmall?.copyWith(fontSize: 14),
+                if (first == null)
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: c.brandPrimary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(PhosphorIconsBold.plus, size: 24, color: c.brandPrimary),
+                  )
+                else
+                  Artwork(imageUrl: first.coverUrl, size: 56, radius: 12, fallbackKey: first.title),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.titleSmall?.copyWith(fontSize: ChummeType.body),
+                      ),
+                      if (subtitle.isNotEmpty)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.bodySmall?.copyWith(
+                            color: c.textSecondary,
+                            fontSize: ChummeType.bodySm,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-                Text(
-                  "You'll select a song after creating the room",
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Text(
+                    action,
+                    style: t.labelLarge?.copyWith(color: c.brandPrimary, fontSize: ChummeType.body),
+                  ),
                 ),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: fill.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: fill.withValues(alpha: 0.2)),
-            ),
-            child: Text(
-              'MAX 10',
-              style: t.labelSmall?.copyWith(color: c.pink500, fontSize: 9, letterSpacing: 0),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _TypeCard extends StatelessWidget {
-  const _TypeCard({
-    required this.semanticLabel,
+/// One of the Public / Private choices: a full-width radio row.
+class _AccessOption extends StatelessWidget {
+  const _AccessOption({
     required this.icon,
     required this.title,
-    required this.badge,
     required this.description,
     required this.selected,
     required this.onTap,
   });
 
-  final String semanticLabel;
   final IconData icon;
   final String title;
-  final String badge;
   final String description;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final chumme = context.chumme;
-    final c = chumme.colors;
+    final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
-    final fill = chumme.fills.brandBtn;
 
     return Semantics(
       inMutuallyExclusiveGroup: true,
       checked: selected,
-      selected: selected,
-      label: semanticLabel,
+      label: '$title. $description',
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
         color: selected
-            ? ChummePalette.pinkLegacyDark.withValues(alpha: 0.15)
-            : ChummePalette.white.withValues(alpha: 0.02),
+            ? c.brandPrimary.withValues(alpha: 0.10)
+            : c.textPrimary.withValues(alpha: 0.03),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: selected
-                ? fill.withValues(alpha: 0.4)
-                : ChummePalette.white.withValues(alpha: 0.05),
-          ),
+          borderRadius: BorderRadius.circular(16),
+          side: selected
+              ? BorderSide(color: c.brandPrimary, width: 2)
+              : BorderSide(color: c.textPrimary.withValues(alpha: 0.12)),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 10,
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: selected ? fill : fill.withValues(alpha: 0.2),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(icon, size: 20, color: selected ? c.textPrimary : fill),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: t.titleSmall?.copyWith(fontSize: 14)),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: fill,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            badge,
-                            style: t.labelSmall?.copyWith(
-                              color: c.textPrimary,
-                              fontSize: 9,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          description,
-                          style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (selected)
-                Positioned(
-                  top: 10,
-                  right: 10,
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
-                    child: Icon(PhosphorIconsBold.check, size: 12, color: c.textPrimary),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Always tappable: with the form incomplete it says what's missing, as RN
-/// does, instead of sitting dead.
-class _CreateButton extends StatelessWidget {
-  const _CreateButton({required this.valid, required this.onPressed});
-
-  final bool valid;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final chumme = context.chumme;
-    final c = chumme.colors;
-    final t = Theme.of(context).textTheme;
-    final muted = c.textPrimary.withValues(alpha: valid ? 1 : 0.4);
-
-    return Semantics(
-      button: true,
-      label: 'Create collab',
-      enabled: valid,
-      excludeSemantics: true,
-      onTap: onPressed,
-      child: Material(
-        color: valid ? chumme.fills.brandBtn : ChummePalette.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(24),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onPressed,
-          child: SizedBox(
-            height: 48,
+          child: Padding(
+            // One pixel less inside the thicker selected border, so the
+            // content doesn't shift as the choice moves.
+            padding: EdgeInsets.all(selected ? 13 : 14),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              spacing: ChummeSpace.s2,
+              spacing: 12,
               children: [
-                Text(
-                  valid ? 'Create Collab' : 'Create Collab Room',
-                  style: t.labelLarge?.copyWith(
-                    fontSize: 14,
-                    color: valid ? c.textPrimary : c.textPrimary.withValues(alpha: 0.6),
+                AnimatedContainer(
+                  duration: ChummeMotion.state,
+                  width: 20,
+                  height: 20,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected ? c.brandPrimary : c.textPrimary.withValues(alpha: 0.4),
+                      width: 2,
+                    ),
+                  ),
+                  child: selected
+                      ? DecoratedBox(
+                          decoration: BoxDecoration(color: c.brandPrimary, shape: BoxShape.circle),
+                        )
+                      : null,
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      Text(title, style: t.titleSmall?.copyWith(fontSize: ChummeType.body)),
+                      Text(
+                        description,
+                        style: t.bodySmall?.copyWith(
+                          color: c.textSecondary,
+                          fontSize: ChummeType.bodySm,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Icon(PhosphorIconsBold.arrowRight, size: 16, color: muted),
+                Icon(icon, size: 20, color: c.textSecondary),
               ],
             ),
           ),

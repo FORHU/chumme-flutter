@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:chumme/ds/debouncer.dart';
 import 'package:chumme/app/router.dart';
 import 'package:chumme/core/api/api_exception.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/ds/chumme_theme.dart';
+import 'package:chumme/ds/tokens.dart';
+import 'package:chumme/features/collab/data/music_models.dart';
 import 'package:chumme/features/collab/data/music_repository.dart';
 import 'package:chumme/features/collab/data/studio_repository.dart';
 import 'package:chumme/features/collab/providers/library_providers.dart';
@@ -116,7 +119,11 @@ void main() {
   late FakeStudioRepository studios;
   late FakeRoomSocket socket;
 
+  /// What the song list stand-in hands back when "pick" is tapped.
+  var pickerResult = <Track>[];
+
   void setUpFakes() {
+    pickerResult = [];
     engine = FakeAudioEngine();
     probe = FakeDurationProbe();
     music = FakeMusicRepository();
@@ -166,7 +173,14 @@ void main() {
         ),
         GoRoute(
           path: Routes.collabSongList,
-          builder: (_, _) => const Scaffold(body: Text('song list')),
+          builder: (context, s) => Scaffold(
+            body: Column(
+              children: [
+                Text('song list ${(s.extra as List<Track>?)?.length ?? 0}'),
+                TextButton(onPressed: () => context.pop(pickerResult), child: const Text('pick')),
+              ],
+            ),
+          ),
         ),
         GoRoute(
           path: Routes.collabRoomBrowser,
@@ -174,11 +188,15 @@ void main() {
         ),
         GoRoute(
           path: Routes.collabRoomOverview,
-          builder: (_, s) => Scaffold(
-            body: Text(
-              'overview ${s.uri.queryParameters['roomId']} ${s.uri.queryParameters['inviteCode']}',
-            ),
-          ),
+          builder: (_, s) {
+            final q = s.uri.queryParameters;
+            return Scaffold(
+              body: Text(
+                'overview ${q['roomId']} ${q['inviteCode']} ${q['roomName']} '
+                '${(s.extra as List<Track>?)?.length ?? 0}',
+              ),
+            );
+          },
         ),
         GoRoute(
           path: Routes.collabSongDetails,
@@ -237,17 +255,19 @@ void main() {
 
     List<Override> withSongs() => [songListProvider.overrideWith((ref) async => songs)];
 
-    screenTest('lists the songs with their length and difficulty', (tester) async {
+    screenTest('lists the songs with their artist and difficulty', (tester) async {
       setUpFakes();
       await pumpScreen(tester, const SongListScreen(), overrides: withSongs());
       await tester.pump();
 
+      expect(find.text('Pick songs'), findsOneWidget);
       expect(find.text('Dynamite'), findsOneWidget);
       expect(find.text('Hype Boy'), findsOneWidget);
-      expect(find.text('3 songs available'), findsOneWidget);
-      // No length on record is not shown as 0:00.
-      expect(find.text('--:--'), findsNWidgets(3));
-      expect(find.text('Medium'), findsNWidgets(3));
+      // No length on record is left out, not shown as 0:00.
+      expect(find.text('BTS · Medium'), findsNWidgets(2));
+      expect(find.text('NewJeans · Medium'), findsOneWidget);
+      // Nothing picked yet, so nothing to add.
+      expect(find.text('Pick a song'), findsOneWidget);
     });
 
     screenTest('reads a missing length from the audio file', (tester) async {
@@ -268,35 +288,37 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('3:19'), findsOneWidget);
-      expect(find.text('3:05'), findsOneWidget);
+      expect(find.text('Artist 1 · 3:19 · Medium'), findsOneWidget);
+      expect(find.text('Artist 2 · 3:05 · Medium'), findsOneWidget);
       // Its file has no readable length either.
-      expect(find.text('--:--'), findsOneWidget);
+      expect(find.text('Artist 3 · Medium'), findsOneWidget);
       // The server's length is used as is.
       expect(probe.probed, ['https://cdn.test/2.mp3', 'https://cdn.test/3.mp3']);
     });
 
-    screenTest('picking shows the strip and the Done button; tapping again drops it', (
-      tester,
-    ) async {
+    screenTest('picking adds numbered chips and says how many it will add', (tester) async {
       setUpFakes();
       await pumpScreen(tester, const SongListScreen(), overrides: withSongs());
       await tester.pump();
 
       await tester.tap(find.text('Dynamite'));
       await tester.pump();
-      expect(find.text('Picked Songs'), findsOneWidget);
-      expect(find.text('1 selected'), findsOneWidget);
-      expect(find.text('Done (1 Song)'), findsOneWidget);
+      expect(find.text('Add 1 song'), findsOneWidget);
+      // The chip and the row.
+      expect(find.text('Dynamite'), findsNWidgets(2));
+      expect(find.text('1'), findsOneWidget);
 
       await tester.tap(find.text('Butter'));
       await tester.pump();
-      expect(find.text('Done (2 Songs)'), findsOneWidget);
+      expect(find.text('Add 2 songs'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
 
-      // The x on Dynamite's cover in the picked strip.
-      await tester.tap(find.byIcon(PhosphorIconsBold.x).first);
+      await tester.tap(find.byTooltip('Remove Dynamite'));
       await tester.pump();
-      expect(find.text('Done (1 Song)'), findsOneWidget);
+      expect(find.text('Add 1 song'), findsOneWidget);
+      expect(find.text('Dynamite'), findsOneWidget);
+      // Butter moved up to first.
+      expect(find.text('1'), findsOneWidget);
     });
 
     screenTest('search filters by title or artist, with a no-match state', (tester) async {
@@ -305,13 +327,12 @@ void main() {
       await tester.pump();
 
       await tester.enterText(find.byType(TextField), 'newjeans');
-      await tester.pump();
+      await tester.pump(searchDebounce);
       expect(find.text('Hype Boy'), findsOneWidget);
       expect(find.text('Dynamite'), findsNothing);
-      expect(find.text('1 song available'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'zzz');
-      await tester.pump();
+      await tester.pump(searchDebounce);
       expect(find.text('No songs found'), findsOneWidget);
     });
 
@@ -341,44 +362,57 @@ void main() {
       expect(find.text('Dynamite'), findsOneWidget);
     });
 
-    screenTest(
-      'with a room, Done tells the room the first pick and opens the karaoke screen as host',
-      (tester) async {
-        setUpFakes();
-        await pumpScreen(
-          tester,
-          const SongListScreen(roomId: 'room-9', inviteCode: 'ABC123'),
-          overrides: withSongs(),
-        );
-        await tester.pump();
-        expect(find.text('ABC123'), findsOneWidget);
-
-        await tester.tap(find.text('Butter'));
-        await tester.tap(find.text('Dynamite'));
-        await tester.pump();
-        await tester.tap(find.text('Done (2 Songs)'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 600));
-
-        expect(socket.emitted.single.$1, 'select_song');
-        expect(socket.emitted.single.$2, {'studioId': 'room-9', 'musicId': '2'});
-        // The first pick is the song; the second is queued behind it.
-        expect(find.text('karaoke room-9 2 ABC123 1'), findsOneWidget);
-      },
-    );
-
-    screenTest('without a room, Done just confirms the picks', (tester) async {
+    screenTest('starts from the picks so far, and Add hands them back in order', (tester) async {
       setUpFakes();
-      await pumpScreen(tester, const SongListScreen(), overrides: withSongs());
+      final router = await pump(
+        tester,
+        SongListScreen(initial: [songs[2]]),
+        overrides: withSongs(),
+      );
+      List<Track>? picked;
+      unawaited(router.push<List<Track>>('/start').then((v) => picked = v));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Add 1 song'), findsOneWidget);
 
       await tester.tap(find.text('Dynamite'));
       await tester.pump();
-      await tester.tap(find.text('Done (1 Song)'));
+      await tester.tap(find.text('Add 2 songs'));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
 
+      expect(picked?.map((t) => t.title), ['Hype Boy', 'Dynamite']);
+      expect(find.text('root'), findsOneWidget);
+      // Picking only picks: the room hears about it when singing starts.
       expect(socket.emitted, isEmpty);
-      expect(find.textContaining('picked. Start a room'), findsOneWidget);
+    });
+
+    screenTest('backing out hands back nothing', (tester) async {
+      setUpFakes();
+      final router = await pump(
+        tester,
+        SongListScreen(initial: [songs[0]]),
+        overrides: withSongs(),
+      );
+      var done = false;
+      List<Track>? picked;
+      unawaited(
+        router.push<List<Track>>('/start').then((v) {
+          done = true;
+          picked = v;
+        }),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      await tester.tap(find.text('Butter'));
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Go back'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(done, isTrue);
+      expect(picked, isNull);
     });
   });
 
@@ -450,6 +484,14 @@ void main() {
       await tester.tap(find.byTooltip('Remove Butter from queue'));
       await tester.pump();
       expect([for (final t in container.read(playerProvider).queue) t.id], ['c']);
+
+      // The Undo shows inside the sheet, and puts the song back in its place.
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      expect([for (final t in container.read(playerProvider).queue) t.id], ['b', 'c']);
+      await tester.tap(find.byTooltip('Remove Butter from queue'));
+      await tester.pump();
 
       await tester.tap(find.text('Clear'));
       await tester.pump();
@@ -527,42 +569,81 @@ void main() {
     StudioMember member(String id, String name, StudioRole role) =>
         StudioMember(id: id, name: name, role: role);
 
-    screenTest('shows who is here, and the public or private badge', (tester) async {
+    final dynamite = track('1', title: 'Dynamite', artist: 'BTS');
+    final butter = track('2', title: 'Butter', artist: 'BTS');
+
+    screenTest('titles the room by name and shows its songs and who is here', (tester) async {
       setUpFakes();
       studios.members_ = [
-        member('me', 'mina', StudioRole.producer),
         member('u2', 'jin', StudioRole.singer),
+        member('me', 'mina', StudioRole.producer),
       ];
-      await pumpScreen(tester, const RoomOverviewScreen(roomId: 'r1'));
+      await pumpScreen(
+        tester,
+        RoomOverviewScreen(roomId: 'r1', roomName: 'Night Owls', songs: [dynamite, butter]),
+      );
       await tester.pump();
       await tester.pump();
 
-      expect(find.text('Public Room'), findsOneWidget);
-      expect(find.text('Active • Waiting'), findsOneWidget);
-      expect(find.text('Participants (2)'), findsOneWidget);
-
-      await tester.tap(find.text('Participants (2)'));
-      await tester.pump();
-      expect(find.text('mina'), findsOneWidget);
-      expect(find.text('Producer'), findsOneWidget);
-      expect(find.text('jin'), findsOneWidget);
-      expect(find.text('Singer'), findsOneWidget);
-      expect(find.text('Ready'), findsNWidgets(2));
+      expect(find.text('Night Owls'), findsOneWidget);
+      expect(find.text("Public · You're hosting"), findsOneWidget);
+      expect(find.text('Anyone with the link can join'), findsOneWidget);
+      expect(find.text('SONGS · 2'), findsOneWidget);
+      expect(find.text('BTS · plays first'), findsOneWidget);
+      expect(find.text('BTS · up next'), findsOneWidget);
+      expect(find.text('IN THE ROOM · 2'), findsOneWidget);
+      // You first, whatever order the server sends.
+      expect(find.text('You (host) and jin'), findsOneWidget);
+      expect(find.text('Leaving closes the room for everyone'), findsOneWidget);
     });
 
-    screenTest('an invite code makes it private and shows in the share sheet', (tester) async {
+    screenTest('a private room shows its code on screen, and Copy copies it', (tester) async {
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (
+        call,
+      ) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
       setUpFakes();
       studios.members_ = [member('me', 'mina', StudioRole.producer)];
       await pumpScreen(tester, const RoomOverviewScreen(roomId: 'r1', inviteCode: 'XYZ789'));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Private Room'), findsOneWidget);
 
-      await tester.tap(find.text('Share Invite'));
+      expect(find.text("Private · You're hosting"), findsOneWidget);
+      expect(find.text('XYZ789'), findsOneWidget);
+      expect(find.text("They'll need this code to join"), findsOneWidget);
+
+      await tester.tap(find.text('Copy'));
+      await tester.pump();
+      expect(copied, ['XYZ789']);
+      expect(find.text('Copied'), findsOneWidget);
+
+      // And back, after a moment.
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Copy'), findsOneWidget);
+    });
+
+    screenTest('Share invite link opens the share sheet with the code', (tester) async {
+      setUpFakes();
+      studios.members_ = [member('me', 'mina', StudioRole.producer)];
+      await pumpScreen(tester, const RoomOverviewScreen(roomId: 'r1', inviteCode: 'XYZ789'));
+      await tester.pump();
+      await tester.pump();
+
+      await tester.tap(find.text('Share invite link'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Share Room Code'), findsOneWidget);
-      expect(find.text('XYZ789'), findsOneWidget);
       expect(find.text('Copy Room Code'), findsOneWidget);
       expect(find.text('Copy Invite Link'), findsOneWidget);
       expect(find.text('Share via Message'), findsOneWidget);
@@ -574,8 +655,9 @@ void main() {
       await pumpScreen(tester, const RoomOverviewScreen(roomId: 'r1'));
       await tester.pump();
       await tester.pump();
+      expect(find.text('Copy'), findsNothing);
 
-      await tester.tap(find.text('Share Invite'));
+      await tester.tap(find.text('Share invite link'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Share Room Invite'), findsOneWidget);
@@ -600,7 +682,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      await tester.tap(find.text('Share Invite'));
+      await tester.tap(find.text('Share invite link'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await tester.ensureVisible(find.text('Share via Message'));
@@ -614,34 +696,76 @@ void main() {
       ]);
     });
 
-    screenTest('without a room it shows just you and cannot share', (tester) async {
+    screenTest('without a room it shows just you, with nothing to share or start', (tester) async {
       setUpFakes();
       await pumpScreen(tester, const RoomOverviewScreen());
       await tester.pump();
 
-      expect(find.text('Participants (1)'), findsOneWidget);
-      await tester.tap(find.text('Share Invite'));
-      await tester.pump();
-      expect(find.text('Share Room Invite'), findsNothing);
+      expect(find.text('IN THE ROOM · 1'), findsOneWidget);
+      expect(find.text('Share invite link'), findsNothing);
+      expect(find.text('Pick a song to start singing'), findsOneWidget);
     });
 
-    screenTest('Choose a Song opens the song list for this room', (tester) async {
+    screenTest('Edit opens the picker on the songs and takes back the new picks', (tester) async {
+      setUpFakes();
+      pickerResult = [butter, dynamite];
+      studios.members_ = [member('me', 'mina', StudioRole.producer)];
+      await pumpScreen(tester, RoomOverviewScreen(roomId: 'r1', songs: [dynamite]));
+      await tester.pump();
+      expect(find.text('SONGS · 1'), findsOneWidget);
+
+      await tester.tap(find.text('Edit'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('song list 1'), findsOneWidget);
+
+      await tester.tap(find.text('pick'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('SONGS · 2'), findsOneWidget);
+      expect(find.text('BTS · plays first'), findsOneWidget);
+      expect(find.text('Butter'), findsOneWidget);
+    });
+
+    screenTest('with no songs, Pick songs opens the picker', (tester) async {
+      setUpFakes();
+      pickerResult = [dynamite];
+      studios.members_ = [member('me', 'mina', StudioRole.producer)];
+      await pumpScreen(tester, const RoomOverviewScreen(roomId: 'r1'));
+      await tester.pump();
+      expect(find.text('Pick a song to start singing'), findsOneWidget);
+
+      await tester.tap(find.text('Pick songs'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('song list 0'), findsOneWidget);
+
+      await tester.tap(find.text('pick'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Dynamite'), findsOneWidget);
+      expect(find.text('Leaving closes the room for everyone'), findsOneWidget);
+    });
+
+    screenTest('Start singing tells the room the first song and opens the karaoke screen as host', (
+      tester,
+    ) async {
       setUpFakes();
       studios.members_ = [member('me', 'mina', StudioRole.producer)];
-      final router = await pump(
+      await pumpScreen(
         tester,
-        const RoomOverviewScreen(roomId: 'r1', inviteCode: 'C0DE'),
-        overrides: [songListProvider.overrideWith((ref) async => const [])],
+        RoomOverviewScreen(roomId: 'room-9', inviteCode: 'ABC123', songs: [butter, dynamite]),
       );
-      unawaitedPush(router, '/start');
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();
 
-      await tester.tap(find.text('Choose a Song'));
+      await tester.tap(find.text('Start singing'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('song list'), findsOneWidget);
+
+      expect(socket.emitted.single.$1, 'select_song');
+      expect(socket.emitted.single.$2, {'studioId': 'room-9', 'musicId': '2'});
+      // The first song is active; the second is queued behind it.
+      expect(find.text('karaoke room-9 2 ABC123 1'), findsOneWidget);
     });
 
     screenTest('a guest leaving leaves the room and goes to the hub', (tester) async {
@@ -654,7 +778,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      await tester.tap(find.bySemanticsLabel('Go back'));
+      await tester.tap(find.bySemanticsLabel('Leave room'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
 
@@ -675,7 +799,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      await tester.tap(find.bySemanticsLabel('Go back'));
+      await tester.tap(find.bySemanticsLabel('Leave room'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Close this room?'), findsOneWidget);
@@ -685,9 +809,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(studios.calls, isNot(contains('close r1')));
-      expect(find.text('Public Room'), findsOneWidget);
+      expect(find.text("Public · You're hosting"), findsOneWidget);
 
-      await tester.tap(find.bySemanticsLabel('Go back'));
+      await tester.tap(find.bySemanticsLabel('Leave room'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('Close room'));
@@ -700,6 +824,44 @@ void main() {
       expect(find.text('collab hub'), findsOneWidget);
     });
 
+    screenTest('the back gesture asks the owner too', (tester) async {
+      setUpFakes();
+      studios.members_ = [member('me', 'mina', StudioRole.producer)];
+      await pumpScreen(tester, const RoomOverviewScreen(roomId: 'r1'));
+      await tester.pump();
+      await tester.pump();
+
+      unawaited(Navigator.of(tester.element(find.text('IN THE ROOM · 1'))).maybePop());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Close this room?'), findsOneWidget);
+      expect(find.text('root'), findsNothing);
+
+      await tester.tap(find.text('Stay'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('IN THE ROOM · 1'), findsOneWidget);
+      expect(studios.calls, isNot(contains('close r1')));
+    });
+
+    screenTest('Close room in the options menu asks first too', (tester) async {
+      setUpFakes();
+      studios.members_ = [member('me', 'mina', StudioRole.producer)];
+      await pumpScreen(tester, const RoomOverviewScreen(roomId: 'r1', roomName: 'Night Owls'));
+      await tester.pump();
+      await tester.pump();
+
+      await tester.tap(find.bySemanticsLabel('Room options'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('My recordings'), findsOneWidget);
+
+      await tester.tap(find.text('Close room'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Close this room?'), findsOneWidget);
+    });
+
     screenTest('a failed leave still leaves', (tester) async {
       setUpFakes();
       final failing = _ThrowingStudios()..members_ = [member('me', 'mina', StudioRole.singer)];
@@ -707,7 +869,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      await tester.tap(find.bySemanticsLabel('Go back'));
+      await tester.tap(find.bySemanticsLabel('Leave room'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('collab hub'), findsOneWidget);
@@ -716,8 +878,9 @@ void main() {
 
   group('lobby', () {
     // The big digit; the member-count badge can also say "1".
-    Finder countdown(String digit) =>
-        find.byWidgetPredicate((w) => w is Text && w.data == digit && w.style?.fontSize == 36);
+    Finder countdown(String digit) => find.byWidgetPredicate(
+      (w) => w is Text && w.data == digit && w.style?.fontSize == ChummeType.displayLg,
+    );
 
     Widget lobby(LobbyRole role, {String? roomId}) => LobbyScreen(
       roomId: roomId,
@@ -901,8 +1064,9 @@ void main() {
       totalMembers: total,
     );
 
-    /// Opens the browser and lets the list load and the cards settle in.
+    /// Opens the browser and lets the list load and the rows settle in.
     Future<void> open(WidgetTester tester) async {
+      music.onMusics = () async => [track('song1', title: 'Dynamite', artist: 'BTS')];
       await pumpScreen(tester, const RoomBrowserScreen());
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
@@ -913,7 +1077,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
     }
 
-    screenTest('lists rooms with their badges, host and head count', (tester) async {
+    screenTest('lists rooms by their song, with who is in them', (tester) async {
       setUpFakes();
       studios.rooms = [
         room('a', 'Night Owls', active: 3, total: 5),
@@ -922,18 +1086,15 @@ void main() {
       await open(tester);
 
       expect(find.text('Crowdsinging'), findsOneWidget);
+      expect(find.text('LIVE NOW · 2'), findsOneWidget);
       expect(find.text('Night Owls'), findsOneWidget);
-      expect(find.text('by jin'), findsNWidgets(2));
-      expect(find.text('3 active / 5 members'), findsOneWidget);
-      expect(find.text('0 active / 1 members'), findsOneWidget);
-      expect(find.text('Public'), findsOneWidget);
-      expect(find.text('Private'), findsOneWidget);
-      // Only a room with someone in it is live.
-      expect(find.text('LIVE'), findsOneWidget);
-      expect(find.text('Join Room'), findsOneWidget);
-      expect(find.text('Enter Code to Join'), findsOneWidget);
-      // Neither is mine, so nothing to delete.
-      expect(find.bySemanticsLabel(RegExp('Delete room')), findsNothing);
+      expect(find.text('Dynamite · BTS'), findsNWidgets(2));
+      expect(find.text('3 singing · by jin'), findsOneWidget);
+      // A private room says it needs a code instead of who runs it.
+      expect(find.text('Nobody singing yet · code needed'), findsOneWidget);
+      // Neither is mine.
+      expect(find.text('Your room'), findsNothing);
+      expect(find.byTooltip('More options for Night Owls'), findsNothing);
     });
 
     screenTest('hides rooms with no song, except your own', (tester) async {
@@ -948,14 +1109,27 @@ void main() {
       expect(find.text('Ready Room'), findsOneWidget);
       expect(find.text('Still Setting Up'), findsNothing);
       expect(find.text('My Fresh Room'), findsOneWidget);
+      expect(find.text('No song picked yet'), findsOneWidget);
+      expect(find.text('Your room'), findsOneWidget);
+      expect(find.text('Resume'), findsOneWidget);
     });
 
-    screenTest('an empty list invites you to start one', (tester) async {
+    screenTest('an empty list offers to start a room, straight to that tab', (tester) async {
       setUpFakes();
       await open(tester);
 
-      expect(find.text('No active rooms'), findsOneWidget);
-      expect(find.text('Be the first to create one!'), findsOneWidget);
+      expect(find.text('No rooms live right now'), findsOneWidget);
+      // The tab, and the button.
+      expect(find.text('Start a room'), findsNWidgets(2));
+
+      await tester.tap(find.text('Refresh'));
+      await settle(tester);
+      expect(studios.calls.where((c) => c == 'studios'), hasLength(2));
+
+      await tester.tap(find.text('Start a room').last);
+      await settle(tester);
+      expect(find.text('Start room'), findsOneWidget);
+      expect(find.text('WHO CAN JOIN'), findsOneWidget);
     });
 
     screenTest('a failed load says so and retries', (tester) async {
@@ -986,7 +1160,7 @@ void main() {
 
       expect(studios.calls.where((c) => c == 'studios'), hasLength(2));
       expect(find.text('Night Owls'), findsNothing);
-      expect(find.text('No active rooms'), findsOneWidget);
+      expect(find.text('No rooms live right now'), findsOneWidget);
 
       // And it stops listening when you leave.
       await tester.pumpWidget(const SizedBox());
@@ -1000,7 +1174,7 @@ void main() {
       studios.rooms = [room('a', 'Night Owls')];
       await open(tester);
 
-      await tester.tap(find.text('Join Room'));
+      await tester.tap(find.text('Night Owls'));
       await settle(tester);
       // No code for a public room, and no song: the room's is waiting there.
       expect(studios.calls, contains('join a -'));
@@ -1013,7 +1187,7 @@ void main() {
       studios.joinGate = Completer<void>();
       await open(tester);
 
-      await tester.tap(find.text('Join Room'));
+      await tester.tap(find.text('Night Owls'));
       await tester.pump();
       expect(find.byType(CollabLoadingSplash), findsOneWidget);
 
@@ -1028,7 +1202,7 @@ void main() {
       studios.joinFailure = ApiException(message: 'Room is full', kind: ApiErrorKind.server);
       await open(tester);
 
-      await tester.tap(find.text('Join Room'));
+      await tester.tap(find.text('Night Owls'));
       await settle(tester);
       expect(find.text('Room is full'), findsOneWidget);
       expect(find.byType(CollabLoadingSplash), findsNothing);
@@ -1040,65 +1214,124 @@ void main() {
       studios.rooms = [room('a', 'Secret Stage', code: 'ABC123')];
       await open(tester);
 
-      await tester.tap(find.text('Enter Code to Join'));
+      await tester.tap(find.text('Secret Stage'));
       await settle(tester);
-      expect(find.text('Enter Room Code'), findsOneWidget);
+      expect(find.text('Enter the room code'), findsOneWidget);
 
       // Letters and numbers only, shouted.
       await tester.enterText(find.byType(TextField), 'ab-12');
       await tester.pump();
       expect(find.text('AB12'), findsOneWidget);
-      await tester.tap(find.text('Join'));
+      await tester.tap(find.text('Join room'));
       await settle(tester);
-      expect(find.text('Enter Room Code'), findsOneWidget);
+      expect(find.text('Enter the room code'), findsOneWidget);
+      expect(studios.calls.where((c) => c.startsWith('join')), isEmpty);
 
       await tester.enterText(find.byType(TextField), 'ab12cd9');
       await tester.pump();
       expect(find.text('AB12CD'), findsOneWidget);
-      await tester.tap(find.text('Join'));
+      await tester.tap(find.text('Join room'));
       await settle(tester);
-      expect(find.text('Enter Room Code'), findsNothing);
+      expect(find.text('Enter the room code'), findsNothing);
       // The code the guest typed is the key.
       expect(studios.calls, contains('join a AB12CD'));
       expect(find.text('karaoke a - AB12CD -'), findsOneWidget);
     });
 
-    screenTest('Cancel leaves the code dialog without joining', (tester) async {
+    screenTest('a wrong code keeps the sheet open and says so beside the field', (tester) async {
+      setUpFakes();
+      studios.rooms = [room('a', 'Secret Stage', code: 'ABC123')];
+      studios.joinFailure = ApiException(
+        message: 'Invalid key',
+        kind: ApiErrorKind.server,
+        statusCode: 403,
+      );
+      await open(tester);
+
+      await tester.tap(find.text('Secret Stage'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'RAP12X');
+      await tester.pump();
+      await tester.tap(find.text('Join room'));
+      await settle(tester);
+
+      expect(find.text('Enter the room code'), findsOneWidget);
+      expect(find.text("That code didn't match. Check it with the host."), findsOneWidget);
+      // No toast, no cover, and the code is still there to fix.
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(CollabLoadingSplash), findsNothing);
+      expect(find.text('RAP12X'), findsOneWidget);
+
+      // Fixing it clears the message, and the right code gets in.
+      await tester.enterText(find.byType(TextField), 'ABC12');
+      await tester.pump();
+      expect(find.textContaining("didn't match"), findsNothing);
+
+      studios.joinFailure = null;
+      await tester.enterText(find.byType(TextField), 'ABC123');
+      await tester.pump();
+      await tester.tap(find.text('Join room'));
+      await settle(tester);
+      expect(find.text('karaoke a - ABC123 -'), findsOneWidget);
+    });
+
+    screenTest('any other join failure is said in the sheet too', (tester) async {
+      setUpFakes();
+      studios.rooms = [room('a', 'Secret Stage', code: 'ABC123')];
+      studios.joinFailure = ApiException(message: 'Room is full', kind: ApiErrorKind.server);
+      await open(tester);
+
+      await tester.tap(find.text('Secret Stage'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'ABC123');
+      await tester.pump();
+      await tester.tap(find.text('Join room'));
+      await settle(tester);
+
+      expect(find.text('Enter the room code'), findsOneWidget);
+      expect(find.text('Room is full'), findsOneWidget);
+    });
+
+    screenTest('Cancel leaves the code sheet without joining', (tester) async {
       setUpFakes();
       studios.rooms = [room('a', 'Secret Stage', code: 'ABC123')];
       await open(tester);
 
-      await tester.tap(find.text('Enter Code to Join'));
+      await tester.tap(find.text('Secret Stage'));
       await settle(tester);
       await tester.tap(find.text('Cancel'));
       await settle(tester);
-      expect(find.text('Enter Room Code'), findsNothing);
+      expect(find.text('Enter the room code'), findsNothing);
       expect(studios.calls.where((c) => c.startsWith('join')), isEmpty);
     });
 
-    screenTest('the host of a private room does not need the code', (tester) async {
+    screenTest('the host of a private room resumes it without the code', (tester) async {
       setUpFakes();
       studios.rooms = [room('a', 'My Private', code: 'ABC123', ownerId: 'me', owner: 'mina')];
       await open(tester);
 
-      await tester.tap(find.text('Enter Code to Join'));
+      await tester.tap(find.text('Resume'));
       await settle(tester);
-      expect(find.text('Enter Room Code'), findsNothing);
+      expect(find.text('Enter the room code'), findsNothing);
       // Their own room's code goes in for them.
       expect(studios.calls, contains('join a ABC123'));
       expect(find.text('karaoke a - ABC123 -'), findsOneWidget);
     });
 
-    screenTest('only the host can delete, after confirming, and the list refreshes', (
-      tester,
-    ) async {
+    screenTest('only the host can delete, from the ⋯ menu, after confirming', (tester) async {
       setUpFakes();
       studios.rooms = [room('r9', 'My Room', ownerId: 'me', owner: 'mina')];
       await open(tester);
 
-      await tester.tap(find.bySemanticsLabel('Delete room My Room'));
-      await settle(tester);
-      expect(find.text('Delete Room'), findsOneWidget);
+      Future<void> askToDelete() async {
+        await tester.tap(find.byTooltip('More options for My Room'));
+        await settle(tester);
+        await tester.tap(find.text('Delete room'));
+        await settle(tester);
+      }
+
+      await askToDelete();
+      expect(find.text('Delete this room?'), findsOneWidget);
 
       // Cancel changes nothing.
       await tester.tap(find.text('Cancel'));
@@ -1106,8 +1339,7 @@ void main() {
       expect(studios.calls, isNot(contains('close r9')));
 
       studios.rooms = const [];
-      await tester.tap(find.bySemanticsLabel('Delete room My Room'));
-      await settle(tester);
+      await askToDelete();
       await tester.tap(find.text('Delete'));
       await settle(tester);
       await tester.pump(const Duration(milliseconds: 600));
@@ -1124,7 +1356,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
 
-      await tester.tap(find.bySemanticsLabel('Delete room My Room'));
+      await tester.tap(find.byTooltip('More options for My Room'));
+      await settle(tester);
+      await tester.tap(find.text('Delete room'));
       await settle(tester);
       await tester.tap(find.text('Delete'));
       await settle(tester);
@@ -1133,28 +1367,46 @@ void main() {
     });
 
     group('create', () {
+      final dynamite = track('1', title: 'Dynamite', artist: 'BTS');
+      final butter = track('2', title: 'Butter', artist: 'BTS');
+
       Future<void> openCreate(WidgetTester tester) async {
         await open(tester);
-        await tester.tap(find.text('Create Room'));
+        // The tab; the empty list's button says the same.
+        await tester.tap(find.text('Start a room').first);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
       }
 
-      screenTest('says what is missing instead of creating', (tester) async {
+      Future<void> pickInForm(WidgetTester tester, List<Track> songs) async {
+        pickerResult = songs;
+        await tester.tap(find.text('Pick songs'));
+        await settle(tester);
+        await tester.tap(find.text('pick'));
+        await settle(tester);
+      }
+
+      screenTest('starts off until there are songs and a name, and says which is missing', (
+        tester,
+      ) async {
         setUpFakes();
         await openCreate(tester);
-        expect(find.text('Create Collab Room'), findsOneWidget);
+        expect(find.text('Pick a song and name your room to start'), findsOneWidget);
 
-        await tester.tap(find.text('Create Collab Room'));
+        await tester.tap(find.text('Start room'));
         await settle(tester);
-        expect(find.textContaining('Collab Name Required'), findsOneWidget);
-
-        // A name alone isn't enough: still "Create Collab Room".
-        await tester.enterText(find.byType(TextField), '  Karaoke Night  ');
-        await tester.tap(find.text('Create Collab Room'));
-        await settle(tester);
-        expect(find.textContaining('Room Type Required'), findsOneWidget);
         expect(studios.calls.where((c) => c.startsWith('create')), isEmpty);
+
+        await tester.enterText(find.byType(TextField), '  Karaoke Night  ');
+        await tester.pump();
+        expect(find.text('Pick a song to start'), findsOneWidget);
+        await tester.tap(find.text('Start room'));
+        await settle(tester);
+        expect(studios.calls.where((c) => c.startsWith('create')), isEmpty);
+
+        await tester.enterText(find.byType(TextField), '   ');
+        await pickInForm(tester, [dynamite]);
+        expect(find.text('Name your room to start'), findsOneWidget);
       });
 
       screenTest('counts the name up to 30 characters', (tester) async {
@@ -1167,35 +1419,52 @@ void main() {
         expect(find.text('30/30'), findsOneWidget);
       });
 
-      screenTest('a public room opens its overview with no code', (tester) async {
+      screenTest('the song slot opens the picker and shows the picks', (tester) async {
         setUpFakes();
         await openCreate(tester);
 
+        await pickInForm(tester, [dynamite, butter]);
+        expect(find.text('Dynamite'), findsOneWidget);
+        expect(find.text('BTS · +1 up next'), findsOneWidget);
+
+        // Change reopens it on the picks so far.
+        await tester.tap(find.text('Change'));
+        await settle(tester);
+        expect(find.text('song list 2'), findsOneWidget);
+      });
+
+      screenTest('a public room, the default, opens room-ready with its name and songs', (
+        tester,
+      ) async {
+        setUpFakes();
+        await openCreate(tester);
+
+        await pickInForm(tester, [dynamite, butter]);
         await tester.enterText(find.byType(TextField), '  Karaoke Night  ');
-        await tester.tap(find.text('Public Collab'));
         await tester.pump();
-        expect(find.text('Create Collab'), findsOneWidget);
-        await tester.tap(find.text('Create Collab'));
+        expect(find.text('You can add more songs from inside the room'), findsOneWidget);
+        await tester.tap(find.text('Start room'));
         await settle(tester);
 
         expect(studios.calls, contains('create Karaoke Night -'));
-        expect(find.text('overview new1 null'), findsOneWidget);
+        expect(find.text('overview new1 null Karaoke Night 2'), findsOneWidget);
       });
 
       screenTest('a private room is made with a six-character code, passed on', (tester) async {
         setUpFakes();
         await openCreate(tester);
 
+        await pickInForm(tester, [dynamite]);
         await tester.enterText(find.byType(TextField), 'Secret Stage');
-        await tester.tap(find.text('Private Collab'));
+        await tester.tap(find.text('Private'));
         await tester.pump();
-        await tester.tap(find.text('Create Collab'));
+        await tester.tap(find.text('Start room'));
         await settle(tester);
 
         final create = studios.calls.singleWhere((c) => c.startsWith('create'));
         final code = create.split(' ').last;
         expect(code, matches(RegExp(r'^[A-Z0-9]{6}$')));
-        expect(find.text('overview new1 $code'), findsOneWidget);
+        expect(find.text('overview new1 $code Secret Stage 1'), findsOneWidget);
       });
 
       screenTest('covers the screen while the room is made', (tester) async {
@@ -1204,17 +1473,17 @@ void main() {
         await openCreate(tester);
         expect(find.byType(CollabLoadingSplash), findsNothing);
 
+        await pickInForm(tester, [dynamite]);
         await tester.enterText(find.byType(TextField), 'Karaoke Night');
-        await tester.tap(find.text('Public Collab'));
         await tester.pump();
-        await tester.tap(find.text('Create Collab'));
+        await tester.tap(find.text('Start room'));
         await tester.pump();
         expect(find.byType(CollabLoadingSplash), findsOneWidget);
 
         studios.createGate!.complete();
         await settle(tester);
         expect(find.byType(CollabLoadingSplash), findsNothing);
-        expect(find.text('overview new1 null'), findsOneWidget);
+        expect(find.text('overview new1 null Karaoke Night 1'), findsOneWidget);
       });
 
       screenTest('a failed create stays put and says why', (tester) async {
@@ -1222,15 +1491,15 @@ void main() {
         studios.failure = ApiException(message: 'Name taken', kind: ApiErrorKind.server);
         await openCreate(tester);
 
+        await pickInForm(tester, [dynamite]);
         await tester.enterText(find.byType(TextField), 'Karaoke Night');
-        await tester.tap(find.text('Public Collab'));
         await tester.pump();
-        await tester.tap(find.text('Create Collab'));
+        await tester.tap(find.text('Start room'));
         await settle(tester);
 
         expect(find.text('Name taken'), findsOneWidget);
         expect(find.byType(CollabLoadingSplash), findsNothing);
-        expect(find.text('Create Collab'), findsOneWidget);
+        expect(find.text('Start room'), findsOneWidget);
       });
     });
   });
@@ -1337,10 +1606,10 @@ void main() {
   });
 
   test('route helpers leave out empty params', () {
-    expect(Routes.collabSongListLocation(), Routes.collabSongList);
+    expect(Routes.collabRoomOverviewLocation(), Routes.collabRoomOverview);
     expect(
-      Routes.collabSongListLocation(roomId: 'r', inviteCode: ''),
-      '${Routes.collabSongList}?roomId=r',
+      Routes.collabRoomOverviewLocation(roomId: 'r', inviteCode: '', roomName: 'Night Owls'),
+      '${Routes.collabRoomOverview}?roomId=r&roomName=Night+Owls',
     );
     expect(
       Routes.collabLobbyLocation(songTitle: 'S', artist: 'A', inviteCode: 'C', userRole: 'singer'),

@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../../ds/chumme_theme.dart';
+import '../../../../ds/dialogs.dart';
+import '../../../../ds/sheets.dart';
 import '../../../../ds/tokens.dart';
 import '../../../../ds/widgets/widgets.dart';
 import '../../data/studio_events.dart';
@@ -259,9 +261,9 @@ class _RecordingHeaderState extends State<RecordingHeader> {
 
   void _showParticipants() {
     unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
+      showChummeSheet<void>(
+        context,
+        maxHeightFactor: 0.6,
         builder: (_) => ParticipantsSheet(participants: widget.participants),
       ),
     );
@@ -269,8 +271,9 @@ class _RecordingHeaderState extends State<RecordingHeader> {
 
   void _showMenu() {
     unawaited(
-      showDialog<void>(
-        context: context,
+      showChummeDialog<void>(
+        context,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40),
         builder: (dialogContext) => _ActionsMenu(
           participantCount: widget.participants.length,
           canPreview: widget.canPreview,
@@ -408,7 +411,7 @@ class _ActionsMenuState extends State<_ActionsMenu> {
                             Text(
                               subtitle,
                               style: t.bodySmall?.copyWith(
-                                fontSize: 12,
+                                fontSize: ChummeType.bodySm,
                                 color: c.textPrimary.withValues(alpha: 0.5),
                               ),
                             ),
@@ -427,96 +430,90 @@ class _ActionsMenuState extends State<_ActionsMenu> {
       action();
     }
 
-    return Dialog(
-      backgroundColor: c.surfaceCard,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 40),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ChummeRadius.md)),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: ChummeSpace.s2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.canPreview)
-              item(
-                icon: PhosphorIconsBold.playCircle,
-                title: 'Preview',
-                semanticLabel: widget.isPreviewing ? 'Preparing preview' : 'Preview recording',
-                leading: widget.isPreviewing
-                    ? SizedBox.square(
-                        dimension: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: c.brandPrimary),
-                      )
-                    : null,
-                onTap: widget.isPreviewing ? null : () => then(widget.onPreview),
-              ),
-            if (widget.onDeleteLastTake != null)
-              item(
-                icon: PhosphorIconsBold.arrowUUpLeft,
-                title: 'Delete last take',
-                semanticLabel: 'Delete last take. Keeps your earlier takes',
-                onTap: () => then(widget.onDeleteLastTake!),
-              ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: ChummeSpace.s2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.canPreview)
             item(
-              icon: PhosphorIconsBold.users,
-              title: 'Participants (${widget.participantCount})',
-              semanticLabel: 'Participants, ${widget.participantCount} in room',
-              onTap: () => then(widget.onShowParticipants),
+              icon: PhosphorIconsBold.playCircle,
+              title: 'Preview',
+              semanticLabel: widget.isPreviewing ? 'Preparing preview' : 'Preview recording',
+              leading: widget.isPreviewing
+                  ? SizedBox.square(
+                      dimension: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: c.brandPrimary),
+                    )
+                  : null,
+              onTap: widget.isPreviewing ? null : () => then(widget.onPreview),
             ),
-            if (widget.studioId != null)
-              item(
-                icon: PhosphorIconsBold.shareNetwork,
-                title: 'Share Room',
-                subtitle: hasCode ? 'Send an invite link & code' : 'Send an invite link',
-                semanticLabel:
-                    'Share room. ${hasCode ? 'Sends an invite link and room code' : 'Sends an invite link'}',
-                onTap: () {
-                  final studioId = widget.studioId!;
-                  Navigator.of(context).pop();
-                  if (!widget.shareContext.mounted) return;
-                  unawaited(
-                    showShareInviteSheet(
-                      widget.shareContext,
-                      inviteUrl: studioInviteUrl(studioId, inviteCode: code),
-                      inviteCode: code,
-                    ),
-                  );
-                },
-              ),
-            if (hasCode)
-              item(
-                icon: PhosphorIconsBold.key,
-                title: _codeCopied ? 'Code Copied!' : 'Room Code',
-                semanticLabel: _codeCopied
-                    ? 'Room code copied'
-                    : 'Room code $code. Copy to clipboard',
-                onTap: _copyCode,
-                body: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_codeCopied ? 'Code Copied!' : 'Room Code', style: t.titleSmall),
-                    Text(
-                      code,
-                      style: t.titleLarge?.copyWith(
-                        fontSize: 18,
-                        color: c.brandPrimary,
-                        letterSpacing: 3,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          if (widget.onDeleteLastTake != null)
             item(
-              icon: PhosphorIconsBold.x,
-              title: 'Cancel',
-              semanticLabel: 'Close menu',
-              color: c.textPrimary.withValues(alpha: 0.5),
-              last: true,
-              onTap: () => Navigator.of(context).pop(),
+              icon: PhosphorIconsBold.arrowUUpLeft,
+              title: 'Delete last take',
+              semanticLabel: 'Delete last take. Keeps your earlier takes',
+              onTap: () => then(widget.onDeleteLastTake!),
             ),
-          ],
-        ),
+          item(
+            icon: PhosphorIconsBold.users,
+            title: 'Participants (${widget.participantCount})',
+            semanticLabel: 'Participants, ${widget.participantCount} in room',
+            onTap: () => then(widget.onShowParticipants),
+          ),
+          if (widget.studioId != null)
+            item(
+              icon: PhosphorIconsBold.shareNetwork,
+              title: 'Share Room',
+              subtitle: hasCode ? 'Send an invite link & code' : 'Send an invite link',
+              semanticLabel:
+                  'Share room. ${hasCode ? 'Sends an invite link and room code' : 'Sends an invite link'}',
+              onTap: () {
+                final studioId = widget.studioId!;
+                Navigator.of(context).pop();
+                if (!widget.shareContext.mounted) return;
+                unawaited(
+                  showShareInviteSheet(
+                    widget.shareContext,
+                    inviteUrl: studioInviteUrl(studioId, inviteCode: code),
+                    inviteCode: code,
+                  ),
+                );
+              },
+            ),
+          if (hasCode)
+            item(
+              icon: PhosphorIconsBold.key,
+              title: _codeCopied ? 'Code Copied!' : 'Room Code',
+              semanticLabel: _codeCopied
+                  ? 'Room code copied'
+                  : 'Room code $code. Copy to clipboard',
+              onTap: _copyCode,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_codeCopied ? 'Code Copied!' : 'Room Code', style: t.titleSmall),
+                  Text(
+                    code,
+                    style: t.titleLarge?.copyWith(
+                      fontSize: ChummeType.subtitle,
+                      color: c.brandPrimary,
+                      letterSpacing: 3,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          item(
+            icon: PhosphorIconsBold.x,
+            title: 'Cancel',
+            semanticLabel: 'Close menu',
+            color: c.textPrimary.withValues(alpha: 0.5),
+            last: true,
+            onTap: () => Navigator.of(context).pop(),
+          ),
+        ],
       ),
     );
   }
@@ -533,101 +530,98 @@ class ParticipantsSheet extends StatelessWidget {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
 
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  'In This Room (${participants.length})',
-                  style: t.titleLarge?.copyWith(fontSize: 18),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              'In This Room (${participants.length})',
+              style: t.titleLarge?.copyWith(fontSize: ChummeType.subtitle),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (participants.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Center(
+                child: Column(
+                  spacing: 12,
+                  children: [
+                    Icon(
+                      PhosphorIconsRegular.users,
+                      size: 40,
+                      color: c.textPrimary.withValues(alpha: 0.3),
+                    ),
+                    Text(
+                      'No one else is here yet',
+                      style: t.bodyMedium?.copyWith(color: c.textSecondary),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
-              if (participants.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 32),
-                  child: Center(
-                    child: Column(
-                      spacing: 12,
-                      children: [
-                        Icon(
-                          PhosphorIconsRegular.users,
-                          size: 40,
-                          color: c.textPrimary.withValues(alpha: 0.3),
-                        ),
-                        Text(
-                          'No one else is here yet',
-                          style: t.bodyMedium?.copyWith(color: c.textSecondary),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: participants.length,
-                    itemBuilder: (_, i) {
-                      final p = participants[i];
-                      return Semantics(
-                        label: '${p.name}${p.isRecording ? ', recording' : ''}',
-                        excludeSemantics: true,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Row(
-                            spacing: 12,
-                            children: [
-                              ChummeAvatar(src: p.avatarUrl, name: p.name, size: 40),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      p.name,
-                                      style: t.titleSmall?.copyWith(fontWeight: FontWeight.w500),
-                                    ),
-                                    if (p.isRecording)
-                                      Row(
-                                        spacing: 4,
-                                        children: [
-                                          Container(
-                                            width: 6,
-                                            height: 6,
-                                            decoration: const BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: ChummePalette.coral400,
-                                            ),
-                                          ),
-                                          Text(
-                                            'Recording',
-                                            style: t.labelSmall?.copyWith(
-                                              color: ChummePalette.coral400,
-                                              letterSpacing: 0,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                  ],
+            )
+          else
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: participants.length,
+                itemBuilder: (_, i) {
+                  final p = participants[i];
+                  return Semantics(
+                    label: '${p.name}${p.isRecording ? ', recording' : ''}',
+                    excludeSemantics: true,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        spacing: 12,
+                        children: [
+                          ChummeAvatar(src: p.avatarUrl, name: p.name, size: 40),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  p.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: t.titleSmall?.copyWith(fontWeight: FontWeight.w500),
                                 ),
-                              ),
-                            ],
+                                if (p.isRecording)
+                                  Row(
+                                    spacing: 4,
+                                    children: [
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: const BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: ChummePalette.coral400,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Recording',
+                                        style: t.labelSmall?.copyWith(
+                                          color: ChummePalette.coral400,
+                                          letterSpacing: 0,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-            ],
-          ),
-        ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -68,6 +68,7 @@ class _VerifyOtpScreenState extends ConsumerState<VerifyOtpScreen> {
   }
 
   Future<void> _verify() async {
+    if (_busy) return;
     final code = _code.text;
     if (code.length != AuthLimits.otpLength) {
       return setState(() => _error = 'Please enter the complete code');

@@ -98,7 +98,9 @@ class _NetworkBannerState extends ConsumerState<NetworkBanner> with SingleTicker
     final label = phase == _Phase.offline
         ? ChummeNetworkBanner.offlineLabel
         : ChummeNetworkBanner.onlineLabel;
-    unawaited(SemanticsService.sendAnnouncement(View.of(context), label, Directionality.of(context)));
+    unawaited(
+      SemanticsService.sendAnnouncement(View.of(context), label, Directionality.of(context)),
+    );
   }
 
   void _hide() {

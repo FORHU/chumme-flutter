@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
+import '../../../../ds/tokens.dart';
+
 /// YouTube's iframe player inside a chat bubble (RN `react-native-youtube-iframe`).
 /// Autoplays unless [silenced]; pauses and mutes while a voice note owns the
 /// room's audio, and resumes after.
@@ -69,7 +71,7 @@ class _YouTubeInlinePlayerState extends State<YouTubeInlinePlayer> {
   Widget build(BuildContext context) => YoutubePlayer(
     controller: _controller,
     aspectRatio: widget.aspectRatio,
-    backgroundColor: Colors.black,
+    backgroundColor: ChummePalette.black,
     // A vertical drag on the player must scroll the chat, not go fullscreen.
     enableFullScreenOnVerticalDrag: false,
     autoFullScreen: false,

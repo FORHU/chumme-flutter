@@ -2,21 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../../ds/chumme_theme.dart';
+import '../../../../ds/sheets.dart';
 import '../../../../ds/tokens.dart';
 import '../../../../ds/widgets/widgets.dart';
 
 /// Opens a create form as a bottom sheet that rides above the keyboard
 /// (RN's centred `Modal` card). Returns what the form pops with.
-Future<T?> showFormSheet<T>(BuildContext context, WidgetBuilder builder) => showModalBottomSheet<T>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  builder: (context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: builder(context),
-  ),
-);
+Future<T?> showFormSheet<T>(BuildContext context, WidgetBuilder builder) =>
+    showChummeSheet<T>(context, builder: builder);
 
 /// The frame every create form shares: title with close, scrolling fields,
 /// and the submit button pinned under them.

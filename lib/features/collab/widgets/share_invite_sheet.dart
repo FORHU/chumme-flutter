@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/sheets.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 
@@ -30,11 +31,8 @@ Future<void> showShareInviteSheet(
   BuildContext context, {
   required String inviteUrl,
   String? inviteCode,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
+}) => showChummeSheet<void>(
+  context,
   builder: (_) => _ShareInvite(inviteUrl: inviteUrl, inviteCode: inviteCode ?? ''),
 );
 
@@ -131,7 +129,7 @@ class _ShareInviteState extends State<_ShareInvite> {
                     'ROOM CODE',
                     style: t.bodySmall?.copyWith(
                       color: c.textSecondary,
-                      fontSize: 12,
+                      fontSize: ChummeType.bodySm,
                       letterSpacing: 1,
                     ),
                   ),
@@ -141,13 +139,16 @@ class _ShareInviteState extends State<_ShareInvite> {
                     style: t.displayMedium?.copyWith(
                       color: c.brandPrimary,
                       letterSpacing: 4,
-                      fontSize: 44,
+                      fontSize: ChummeType.displayXl,
                     ),
                   ),
                   const SizedBox(height: ChummeSpace.s2),
                   Text(
                     'Share this code with your friends',
-                    style: t.bodySmall?.copyWith(color: c.textSecondary, fontSize: 12),
+                    style: t.bodySmall?.copyWith(
+                      color: c.textSecondary,
+                      fontSize: ChummeType.bodySm,
+                    ),
                   ),
                 ],
               ),

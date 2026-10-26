@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../ds/dialogs.dart';
+import '../../../ds/toast.dart';
 import '../data/moderation_models.dart';
 import '../providers/blocked_users_provider.dart';
 
@@ -57,10 +58,10 @@ Future<bool> _run(
   final messenger = ScaffoldMessenger.maybeOf(context);
   try {
     await action();
-    messenger?.showSnackBar(SnackBar(content: Text(done)));
+    messenger?.toast(done);
     return true;
   } on ApiException catch (e) {
-    messenger?.showSnackBar(SnackBar(content: Text('$failed. ${e.message}')));
+    messenger?.toast('$failed. ${e.message}');
     return false;
   }
 }
