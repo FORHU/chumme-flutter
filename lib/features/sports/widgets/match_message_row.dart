@@ -68,7 +68,7 @@ class MatchMessageRow extends StatelessWidget {
                     fontSize: ChummeType.caption,
                     fontWeight: FontWeight.w700,
                     // A dark club colour alone would vanish on this ground.
-                    color: Color.lerp(accent, ChummePalette.white, 0.4),
+                    color: Color.lerp(accent, c.textPrimary, 0.4),
                   ),
                 ),
               ),
@@ -119,7 +119,9 @@ class _TextBubble extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: ChummePalette.grey910,
+        color: Theme.brightnessOf(context) == Brightness.light
+            ? c.surfaceCardHover
+            : ChummePalette.grey910,
         borderRadius: BorderRadius.circular(12),
         border: Border(left: BorderSide(color: accent, width: 3)),
       ),
@@ -142,7 +144,7 @@ class _SystemLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final goal = text.toUpperCase().contains('GOAL');
-    final tone = goal ? ChummePalette.gold400 : c.textMuted;
+    final tone = goal ? c.biasGold : c.textMuted;
     final rule = Expanded(child: Container(height: 1, color: c.hairlineLight));
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3, vertical: ChummeSpace.s3),

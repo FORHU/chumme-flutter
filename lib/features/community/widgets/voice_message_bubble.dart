@@ -63,9 +63,9 @@ class VoiceMessageBubble extends ConsumerWidget {
     void toggle() => ref.read(voicePlaybackProvider.notifier).toggle(messageId, url!);
 
     final Widget glyph = switch (status) {
-      VoiceStatus.loading => const SizedBox.square(
+      VoiceStatus.loading => SizedBox.square(
         dimension: 18,
-        child: CircularProgressIndicator(strokeWidth: 2, color: ChummePalette.white),
+        child: CircularProgressIndicator(strokeWidth: 2, color: c.textPrimary),
       ),
       VoiceStatus.failed => const Icon(PhosphorIconsBold.arrowClockwise, size: 18),
       VoiceStatus.playing => const Icon(PhosphorIconsFill.pause, size: 18),
@@ -157,7 +157,7 @@ class VoiceMessageBubble extends ConsumerWidget {
                           progress: progress,
                           played: tint == null
                               ? c.brandPrimary
-                              : Color.lerp(tint, ChummePalette.white, 0.5)!,
+                              : Color.lerp(tint, c.textPrimary, 0.5)!,
                           unplayed: tint == null
                               ? c.brandPrimary.withValues(alpha: 0.45)
                               : c.textPrimary.withValues(alpha: 0.38),

@@ -160,6 +160,15 @@ abstract final class ChummePalette {
   static const red500 = Color(0xFFFF4B2B);
   static const rose500 = Color(0xFFFF416C);
 
+  // ── Light theme ──
+  // Warm paper grounds under white cards, and a lavender wash for the cosmos.
+  static const paper50 = Color(0xFFFBF5F7);
+  static const paper100 = Color(0xFFF6EDF0);
+  static const paper200 = Color(0xFFF0E1E7);
+  static const lavender100 = Color(0xFFF1E6F7);
+  static const lavender200 = Color(0xFFE3D0EF);
+  static const lavender300 = Color(0xFFC9A8E0);
+
   /// No colour: a clear fill, border or barrier.
   static const transparent = Color(0x00000000);
 

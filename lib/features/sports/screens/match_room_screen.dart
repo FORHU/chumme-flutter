@@ -344,7 +344,7 @@ class _EmptyRoom extends StatelessWidget {
               child: Icon(
                 error == null ? PhosphorIconsFill.microphoneStage : PhosphorIconsRegular.cloudSlash,
                 size: 32,
-                color: Color.lerp(tone, ChummePalette.white, 0.5),
+                color: Color.lerp(tone, c.textPrimary, 0.5),
               ),
             ),
             Text(

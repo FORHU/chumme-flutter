@@ -11,6 +11,9 @@ abstract final class StorageKeys {
   static const privacySettings = 'PRIVACY_SETTINGS';
   static const chatLanguage = 'CHAT_LANGUAGE';
 
+  /// Light or dark, as chosen on the Profile tab. Flutter only; RN is dark-only.
+  static const themeMode = 'THEME_MODE';
+
   /// The league chip last picked on the Sports tab (RN uses this exact key,
   /// outside `constants/StorageKeys.ts`).
   static const sportsSelectedLeague = 'sports_selected_league';

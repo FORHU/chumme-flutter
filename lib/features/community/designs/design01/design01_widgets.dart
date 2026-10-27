@@ -25,6 +25,7 @@ class D1TagChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final d1 = D1Colors.of(context);
     return SizedBox(
       height: 34,
       child: ListView.separated(
@@ -36,8 +37,11 @@ class D1TagChips extends StatelessWidget {
           final tag = i == 0 ? null : tags[i - 1];
           final on = tag == selected;
           return Material(
-            color: on ? D1Colors.text : D1Colors.raised,
-            borderRadius: BorderRadius.circular(17),
+            color: on ? d1.text : d1.raised,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(17),
+              side: BorderSide(color: on ? ChummePalette.transparent : d1.chipEdge),
+            ),
             child: InkWell(
               borderRadius: BorderRadius.circular(17),
               onTap: () => onSelect(tag),
@@ -51,16 +55,14 @@ class D1TagChips extends StatelessWidget {
                       height: 8,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: tag == null
-                            ? (on ? D1Colors.onText : D1Colors.text)
-                            : tagColor(tags, tag),
+                        color: tag == null ? (on ? d1.onText : d1.text) : tagColor(tags, tag),
                       ),
                     ),
                     const SizedBox(width: 7),
                     Text(
                       tag ?? 'All',
                       style: TextStyle(
-                        color: on ? D1Colors.onText : D1Colors.text,
+                        color: on ? d1.onText : d1.text,
                         fontSize: ChummeType.bodySm,
                         fontWeight: FontWeight.w700,
                       ),
@@ -70,7 +72,7 @@ class D1TagChips extends StatelessWidget {
                       Text(
                         '$n',
                         style: TextStyle(
-                          color: (on ? D1Colors.onText : D1Colors.text).withValues(alpha: 0.6),
+                          color: (on ? d1.onText : d1.text).withValues(alpha: 0.6),
                           fontSize: ChummeType.bodySm,
                           fontWeight: FontWeight.w700,
                         ),
@@ -102,15 +104,22 @@ class D1MapButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final d1 = D1Colors.of(context);
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: D1Colors.raised,
-        borderRadius: BorderRadius.circular(14),
+        color: d1.raised,
+        // Light: a white square on a pale globe needs an edge and a lift.
+        elevation: d1.isLight ? 2 : 0,
+        shadowColor: d1.cardShadow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: d1.chipEdge),
+        ),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: onPressed,
-          child: SizedBox(width: 44, height: 44, child: Icon(icon, size: 22, color: D1Colors.text)),
+          child: SizedBox(width: 44, height: 44, child: Icon(icon, size: 22, color: d1.text)),
         ),
       ),
     );
@@ -144,6 +153,7 @@ class D1CircleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final d1 = D1Colors.of(context);
     final circle = point.category;
     final status = (circleTag(circle) ?? 'Community', color);
     final place = placeLabel(point);
@@ -151,18 +161,13 @@ class D1CircleCard extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
-        boxShadow: const [
-          BoxShadow(color: ChummePalette.shadow40, blurRadius: 10, offset: Offset(0, 4)),
-        ],
+        boxShadow: [BoxShadow(color: d1.cardShadow, blurRadius: 10, offset: const Offset(0, 4))],
       ),
       child: Material(
-        color: D1Colors.raised,
+        color: d1.raised,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: selected ? color : D1Colors.text.withValues(alpha: 0.06),
-            width: selected ? 1.5 : 1,
-          ),
+          side: BorderSide(color: selected ? color : d1.edge, width: selected ? 1.5 : 1),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -188,21 +193,21 @@ class D1CircleCard extends StatelessWidget {
                               circle.emojiIcon!,
                               style: const TextStyle(fontSize: ChummeType.subtitle),
                             )
-                          : Icon(circleIcon(circle), size: 19, color: D1Colors.onAccent),
+                          : Icon(circleIcon(circle), size: 19, color: d1.onAccent),
                     ),
                     const Spacer(),
                     Material(
-                      color: D1Colors.accent,
+                      color: d1.accent,
                       borderRadius: BorderRadius.circular(14),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
                         onTap: onJoin,
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                           child: Text(
                             'Join',
                             style: TextStyle(
-                              color: D1Colors.onAccent,
+                              color: d1.onAccent,
                               fontSize: ChummeType.bodySm,
                               fontWeight: FontWeight.w800,
                             ),
@@ -217,8 +222,8 @@ class D1CircleCard extends StatelessWidget {
                   circle.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: D1Colors.text,
+                  style: TextStyle(
+                    color: d1.text,
                     fontSize: ChummeType.body,
                     fontWeight: FontWeight.w800,
                   ),
@@ -227,8 +232,8 @@ class D1CircleCard extends StatelessWidget {
                   [compactMembers(circle.membersCount), if (place.isNotEmpty) place].join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: D1Colors.textMuted,
+                  style: TextStyle(
+                    color: d1.textMuted,
                     fontSize: ChummeType.caption,
                     fontWeight: FontWeight.w600,
                   ),
@@ -251,7 +256,7 @@ class D1CircleCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: tone,
+                              color: d1.ink(tone),
                               fontSize: ChummeType.caption,
                               fontWeight: FontWeight.w700,
                             ),

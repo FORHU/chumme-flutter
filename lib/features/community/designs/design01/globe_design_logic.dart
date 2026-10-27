@@ -15,7 +15,6 @@ import '../../providers/circles_providers.dart';
 import 'design01_palette.dart';
 import 'design01_widgets.dart';
 import 'minimal_globe.dart';
-import 'minimal_globe_style.dart';
 
 /// A Circles design built on [MinimalGlobe]. The screen around it owns
 /// search, create, delete and navigation; the design owns the filter, the
@@ -221,19 +220,16 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
 
   Widget globeArea(
     AsyncValue<List<RoomCategory>> categories, {
-    GlobeHeat heat = GlobeHeat.subtle,
     ValueChanged<bool>? onZoomedOutChanged,
     double lift = 0,
-    bool ripples = false,
     bool idleSpin = false,
-    bool heatHandover = false,
   }) {
     if (categories.hasError && !categories.hasValue) {
       return _message(
         'Unable to load circles',
         action: TextButton(
           onPressed: () => ref.invalidate(categoriesProvider),
-          child: const Text('Retry', style: TextStyle(color: D1Colors.accent)),
+          child: Text('Retry', style: TextStyle(color: D1Colors.of(context).accent)),
         ),
       );
     }
@@ -248,12 +244,9 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
             key: globeKey,
             points: filtered,
             colorOf: colorOf,
-            heat: heat,
             lift: lift,
             topInset: headerH,
-            ripples: ripples,
             idleSpin: idleSpin,
-            heatHandover: heatHandover,
             selectedId: selectedId,
             onSelect: (p) => pick(p),
             onLongPress: (p) => widget.onDelete(p.category),
@@ -291,7 +284,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
       children: [
         Text(
           text,
-          style: const TextStyle(color: D1Colors.textMuted, fontSize: ChummeType.body),
+          style: TextStyle(color: D1Colors.of(context).textMuted, fontSize: ChummeType.body),
         ),
         ?action,
       ],
@@ -301,23 +294,22 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
   // ── Card lists ────────────────────────────────────────────────────────────
 
   /// "See all" / "Show less": opens [expanded] into the [cardList].
-  Widget seeAllButton() => TextButton.icon(
-    onPressed: () => setState(() => expanded = !expanded),
-    iconAlignment: IconAlignment.end,
-    icon: Icon(
-      expanded ? PhosphorIconsBold.caretDown : PhosphorIconsBold.caretUp,
-      size: 14,
-      color: D1Colors.accent,
-    ),
-    label: Text(
-      expanded ? 'Show less' : 'See all',
-      style: const TextStyle(
-        color: D1Colors.accent,
-        fontSize: ChummeType.bodySm,
-        fontWeight: FontWeight.w700,
+  Widget seeAllButton() {
+    final accent = D1Colors.of(context).accent;
+    return TextButton.icon(
+      onPressed: () => setState(() => expanded = !expanded),
+      iconAlignment: IconAlignment.end,
+      icon: Icon(
+        expanded ? PhosphorIconsBold.caretDown : PhosphorIconsBold.caretUp,
+        size: 14,
+        color: accent,
       ),
-    ),
-  );
+      label: Text(
+        expanded ? 'Show less' : 'See all',
+        style: TextStyle(color: accent, fontSize: ChummeType.bodySm, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
 
   /// [points] as full-width floating cards in a list, up to just over half
   /// the screen tall, then scrolling.

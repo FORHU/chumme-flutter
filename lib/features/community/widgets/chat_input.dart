@@ -120,6 +120,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
+    final light = Theme.brightnessOf(context) == Brightness.light;
     final isOnline = ref.watch(isOnlineProvider).value ?? true;
     final recording = ref.watch(voiceRecordingProvider);
     final caption = t.bodySmall?.copyWith(color: c.textPrimary.withValues(alpha: 0.6));
@@ -165,7 +166,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                 ),
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: ChummePalette.grey920,
+                  color: light ? c.surfaceCard : ChummePalette.grey920,
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(color: c.hairlineLight),
                 ),

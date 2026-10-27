@@ -7,8 +7,11 @@ import '../data/sport_models.dart';
 import 'match_board_strip.dart';
 
 /// The board's ground: lifted off the near-black page (RN
-/// `backgrounds.secondary`). The VS badge cuts through the rail in it.
-const _boardColor = ChummePalette.grey920;
+/// `backgrounds.secondary`); a white card on the light page. The VS badge cuts
+/// through the rail in it.
+Color _boardColor(BuildContext context) => Theme.brightnessOf(context) == Brightness.light
+    ? context.chumme.colors.surfaceCard
+    : ChummePalette.grey920;
 
 /// Chrome keeps its shape: text still grows with the system setting, but past
 /// about 1.4x a one-line board pushes the messages off the screen (RN
@@ -104,7 +107,7 @@ class _MatchScoreboardState extends State<MatchScoreboard> with SingleTickerProv
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: _maxTextScale,
       child: ColoredBox(
-        color: _boardColor,
+        color: _boardColor(context),
         child: Stack(
           children: [
             // Each club's colour bleeds in from its own edge, as on the
@@ -325,7 +328,7 @@ class _ActivityBarState extends State<_ActivityBar> with TickerProviderStateMixi
                         width: _vsWidth,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: _boardColor,
+                          color: _boardColor(context),
                           borderRadius: BorderRadius.circular(_railHeight / 2),
                           border: Border.all(color: lead, width: 1.5),
                         ),
