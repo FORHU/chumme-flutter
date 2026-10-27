@@ -3,9 +3,8 @@ import 'package:flutter/physics.dart';
 
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
-import '../data/fixture_format.dart';
 import '../data/sport_models.dart';
-import 'team_crest.dart';
+import 'match_board_strip.dart';
 
 /// The board's ground: lifted off the near-black page (RN
 /// `backgrounds.secondary`). The VS badge cuts through the rail in it.
@@ -16,29 +15,9 @@ const _boardColor = ChummePalette.grey920;
 /// `MAX_FONT_SCALE`).
 const _maxTextScale = 1.4;
 
-/// One side of the board, already placed left or right.
-class _BoardSide {
-  const _BoardSide({
-    required this.team,
-    required this.color,
-    required this.goals,
-    required this.messages,
-  });
-
-  final SportTeam team;
-
-  /// The colour this side's message column uses.
-  final Color color;
-
-  /// Null before there is a score worth showing.
-  final int? goals;
-  final int messages;
-
-  String get id => team.id ?? team.espnId;
-}
-
-/// The broadcast strip at the top of a match room: names either side of the
-/// goals, the clock on the right, and the crowd noise along the bottom edge.
+/// The broadcast board at the top of a match room: crests and names either
+/// side of the goals and clock ([BoardStrip]), and the crowd noise along the
+/// bottom edge.
 /// Port of RN `modules/sports/components/MatchScoreboard.tsx`, without its
 /// spark burst.
 class MatchScoreboard extends StatefulWidget {
@@ -108,13 +87,13 @@ class _MatchScoreboardState extends State<MatchScoreboard> with SingleTickerProv
   @override
   Widget build(BuildContext context) {
     final f = widget.fixture;
-    final home = _BoardSide(
+    final home = BoardSide(
       team: f.homeTeam,
       color: widget.homeColor,
       goals: f.hasScore ? f.homeScore : null,
       messages: widget.homeMessages,
     );
-    final away = _BoardSide(
+    final away = BoardSide(
       team: f.awayTeam,
       color: widget.awayColor,
       goals: f.hasScore ? f.awayScore : null,
@@ -128,6 +107,23 @@ class _MatchScoreboardState extends State<MatchScoreboard> with SingleTickerProv
         color: _boardColor,
         child: Stack(
           children: [
+            // Each club's colour bleeds in from its own edge, as on the
+            // fixture strips, and meets the rail's seam below.
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      left.color.withValues(alpha: 0.22),
+                      ChummePalette.transparent,
+                      ChummePalette.transparent,
+                      right.color.withValues(alpha: 0.22),
+                    ],
+                    stops: const [0, 0.4, 0.6, 1],
+                  ),
+                ),
+              ),
+            ),
             Positioned.fill(
               child: IgnorePointer(
                 child: FadeTransition(
@@ -142,170 +138,12 @@ class _MatchScoreboardState extends State<MatchScoreboard> with SingleTickerProv
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _Strip(left: left, right: right, fixture: f),
+                BoardStrip(left: left, right: right, fixture: f),
                 _ActivityBar(left: left, right: right),
               ],
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Names, goals and clock. The goals sit on the true centre line: the two
-/// names share the width equally, and the padding either side leaves room
-/// for the clock on the right and mirrors it on the left.
-class _Strip extends StatelessWidget {
-  const _Strip({required this.left, required this.right, required this.fixture});
-
-  final _BoardSide left;
-  final _BoardSide right;
-  final SportFixture fixture;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.chumme.colors;
-    final t = Theme.of(context).textTheme;
-    final live = fixture.isLive;
-    final status = statusLabel(fixture);
-    final name = t.labelLarge?.copyWith(
-      fontSize: ChummeType.bodySm,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0,
-      color: c.textPrimary,
-    );
-
-    final Widget score = left.goals != null && right.goals != null
-        ? Semantics(
-            label:
-                '${left.team.displayName} ${left.goals}, ${right.team.displayName} ${right.goals}',
-            excludeSemantics: true,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: '${left.goals}'),
-                  TextSpan(
-                    text: '–',
-                    style: TextStyle(
-                      fontSize: ChummeType.subtitle,
-                      fontWeight: FontWeight.w700,
-                      color: c.textMuted,
-                    ),
-                  ),
-                  TextSpan(text: '${right.goals}'),
-                ],
-              ),
-              style: TextStyle(
-                fontSize: ChummeType.title,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.5,
-                // Gold while it can still change; plain once it's history.
-                color: live ? ChummePalette.gold400 : c.textPrimary,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          )
-        // A dash, not "vs": the rail below already says that.
-        : Semantics(
-            label: 'No score yet',
-            excludeSemantics: true,
-            child: Text(
-              '—',
-              style: TextStyle(
-                fontSize: ChummeType.subtitle,
-                fontWeight: FontWeight.w700,
-                color: c.textMuted,
-              ),
-            ),
-          );
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: ChummeSpace.s2),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 60),
-            child: Row(
-              spacing: 10,
-              children: [
-                Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    spacing: 7,
-                    children: [
-                      TeamCrest(team: left.team, size: 18),
-                      Flexible(
-                        child: Text(
-                          left.team.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: name,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                score,
-                Expanded(
-                  child: Row(
-                    spacing: 7,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          right.team.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.right,
-                          style: name,
-                        ),
-                      ),
-                      TeamCrest(team: right.team, size: 18),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (status.isNotEmpty)
-            Positioned(
-              right: 12,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 56),
-                child: Semantics(
-                  label: live ? 'Live, $status' : status,
-                  excludeSemantics: true,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 4,
-                    children: [
-                      if (live)
-                        const DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: ChummeColors.live,
-                            shape: BoxShape.circle,
-                          ),
-                          child: SizedBox.square(dimension: 6),
-                        ),
-                      Flexible(
-                        child: Text(
-                          status,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: ChummeType.caption,
-                            fontWeight: FontWeight.w700,
-                            color: live ? ChummeColors.live : c.textMuted,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -341,8 +179,8 @@ const double _popScale = 0.22;
 class _ActivityBar extends StatefulWidget {
   const _ActivityBar({required this.left, required this.right});
 
-  final _BoardSide left;
-  final _BoardSide right;
+  final BoardSide left;
+  final BoardSide right;
 
   @override
   State<_ActivityBar> createState() => _ActivityBarState();
@@ -413,7 +251,7 @@ class _ActivityBarState extends State<_ActivityBar> with TickerProviderStateMixi
 
     // A club with no previous count hasn't gained anything: that's the first
     // build after the teams changed, and nobody has said a word yet.
-    bool gained(_BoardSide s) => s.messages > (previous[s.id] ?? s.messages);
+    bool gained(BoardSide s) => s.messages > (previous[s.id] ?? s.messages);
     final l = widget.left;
     final r = widget.right;
     // Judged after the message lands, so the one that takes the lead beats.

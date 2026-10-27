@@ -15,17 +15,27 @@ import '../providers/voice_playback.dart';
 /// Changes from RN: the waveform fills in as the clip plays (RN only dims it
 /// until the first tick), tapping the waveform seeks, and while playing the
 /// label counts up instead of showing the total.
+///
+/// A match room sets [accent] to dress the bubble in its side's colour, and
+/// [dense] to fit two columns on a phone; [tailRight] says which bottom corner
+/// is squared off, as a speech bubble's tail. All three are off by default.
 class VoiceMessageBubble extends ConsumerWidget {
   const VoiceMessageBubble({
     super.key,
     required this.messageId,
     required this.note,
     required this.isOwn,
+    this.accent,
+    this.dense = false,
+    this.tailRight = false,
   });
 
   final String messageId;
   final VoiceNote note;
   final bool isOwn;
+  final Color? accent;
+  final bool dense;
+  final bool tailRight;
 
   /// RN draws 20 bars at 30% when a note has no waveform.
   static final _flat = List.filled(20, 0.3);
@@ -69,17 +79,41 @@ class VoiceMessageBubble extends ConsumerWidget {
       _ => 'Play voice message, ${_format(noteLength)}',
     };
 
+    final tint = accent;
+    // Club colours can be near-black or near-white, so the bubble only borrows
+    // them as a tint, a ring and the played part of the waveform; the glyphs
+    // and the unplayed bars stay white.
+    final BoxDecoration decoration = tint == null
+        ? BoxDecoration(
+            color: (isOwn ? ChummePalette.pinkLegacy : ChummePalette.grey600).withValues(
+              alpha: 0.3,
+            ),
+            borderRadius: BorderRadius.circular(ChummeRadius.md),
+          )
+        : BoxDecoration(
+            color: Color.alphaBlend(tint.withValues(alpha: 0.2), c.surfaceCard),
+            border: Border.all(color: tint.withValues(alpha: 0.4)),
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(ChummeRadius.md),
+              topRight: const Radius.circular(ChummeRadius.md),
+              bottomLeft: Radius.circular(tailRight ? ChummeRadius.md : 4),
+              bottomRight: Radius.circular(tailRight ? 4 : ChummeRadius.md),
+            ),
+          );
+    final playSize = dense ? 32.0 : 36.0;
+    final gap = dense ? ChummeSpace.s2 : ChummeSpace.s3;
+
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 260),
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: (isOwn ? ChummePalette.pinkLegacy : ChummePalette.grey600).withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(ChummeRadius.md),
-        ),
+        decoration: decoration,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3, vertical: 10),
+          padding: EdgeInsets.symmetric(
+            horizontal: dense ? ChummeSpace.s2 : ChummeSpace.s3,
+            vertical: dense ? ChummeSpace.s2 : 10,
+          ),
           child: Row(
-            spacing: ChummeSpace.s3,
+            spacing: gap,
             children: [
               Semantics(
                 button: true,
@@ -87,13 +121,15 @@ class VoiceMessageBubble extends ConsumerWidget {
                 label: semantic,
                 excludeSemantics: true,
                 child: Material(
-                  color: ChummePalette.pinkLegacy.withValues(alpha: canPlay ? 0.6 : 0.25),
+                  color: tint == null
+                      ? ChummePalette.pinkLegacy.withValues(alpha: canPlay ? 0.6 : 0.25)
+                      : Color.alphaBlend(tint.withValues(alpha: canPlay ? 0.55 : 0.2), c.bgCanvas),
                   shape: const CircleBorder(),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     onTap: canPlay ? toggle : null,
                     child: SizedBox.square(
-                      dimension: 36,
+                      dimension: playSize,
                       child: IconTheme(
                         data: IconThemeData(
                           color: c.textPrimary.withValues(alpha: canPlay ? 1 : 0.5),
@@ -115,12 +151,16 @@ class VoiceMessageBubble extends ConsumerWidget {
                                 .read(voicePlaybackProvider.notifier)
                                 .seek(messageId, d.localPosition.dx / box.maxWidth, noteLength),
                       child: CustomPaint(
-                        size: Size(box.maxWidth, 32),
+                        size: Size(box.maxWidth, dense ? 28 : 32),
                         painter: _WaveformPainter(
                           values: note.waveform.isEmpty ? _flat : note.waveform,
                           progress: progress,
-                          played: c.brandPrimary,
-                          unplayed: c.brandPrimary.withValues(alpha: 0.45),
+                          played: tint == null
+                              ? c.brandPrimary
+                              : Color.lerp(tint, ChummePalette.white, 0.5)!,
+                          unplayed: tint == null
+                              ? c.brandPrimary.withValues(alpha: 0.45)
+                              : c.textPrimary.withValues(alpha: 0.38),
                         ),
                       ),
                     ),
@@ -128,12 +168,12 @@ class VoiceMessageBubble extends ConsumerWidget {
                 ),
               ),
               ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 36),
+                constraints: BoxConstraints(minWidth: dense ? 30 : 36),
                 child: Text(
                   _format(label),
                   textAlign: TextAlign.right,
                   style: t.labelSmall?.copyWith(
-                    fontSize: ChummeType.bodySm,
+                    fontSize: dense ? 12 : ChummeType.bodySm,
                     fontWeight: FontWeight.w400,
                     letterSpacing: 0,
                     color: c.textPrimary,
