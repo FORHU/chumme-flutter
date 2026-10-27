@@ -4,8 +4,8 @@ import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../data/fixture_format.dart';
 
-/// Yesterday / Today / Upcoming, as a segmented pill. Today carries a live
-/// dot while anything is live.
+/// Yesterday / Today / Upcoming, as a segmented pill. A highlight slides to
+/// the chosen day; Today carries a live dot while anything is live.
 class DayTabs extends StatelessWidget {
   const DayTabs({super.key, required this.selected, required this.onSelect, this.anyLive = false});
 
@@ -16,6 +16,10 @@ class DayTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
+    final days = FixtureDay.values;
+    // Aligns the highlight over the chosen third: -1, 0, 1 for three days.
+    final x = days.length < 2 ? 0.0 : -1 + 2 * selected.index / (days.length - 1);
+    final duration = MediaQuery.disableAnimationsOf(context) ? Duration.zero : ChummeMotion.state;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Container(
@@ -25,17 +29,39 @@ class DayTabs extends StatelessWidget {
           borderRadius: BorderRadius.circular(ChummeRadius.pill),
           border: Border.all(color: c.textPrimary.withValues(alpha: 0.06)),
         ),
-        child: Row(
+        child: Stack(
           children: [
-            for (final day in FixtureDay.values)
-              Expanded(
-                child: _Tab(
-                  label: day.label,
-                  selected: day == selected,
-                  live: anyLive && day == FixtureDay.today,
-                  onTap: () => onSelect(day),
+            Positioned.fill(
+              child: AnimatedAlign(
+                alignment: Alignment(x, 0),
+                duration: duration,
+                curve: ChummeMotion.stateCurve,
+                child: FractionallySizedBox(
+                  widthFactor: 1 / days.length,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.brandPrimary.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(ChummeRadius.pill),
+                      border: Border.all(color: c.brandPrimary),
+                    ),
+                  ),
                 ),
               ),
+            ),
+            Row(
+              children: [
+                for (final day in days)
+                  Expanded(
+                    child: _Tab(
+                      label: day.label,
+                      selected: day == selected,
+                      live: anyLive && day == FixtureDay.today,
+                      onTap: () => onSelect(day),
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
@@ -67,18 +93,10 @@ class _Tab extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
-        child: AnimatedContainer(
-          duration: ChummeMotion.state,
-          curve: Curves.easeOutCubic,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? c.brandPrimary.withValues(alpha: 0.18) : ChummePalette.transparent,
-            borderRadius: BorderRadius.circular(ChummeRadius.pill),
-            border: Border.all(color: selected ? c.brandPrimary : ChummePalette.transparent),
-          ),
+        child: SizedBox(
+          height: 38,
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             spacing: 6,
             children: [
               if (live)
@@ -87,14 +105,16 @@ class _Tab extends StatelessWidget {
                   height: 6,
                   decoration: const BoxDecoration(color: ChummeColors.live, shape: BoxShape.circle),
                 ),
-              Text(
-                label,
-                maxLines: 1,
+              AnimatedDefaultTextStyle(
+                duration: ChummeMotion.state,
                 style: TextStyle(
+                  fontFamily: ChummeType.family,
                   fontSize: ChummeType.bodySm,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                   color: selected ? c.textPrimary : c.textMuted,
                 ),
+                maxLines: 1,
+                child: Text(label),
               ),
             ],
           ),
