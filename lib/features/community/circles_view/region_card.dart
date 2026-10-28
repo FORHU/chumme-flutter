@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import '../../../../ds/tokens.dart';
-import '../design01/design01_palette.dart';
+import '../../../ds/tokens.dart';
+import 'circles_palette.dart';
 import 'regions.dart';
 
 /// One of the "Top regions": its rank, name, members, its share of everyone,
@@ -10,9 +10,9 @@ import 'regions.dart';
 ///
 /// Rank reads as "#1" text as well as colour, and the share as a bar plus a
 /// percentage, so neither leans on colour alone. Built only from the Circles
-/// list, never fetching rooms (see `D1CircleCard`).
-class D2RegionCard extends StatelessWidget {
-  const D2RegionCard({
+/// list, never fetching rooms (see `GlobeCircleCard`).
+class RegionCard extends StatelessWidget {
+  const RegionCard({
     super.key,
     required this.summary,
     required this.rank,
@@ -34,8 +34,8 @@ class D2RegionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d1 = D1Colors.of(context);
-    final color = D1Colors.ranks[(rank - 1) % D1Colors.ranks.length];
+    final d1 = CirclesColors.of(context);
+    final color = CirclesColors.ranks[(rank - 1) % CirclesColors.ranks.length];
     final circles = summary.points.length;
     final circlesLabel = '$circles ${circles == 1 ? 'circle' : 'circles'}';
     final members = compactMembers(summary.members).split(' ').first;
@@ -232,7 +232,7 @@ class _ShareBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d1 = D1Colors.of(context);
+    final d1 = CirclesColors.of(context);
     return ClipRRect(
       borderRadius: BorderRadius.circular(3),
       child: SizedBox(

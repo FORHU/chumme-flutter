@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import 'design01_palette.dart';
+import 'circles_palette.dart';
 
 /// A flat stand-in planet over the map until its style is in, so the stock map
 /// never flashes. Fades out once [ready]; it comes back while the style
 /// reloads for a new light/dark mode.
-class MinimalGlobeStandIn extends StatelessWidget {
-  const MinimalGlobeStandIn({
+class CirclesGlobeStandIn extends StatelessWidget {
+  const CirclesGlobeStandIn({
     super.key,
     required this.ready,
     required this.padding,
@@ -19,7 +19,7 @@ class MinimalGlobeStandIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d1 = D1Colors.of(context);
+    final d1 = CirclesColors.of(context);
     return Positioned.fill(
       child: IgnorePointer(
         child: AnimatedOpacity(

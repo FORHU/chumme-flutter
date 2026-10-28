@@ -3,25 +3,25 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../ds/tokens.dart';
-import '../../data/room_category.dart';
-import '../../globe/community_geo.dart';
-import '../../providers/circles_providers.dart';
-import '../design01/design01_palette.dart';
-import '../design01/design01_widgets.dart';
-import '../design01/globe_design_logic.dart';
-import '../design02/region_card.dart';
-import '../design02/regions.dart';
-import 'design03_widgets.dart';
+import '../../../ds/tokens.dart';
+import '../data/room_category.dart';
+import '../globe/community_geo.dart';
+import '../providers/circles_providers.dart';
+import 'circles_palette.dart';
+import 'circles_widgets.dart';
+import 'circles_globe_logic.dart';
+import 'region_card.dart';
+import 'regions.dart';
+import 'circles_view_widgets.dart';
 
-/// Design 03 of the Circles tab: Design 01's chips and Design 02's search
-/// over a living globe (a slow turn while idle), with a bottom that follows what the user is doing:
+/// The Circles tab: tag chips and a search pill over a living globe (a slow
+/// turn while idle), with a bottom that follows what the user is doing:
 ///
 /// - whole globe: "Trending" Circles or "Top regions", one tap apart;
 /// - zoomed in: the Circles "In view";
 /// - a Circle picked: a spotlight card with one clear "Join circle".
-class Design03CirclesView extends GlobeDesignView {
-  const Design03CirclesView({
+class CirclesView extends CirclesGlobeView {
+  const CirclesView({
     super.key,
     required super.onSearch,
     required super.onCreate,
@@ -31,20 +31,19 @@ class Design03CirclesView extends GlobeDesignView {
   });
 
   @override
-  ConsumerState<Design03CirclesView> createState() => _Design03CirclesViewState();
+  ConsumerState<CirclesView> createState() => _CirclesViewState();
 }
 
 /// Trending shows this many of the busiest Circles.
 const _trendingMax = 12;
 
-class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
-    with GlobeDesignLogic<Design03CirclesView> {
+class _CirclesViewState extends ConsumerState<CirclesView> with CirclesGlobeLogic<CirclesView> {
   /// The pick shows on the zoomed-out bottom here, so the globe just turns.
   @override
   bool get zoomOnPick => false;
 
   bool _zoomedOut = true;
-  D3Discover _discover = D3Discover.trending;
+  CirclesDiscover _discover = CirclesDiscover.trending;
 
   // Derived from [filtered], rebuilt only when it changes.
   Object? _derivedFrom;
@@ -79,7 +78,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
     prepare(categories.value ?? const []);
     _derive();
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final d1 = D1Colors.of(context);
+    final d1 = CirclesColors.of(context);
 
     return ColoredBox(
       color: d1.ground,
@@ -117,11 +116,11 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                 children: [
                   SafeArea(
                     bottom: false,
-                    child: D3Header(points: placed, onCreate: widget.onCreate),
+                    child: CirclesHeader(points: placed, onCreate: widget.onCreate),
                   ),
-                  D3SearchPill(onSearch: widget.onSearch),
+                  CirclesSearchPill(onSearch: widget.onSearch),
                   const SizedBox(height: 12),
-                  D1TagChips(
+                  CircleTagChips(
                     tags: tags,
                     selected: tag,
                     counts: _counts,
@@ -149,7 +148,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
     double bottomInset,
   ) {
     final selected = placed.where((p) => p.id == selectedId).firstOrNull;
-    final zoomedOut = _zoomedOut || !GlobeDesignLogic.globeAvailable;
+    final zoomedOut = _zoomedOut || !CirclesGlobeLogic.globeAvailable;
     final (key, child) = switch (selected) {
       final p? => ('spotlight-${p.id}', _spotlight(p, bottomInset)),
       null when zoomedOut => (
@@ -179,10 +178,10 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
 
   Widget _spotlight(CommunityPoint point, double bottomInset) {
     final circle = point.category;
-    final onAccent = D1Colors.of(context).onAccent;
+    final onAccent = CirclesColors.of(context).onAccent;
     return Padding(
       padding: EdgeInsets.only(bottom: 16 + bottomInset),
-      child: D3Spotlight(
+      child: CirclesSpotlight(
         point: point,
         color: colorOf(point),
         icon: circle.emojiIcon != null
@@ -204,7 +203,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
     double bottomInset, {
     required bool zoomedOut,
   }) {
-    final d1 = D1Colors.of(context);
+    final d1 = CirclesColors.of(context);
     final loading = categories.isLoading && !categories.hasValue;
     final list = zoomedOut ? _all : inView;
     return Padding(
@@ -239,7 +238,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                       ),
                     ),
                   ] else
-                    D3DiscoverSwitch(
+                    CirclesDiscoverSwitch(
                       value: _discover,
                       onChanged: (d) => setState(() => _discover = d),
                     ),
@@ -255,7 +254,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
           else if (!zoomedOut)
             inView.isEmpty
                 ? SizedBox(
-                    height: D1CircleCard.height,
+                    height: GlobeCircleCard.height,
                     child: Center(
                       child: Text(
                         'Spin the globe to find circles.',
@@ -266,7 +265,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                 : cardRow(context, inView, controller: inViewCarousel)
           else
             SizedBox(
-              height: D1CircleCard.height,
+              height: GlobeCircleCard.height,
               child: loading
                   ? _skeletonRow()
                   : filtered.isEmpty
@@ -277,8 +276,8 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                       ),
                     )
                   : switch (_discover) {
-                      D3Discover.trending => cardRow(context, _trending),
-                      D3Discover.regions => ListView.separated(
+                      CirclesDiscover.trending => cardRow(context, _trending),
+                      CirclesDiscover.regions => ListView.separated(
                         scrollDirection: Axis.horizontal,
                         clipBehavior: Clip.none,
                         padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
@@ -286,7 +285,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                         separatorBuilder: (_, _) => const SizedBox(width: 12),
                         itemBuilder: (context, i) => Align(
                           alignment: Alignment.bottomCenter,
-                          child: D2RegionCard(
+                          child: RegionCard(
                             summary: _regions[i],
                             rank: i + 1,
                             share: regionShare(_regions, _regions[i]),
@@ -312,7 +311,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
     itemBuilder: (context, _) => Container(
       width: (MediaQuery.sizeOf(context).width - inViewSheetPad - 24) / 2.3,
       decoration: BoxDecoration(
-        color: D1Colors.of(context).raised.withValues(alpha: 0.6),
+        color: CirclesColors.of(context).raised.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(18),
       ),
     ),

@@ -2,23 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import '../../../../ds/tokens.dart';
-import '../../globe/community_geo.dart';
-import '../../providers/circles_providers.dart';
-import '../design01/design01_palette.dart';
+import '../../../ds/tokens.dart';
+import '../globe/community_geo.dart';
+import '../providers/circles_providers.dart';
+import 'circles_palette.dart';
 
 /// Title with the community's size under it, and the create button. The
 /// size comes from the Circles list; live rooms would take a request per
 /// Circle, which the API rate-limits (429).
-class D3Header extends StatelessWidget {
-  const D3Header({super.key, required this.points, required this.onCreate});
+class CirclesHeader extends StatelessWidget {
+  const CirclesHeader({super.key, required this.points, required this.onCreate});
 
   final List<CommunityPoint> points;
   final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context) {
-    final d1 = D1Colors.of(context);
+    final d1 = CirclesColors.of(context);
     final members = points.fold(0, (sum, p) => sum + p.category.membersCount);
     final (pulse, tone) = (
       '${points.length} ${points.length == 1 ? 'circle' : 'circles'} · ${compactMembers(members)}',
@@ -96,14 +96,14 @@ class D3Header extends StatelessWidget {
 }
 
 /// The search pill: opens the circle search.
-class D3SearchPill extends StatelessWidget {
-  const D3SearchPill({super.key, required this.onSearch});
+class CirclesSearchPill extends StatelessWidget {
+  const CirclesSearchPill({super.key, required this.onSearch});
 
   final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context) {
-    final d1 = D1Colors.of(context);
+    final d1 = CirclesColors.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Material(
@@ -141,18 +141,18 @@ class D3SearchPill extends StatelessWidget {
 }
 
 /// What the zoomed-out globe's bottom shows.
-enum D3Discover { trending, regions }
+enum CirclesDiscover { trending, regions }
 
 /// "Trending | Regions" as a two-segment pill.
-class D3DiscoverSwitch extends StatelessWidget {
-  const D3DiscoverSwitch({super.key, required this.value, required this.onChanged});
+class CirclesDiscoverSwitch extends StatelessWidget {
+  const CirclesDiscoverSwitch({super.key, required this.value, required this.onChanged});
 
-  final D3Discover value;
-  final ValueChanged<D3Discover> onChanged;
+  final CirclesDiscover value;
+  final ValueChanged<CirclesDiscover> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final d1 = D1Colors.of(context);
+    final d1 = CirclesColors.of(context);
     return Container(
       height: 44,
       padding: const EdgeInsets.all(4),
@@ -165,8 +165,8 @@ class D3DiscoverSwitch extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final (option, label, icon) in const [
-            (D3Discover.trending, 'Trending', PhosphorIconsBold.fire),
-            (D3Discover.regions, 'Regions', PhosphorIconsBold.globeHemisphereEast),
+            (CirclesDiscover.trending, 'Trending', PhosphorIconsBold.fire),
+            (CirclesDiscover.regions, 'Regions', PhosphorIconsBold.globeHemisphereEast),
           ])
             Semantics(
               button: true,
@@ -208,8 +208,8 @@ class D3DiscoverSwitch extends StatelessWidget {
 
 /// The picked Circle, large: who it is, how alive it is, and one clear
 /// action. Replaces the card row while something is picked.
-class D3Spotlight extends ConsumerWidget {
-  const D3Spotlight({
+class CirclesSpotlight extends ConsumerWidget {
+  const CirclesSpotlight({
     super.key,
     required this.point,
     required this.color,
@@ -230,7 +230,7 @@ class D3Spotlight extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final d1 = D1Colors.of(context);
+    final d1 = CirclesColors.of(context);
     final circle = point.category;
     final rooms = ref.watch(subcategoriesProvider(circle.id)).value;
     final live = rooms?.where((r) => r.isLive).length ?? 0;

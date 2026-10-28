@@ -7,7 +7,7 @@ import '../../../app/env.dart';
 import '../../../app/router.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/room_category.dart';
-import '../designs/design03/design03_circles_view.dart';
+import '../circles_view/circles_view.dart';
 import '../providers/circle_actions.dart';
 import '../providers/circles_providers.dart';
 import '../widgets/circle_form/create_circle_sheet.dart';
@@ -15,7 +15,7 @@ import '../widgets/circle_list_view.dart';
 import '../widgets/circle_row.dart';
 import 'circle_search_screen.dart';
 
-/// The Circles tab: Design 03's living globe when a Mapbox token is
+/// The Circles tab: the living globe when a Mapbox token is
 /// configured, else the list. + starts a Circle, search finds one,
 /// long-press deletes one.
 class CirclesScreen extends ConsumerStatefulWidget {
@@ -68,7 +68,7 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
     ref.watch(circleLiveUpdatesProvider);
     if (_globeAvailable) {
       return Scaffold(
-        body: Design03CirclesView(
+        body: CirclesView(
           onSearch: _search,
           onCreate: _create,
           onOpenRooms: _openRooms,

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../../../ds/tokens.dart';
-import '../../globe/community_geo.dart';
-import 'design01_palette.dart';
+import '../../../ds/tokens.dart';
+import '../globe/community_geo.dart';
+import 'circles_palette.dart';
 
 /// "All" plus the busiest tags, each with its colour dot.
-class D1TagChips extends StatelessWidget {
-  const D1TagChips({
+class CircleTagChips extends StatelessWidget {
+  const CircleTagChips({
     super.key,
     required this.tags,
     required this.selected,
@@ -25,7 +25,7 @@ class D1TagChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d1 = D1Colors.of(context);
+    final d1 = CirclesColors.of(context);
     return SizedBox(
       height: 34,
       child: ListView.separated(
@@ -90,8 +90,8 @@ class D1TagChips extends StatelessWidget {
 }
 
 /// Square dark button over the globe's corner.
-class D1MapButton extends StatelessWidget {
-  const D1MapButton({
+class GlobeMapButton extends StatelessWidget {
+  const GlobeMapButton({
     super.key,
     required this.tooltip,
     required this.icon,
@@ -104,7 +104,7 @@ class D1MapButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d1 = D1Colors.of(context);
+    final d1 = CirclesColors.of(context);
     return Tooltip(
       message: tooltip,
       child: Material(
@@ -131,8 +131,8 @@ class D1MapButton extends StatelessWidget {
 /// rooms, since a row of them would fire one request per Circle (and again
 /// as cards scroll back in), which the API rate-limits (429). Narrow enough that two and a bit fit across a phone, and
 /// shadowed so it floats over the globe.
-class D1CircleCard extends StatelessWidget {
-  const D1CircleCard({
+class GlobeCircleCard extends StatelessWidget {
+  const GlobeCircleCard({
     super.key,
     required this.point,
     required this.color,
@@ -153,7 +153,7 @@ class D1CircleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d1 = D1Colors.of(context);
+    final d1 = CirclesColors.of(context);
     final circle = point.category;
     final status = (circleTag(circle) ?? 'Community', color);
     final place = placeLabel(point);
