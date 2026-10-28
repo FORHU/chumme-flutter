@@ -1,8 +1,8 @@
-import '../../globe/community_geo.dart';
-import '../../globe/country_centroids.dart';
-import '../design01/design01_palette.dart';
+import '../globe/community_geo.dart';
+import '../globe/country_centroids.dart';
+import 'circles_palette.dart';
 
-/// World regions for Design 02's "Top regions" row, each with where the
+/// World regions for the "Top regions" row, each with where the
 /// globe flies to show it.
 enum WorldRegion {
   eastAsia('East Asia', lng: 125, lat: 35, zoom: 2.6),

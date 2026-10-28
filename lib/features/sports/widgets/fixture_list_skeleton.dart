@@ -16,7 +16,7 @@ class FixtureListSkeleton extends StatelessWidget {
       child: Column(
         spacing: 6,
         children: [
-          ChummeSkeletonBar(width: 34, height: 34, radius: 17),
+          ChummeSkeletonBar(width: 46, height: 46, radius: 23),
           ChummeSkeletonBar(width: 48, height: 10),
         ],
       ),
@@ -33,8 +33,8 @@ class FixtureListSkeleton extends StatelessWidget {
         children: [
           for (var i = 0; i < 5; i++)
             Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
               decoration: BoxDecoration(
                 color: c.bgCanvas,
                 borderRadius: BorderRadius.circular(ChummeRadius.md),

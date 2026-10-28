@@ -28,6 +28,11 @@ class ChummeBottomNavItem {
 /// globe is the exception and runs under it (see `HomeShell.navOverContent`).
 ///
 /// Hides while the keyboard is up, like RN.
+///
+/// Light mode isn't in RN. The black fade would be a grey smear on a pale
+/// page, so the bar is a solid card surface with a hairline on top, and the
+/// idle tabs are muted text at full strength: the dark bar's 0.55 colour and
+/// 0.45 dim together leave about 25% of the ink, which is unreadable on white.
 class ChummeBottomNav extends StatelessWidget {
   const ChummeBottomNav({
     super.key,
@@ -60,8 +65,15 @@ class ChummeBottomNav extends StatelessWidget {
 
     // RN: paddingBottom is max(inset, 8) + 8.
     final bottomPad = MediaQuery.paddingOf(context).bottom.clamp(ChummeSpace.s2, double.infinity);
+    final c = context.chumme.colors;
+    final light = Theme.brightnessOf(context) == Brightness.light;
     return DecoratedBox(
-      decoration: BoxDecoration(gradient: _fade),
+      decoration: light
+          ? BoxDecoration(
+              color: c.surfaceCard,
+              border: Border(top: BorderSide(color: c.borderSubtle)),
+            )
+          : BoxDecoration(gradient: _fade),
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           ChummeSpace.s2,
@@ -147,7 +159,12 @@ class _TabItemState extends State<_TabItem> with SingleTickerProviderStateMixin 
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
-    final color = widget.selected ? c.brandPrimary : c.textPrimary.withValues(alpha: _idleAlpha);
+    final light = Theme.brightnessOf(context) == Brightness.light;
+    final color = widget.selected
+        ? c.brandPrimary
+        : light
+        ? c.textMuted
+        : c.textPrimary.withValues(alpha: _idleAlpha);
     final label = Theme.of(context).textTheme.labelSmall!.copyWith(
       color: color,
       fontSize: ChummeType.caption,
@@ -170,7 +187,7 @@ class _TabItemState extends State<_TabItem> with SingleTickerProviderStateMixin 
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: ChummeSpace.s1),
             child: AnimatedOpacity(
               // RN dims both icon and label to 0.45 on top of the 0.55 colour.
-              opacity: widget.selected ? 1 : 0.45,
+              opacity: widget.selected || light ? 1 : 0.45,
               duration: _reduceMotion ? Duration.zero : _fadeDuration,
               child: Column(
                 mainAxisSize: MainAxisSize.min,

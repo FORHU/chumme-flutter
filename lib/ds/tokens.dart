@@ -160,6 +160,15 @@ abstract final class ChummePalette {
   static const red500 = Color(0xFFFF4B2B);
   static const rose500 = Color(0xFFFF416C);
 
+  // ── Light theme ──
+  // Warm paper grounds under white cards, and a lavender wash for the cosmos.
+  static const paper50 = Color(0xFFFBF5F7);
+  static const paper100 = Color(0xFFF6EDF0);
+  static const paper200 = Color(0xFFF0E1E7);
+  static const lavender100 = Color(0xFFF1E6F7);
+  static const lavender200 = Color(0xFFE3D0EF);
+  static const lavender300 = Color(0xFFC9A8E0);
+
   /// No colour: a clear fill, border or barrier.
   static const transparent = Color(0x00000000);
 
@@ -192,14 +201,6 @@ abstract final class ChummePalette {
   static const googleInk = Color(0xFF1F1F1F);
   static const facebookBlue = Color(0xFF1877F2);
   static const instagramPink = Color(0xFFE1306C);
-
-  // The globe's heat ramp by density (RN `utils/heatRamp.ts`), coldest first.
-  static const heatAura = Color(0x8C00DCFF);
-  static const heatLime = Color(0xD92ED573);
-  static const heatYellow = Color(0xFFFFD32A);
-  static const heatCoral = Color(0xFFFF6B35);
-  static const heatScarlet = Color(0xFFFF3838);
-  static const heatCore = Color(0xFFFF1744);
 
   /// Fallback Circle colours, by list position, for Circles created without a
   /// theme (RN `constants/communityColors.ts`).

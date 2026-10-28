@@ -171,7 +171,7 @@ void main() {
       clipboard = [];
     }
 
-    Future<void> pumpScreen(WidgetTester tester) async {
+    Future<void> pumpScreen(WidgetTester tester, {Brightness brightness = Brightness.dark}) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (
         call,
       ) async {
@@ -208,7 +208,10 @@ void main() {
             likedSongsStoreProvider.overrideWithValue(InMemoryLikedSongsStore()),
             currentUserProvider.overrideWithValue(me),
           ],
-          child: MaterialApp.router(theme: buildChummeTheme(), routerConfig: router),
+          child: MaterialApp.router(
+            theme: buildChummeTheme(brightness: brightness),
+            routerConfig: router,
+          ),
         ),
       );
       unawaited(router.push(Routes.myRecordings));
@@ -227,6 +230,25 @@ void main() {
       expect(find.text('Artist 1'), findsOneWidget);
       expect(find.text('2:05  ·  Today'), findsOneWidget);
       expect(find.bySemanticsLabel('Butter by Artist 1, 2:05, Today'), findsOneWidget);
+    });
+
+    screenTest('light mode: no text is white, so none blends into the page', (tester) async {
+      setUpFakes();
+      records.onList = () async => [recording('1', title: 'Butter', seconds: 125)];
+      await pumpScreen(tester, brightness: Brightness.light);
+
+      final c = ChummeTheme.light.colors;
+      Color? colorOf(String text) => tester.widget<Text>(find.text(text)).style?.color;
+      expect(colorOf('Artist 1'), c.textMuted);
+      expect(colorOf('2:05  ·  Today'), c.textMuted);
+      expect(
+        tester
+            .widget<Material>(
+              find.ancestor(of: find.text('Butter'), matching: find.byType(Material)).first,
+            )
+            .color,
+        c.surfaceCard,
+      );
     });
 
     screenTest('says so while loading, and when there is nothing yet', (tester) async {

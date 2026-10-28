@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../ds/chumme_theme.dart';
 import '../../../../ds/tokens.dart';
 import '../../data/link_preview.dart';
 import 'embed_web_view.dart';
@@ -107,10 +108,11 @@ class _MessageBodyState extends State<MessageBody> {
     _recognizers.clear();
     // On the own (brand pink) bubble a link is underlined white rather than a
     // second pink.
+    final linkColor = widget.isOwn ? ChummePalette.white : context.chumme.colors.pink300;
     final linkStyle = TextStyle(
-      color: widget.isOwn ? ChummePalette.white : ChummeColors.pink300,
+      color: linkColor,
       decoration: TextDecoration.underline,
-      decorationColor: widget.isOwn ? ChummePalette.white : ChummeColors.pink300,
+      decorationColor: linkColor,
     );
     final spans = <InlineSpan>[];
     for (final segment in _segments) {

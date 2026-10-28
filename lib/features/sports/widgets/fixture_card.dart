@@ -64,20 +64,31 @@ class _FixtureCardState extends State<FixtureCard> {
     final homeDim = f.isFinished && awayWon;
     final awayDim = f.isFinished && homeWon;
 
-    Widget side(SportTeam team, {required bool dim}) => _Side(
+    Widget side(SportTeam team, {required bool dim, bool won = false}) => _Side(
       team: team,
       dim: dim,
+      won: won,
       onPressed: team.id == null ? null : () => widget.onPressTeam(f, team),
     );
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 10),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(ChummeRadius.md),
         border: Border.all(
           color: f.isLive ? ChummeColors.liveBorder : c.textPrimary.withValues(alpha: 0.06),
         ),
+        // A live strip glows faintly so it stands out while scrolling.
+        boxShadow: f.isLive
+            ? [
+                BoxShadow(
+                  color: ChummeColors.live.withValues(alpha: 0.16),
+                  blurRadius: 16,
+                  spreadRadius: -2,
+                ),
+              ]
+            : null,
         gradient: LinearGradient(
           colors: [
             sides.home.withValues(alpha: 0.30),
@@ -91,16 +102,16 @@ class _FixtureCardState extends State<FixtureCard> {
       child: Material(
         type: MaterialType.transparency,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
           child: Row(
             children: [
-              side(f.homeTeam, dim: homeDim),
+              side(f.homeTeam, dim: homeDim, won: homeWon),
               _Score(score: f.hasScore ? f.homeScore : null, dim: homeDim),
               Expanded(
                 child: _Middle(fixture: f, onPressed: () => widget.onPressRoom(f)),
               ),
               _Score(score: f.hasScore ? f.awayScore : null, dim: awayDim),
-              side(f.awayTeam, dim: awayDim),
+              side(f.awayTeam, dim: awayDim, won: awayWon),
             ],
           ),
         ),
@@ -110,11 +121,14 @@ class _FixtureCardState extends State<FixtureCard> {
 }
 
 /// Crest over the short team name. Tappable when the team has a match room.
+/// The crest sits on a soft disc so a dark or transparent logo still reads
+/// against the club-colour wash; a winner's name is set in full white.
 class _Side extends StatelessWidget {
-  const _Side({required this.team, required this.dim, this.onPressed});
+  const _Side({required this.team, required this.dim, required this.won, this.onPressed});
 
   final SportTeam team;
   final bool dim;
+  final bool won;
   final VoidCallback? onPressed;
 
   @override
@@ -131,7 +145,17 @@ class _Side extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 4,
             children: [
-              TeamCrest(team: team, size: 34),
+              Container(
+                width: 46,
+                height: 46,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: c.bgCanvas.withValues(alpha: 0.5),
+                  border: Border.all(color: c.textPrimary.withValues(alpha: 0.08)),
+                ),
+                child: TeamCrest(team: team, size: 32),
+              ),
               Text(
                 name,
                 maxLines: 1,
@@ -139,8 +163,8 @@ class _Side extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: ChummeType.bodySm,
-                  fontWeight: FontWeight.w600,
-                  color: c.textSecondary,
+                  fontWeight: won ? FontWeight.w700 : FontWeight.w600,
+                  color: won ? c.textPrimary : c.textSecondary,
                 ),
               ),
             ],

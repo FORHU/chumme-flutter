@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
@@ -46,22 +47,37 @@ class MatchMessageRow extends StatelessWidget {
   };
 
   Widget _cell(BuildContext context, SportMessage message, bool onRight) {
-    final accent = sideColors[message.sportTeamId] ?? context.chumme.colors.brandPrimary;
+    final c = context.chumme.colors;
+    final accent = sideColors[message.sportTeamId] ?? c.brandPrimary;
     final note = message.voiceNote;
     return Column(
       crossAxisAlignment: onRight ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(2, 0, 2, 2),
-          child: Text(
-            message.author?.displayName ?? 'Fan',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: ChummeType.caption,
-              fontWeight: FontWeight.w600,
-              color: accent,
-            ),
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 3),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              Flexible(
+                child: Text(
+                  message.author?.displayName ?? 'Fan',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: ChummeType.caption,
+                    fontWeight: FontWeight.w700,
+                    // A dark club colour alone would vanish on this ground.
+                    color: Color.lerp(accent, c.textPrimary, 0.4),
+                  ),
+                ),
+              ),
+              Text(
+                _ago(message.createdAt),
+                maxLines: 1,
+                style: TextStyle(fontSize: ChummeType.caption, color: c.textMuted),
+              ),
+            ],
           ),
         ),
         if (message.isVoice)
@@ -69,11 +85,22 @@ class MatchMessageRow extends StatelessWidget {
             messageId: message.id,
             note: note!,
             isOwn: onRight && mySideId != null && message.sportTeamId == mySideId,
+            accent: accent,
+            dense: true,
+            tailRight: onRight,
           )
         else
           _TextBubble(text: message.content ?? '', accent: accent),
       ],
     );
+  }
+
+  /// "now", "4m", "2h": enough to tell a fresh shout from an old one.
+  static String _ago(DateTime at) {
+    final d = DateTime.now().difference(at);
+    if (d.inMinutes < 1) return 'now';
+    if (d.inHours < 1) return '${d.inMinutes}m';
+    return '${d.inHours}h';
   }
 }
 
@@ -92,7 +119,9 @@ class _TextBubble extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: ChummePalette.grey910,
+        color: Theme.brightnessOf(context) == Brightness.light
+            ? c.surfaceCardHover
+            : ChummePalette.grey910,
         borderRadius: BorderRadius.circular(12),
         border: Border(left: BorderSide(color: accent, width: 3)),
       ),
@@ -104,6 +133,8 @@ class _TextBubble extends StatelessWidget {
   }
 }
 
+/// The bot's commentary, as a marker on the timeline between the columns: a
+/// hairline either side of a pill. A goal gets gold and a ball.
 class _SystemLine extends StatelessWidget {
   const _SystemLine({required this.text});
 
@@ -112,27 +143,48 @@ class _SystemLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
+    final goal = text.toUpperCase().contains('GOAL');
+    final tone = goal ? c.biasGold : c.textMuted;
+    final rule = Expanded(child: Container(height: 1, color: c.hairlineLight));
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s6, vertical: ChummeSpace.s2),
-      child: Center(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: ChummePalette.white.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3, vertical: 5),
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: ChummeType.caption,
-                fontWeight: FontWeight.w600,
-                color: c.textMuted,
+      padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3, vertical: ChummeSpace.s3),
+      child: Row(
+        spacing: ChummeSpace.s2,
+        children: [
+          rule,
+          Flexible(
+            flex: 4,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: tone.withValues(alpha: goal ? 0.14 : 0.08),
+                borderRadius: BorderRadius.circular(ChummeRadius.pill),
+                border: goal ? Border.all(color: tone.withValues(alpha: 0.4)) : null,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3, vertical: 5),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    if (goal) Icon(PhosphorIconsFill.soccerBall, size: 13, color: tone),
+                    Flexible(
+                      child: Text(
+                        text,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: ChummeType.caption,
+                          fontWeight: FontWeight.w700,
+                          color: goal ? tone : c.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
+          rule,
+        ],
       ),
     );
   }

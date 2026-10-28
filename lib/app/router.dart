@@ -421,6 +421,26 @@ final routerProvider = Provider<GoRouter>((ref) {
           seed: state.extra is SportFixture ? state.extra! as SportFixture : null,
         ),
       ),
+      // Over the tabs too. Pushed inside the Circles branch, the tab bar took
+      // space back and resized the globe underneath, which came back malformed.
+      GoRoute(
+        path: Routes.subcategory,
+        builder: (_, state) => SubcategoryScreen(
+          categoryId: state.uri.queryParameters['categoryId'] ?? '',
+          categoryName: state.uri.queryParameters['categoryName'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: Routes.chatRoom,
+        builder: (_, state) {
+          final q = state.uri.queryParameters;
+          return ChatRoomScreen(
+            roomId: q['roomId'] ?? '',
+            roomName: q['roomName'] ?? '',
+            liveVideoId: q['isLive'] == 'true' ? q['activeVideoId'] : null,
+          );
+        },
+      ),
       if (kDebugMode) GoRoute(path: Routes.apiCheck, builder: (_, _) => const ApiCheckScreen()),
       if (kDebugMode)
         GoRoute(path: Routes.designSystem, builder: (_, _) => const DesignSystemScreen()),
@@ -434,36 +454,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Feature screens replace the PlaceholderTab builders; nested detail
       // pages go in each GoRoute's `routes:`.
       StatefulShellRoute.indexedStack(
-        builder: (_, state, shell) => HomeShell(
-          shell: shell,
-          location: state.uri.path,
-          navOverContent: state.uri.path == Routes.community,
-        ),
+        // Keyed on the branch, not the path: a page pushed over Circles must
+        // not change the shell's layout, or the globe under it is resized.
+        builder: (_, _, shell) => HomeShell(shell: shell, navOverContent: shell.currentIndex == 0),
         branches: [
-          _tab(
-            Routes.community,
-            const CirclesScreen(),
-            routes: [
-              GoRoute(
-                path: 'subcategory',
-                builder: (_, state) => SubcategoryScreen(
-                  categoryId: state.uri.queryParameters['categoryId'] ?? '',
-                  categoryName: state.uri.queryParameters['categoryName'] ?? '',
-                ),
-              ),
-              GoRoute(
-                path: 'chat-room',
-                builder: (_, state) {
-                  final q = state.uri.queryParameters;
-                  return ChatRoomScreen(
-                    roomId: q['roomId'] ?? '',
-                    roomName: q['roomName'] ?? '',
-                    liveVideoId: q['isLive'] == 'true' ? q['activeVideoId'] : null,
-                  );
-                },
-              ),
-            ],
-          ),
+          _tab(Routes.community, const CirclesScreen()),
           _tab(Routes.sports, const SportsScreen()),
           _tab(
             Routes.collab,

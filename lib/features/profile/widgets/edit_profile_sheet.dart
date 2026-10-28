@@ -330,7 +330,10 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
           if (_failure != null)
             Semantics(
               liveRegion: true,
-              child: Text(_failure!, style: t.bodySmall?.copyWith(color: ChummePalette.coral400)),
+              child: Text(
+                _failure!,
+                style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           ChummeButton(label: 'Save', loading: _saving, onPressed: _saving ? null : _submit),
         ],

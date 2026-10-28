@@ -1,13 +1,14 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
+import '../../../app/theme_mode_provider.dart';
 import '../../../core/auth/app_user.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
@@ -25,7 +26,7 @@ import '../../moderation/providers/blocked_users_provider.dart';
 import '../providers/user_level_provider.dart';
 import '../widgets/edit_profile_sheet.dart';
 import '../widgets/level_card.dart';
-import '../widgets/profile_cover.dart';
+import '../widgets/profile_header.dart';
 import '../data/device_cover.dart';
 
 /// The Profile tab. Port of RN `app/(tabs)/profile.tsx`, limited to what the
@@ -61,6 +62,8 @@ import '../data/device_cover.dart';
 /// - Log out asks first. RN signs out on a single tap of a row at the bottom
 ///   of a scrolling list.
 /// - Pull to refresh re-reads your account.
+/// - A sun/moon button on the cover switches between light and dark mode
+///   (kept on this phone). RN is dark-only.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -121,7 +124,7 @@ class ProfileScreen extends ConsumerWidget {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _MenuHeading(user: user),
+                ProfileMenuHeading(user: user),
                 divider,
                 ChummeListRow(
                   icon: PhosphorIconsRegular.pencilSimple,
@@ -191,64 +194,74 @@ class ProfileScreen extends ConsumerWidget {
     if (user == null) return const Scaffold();
 
     return Scaffold(
-      body: RefreshIndicator(
-        // Below the status bar, over the cover.
-        edgeOffset: MediaQuery.paddingOf(context).top,
-        onRefresh: () => _refresh(ref),
-        child: BackdropGroup(
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: ChummeSpace.s7),
-            children: [
-              _ProfileHeader(
-                user: user,
-                deviceCover: ref.watch(myDeviceCoverProvider).value,
-                onEdit: () => _editProfile(context),
-                onMenu: () => _openMenu(context, ref, user),
-              ),
-              // One list item each, so the list stays lazy; the side gutter
-              // goes on each instead of on the list, as the header and the
-              // playlist shelf run edge to edge.
-              for (final item in <Widget>[
-                const SizedBox(height: ChummeSpace.s6),
-                LevelCard(level: ref.watch(userLevelProvider)),
-                const _SectionLabel('Your stuff'),
-                ChummeListGroup(
-                  children: [
-                    ChummeListRow(
-                      icon: PhosphorIconsRegular.heart,
-                      title: 'Liked Songs',
-                      value: likedCount > 0 ? '$likedCount' : null,
-                      onPressed: () => context.push(Routes.profileLiked),
-                    ),
-                    ChummeListRow(
-                      icon: PhosphorIconsRegular.microphone,
-                      title: 'My Recordings',
-                      onPressed: () => context.push(Routes.myRecordings),
-                    ),
-                    ChummeListRow(
-                      icon: PhosphorIconsRegular.usersThree,
-                      title: 'Collabs',
-                      onPressed: () => context.go(Routes.collab),
-                    ),
-                    ChummeListRow(
-                      icon: PhosphorIconsRegular.globe,
-                      title: 'My Circles',
-                      onPressed: () => context.go(Routes.community),
-                    ),
-                  ],
+      // The cover photo sits under the status bar, with a dark scrim over its
+      // top, so the icons stay light in either mode.
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: const SystemUiOverlayStyle(
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
+        child: RefreshIndicator(
+          // Below the status bar, over the cover.
+          edgeOffset: MediaQuery.paddingOf(context).top,
+          onRefresh: () => _refresh(ref),
+          child: BackdropGroup(
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: ChummeSpace.s7),
+              children: [
+                ProfileHeader(
+                  user: user,
+                  deviceCover: ref.watch(myDeviceCoverProvider).value,
+                  light: Theme.brightnessOf(context) == Brightness.light,
+                  onEdit: () => _editProfile(context),
+                  onMenu: () => _openMenu(context, ref, user),
+                  onToggleTheme: () => ref.read(themeModeProvider.notifier).toggle(),
                 ),
-                const _SectionLabel('Playlists'),
-                _PlaylistShelf(onNew: () => _newPlaylist(context)),
-              ])
-                if (item is _PlaylistShelf)
-                  item
-                else
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
-                    child: item,
+                // One list item each, so the list stays lazy; the side gutter
+                // goes on each instead of on the list, as the header and the
+                // playlist shelf run edge to edge.
+                for (final item in <Widget>[
+                  const SizedBox(height: ChummeSpace.s6),
+                  LevelCard(level: ref.watch(userLevelProvider)),
+                  const _SectionLabel('Your stuff'),
+                  ChummeListGroup(
+                    children: [
+                      ChummeListRow(
+                        icon: PhosphorIconsRegular.heart,
+                        title: 'Liked Songs',
+                        value: likedCount > 0 ? '$likedCount' : null,
+                        onPressed: () => context.push(Routes.profileLiked),
+                      ),
+                      ChummeListRow(
+                        icon: PhosphorIconsRegular.microphone,
+                        title: 'My Recordings',
+                        onPressed: () => context.push(Routes.myRecordings),
+                      ),
+                      ChummeListRow(
+                        icon: PhosphorIconsRegular.usersThree,
+                        title: 'Collabs',
+                        onPressed: () => context.go(Routes.collab),
+                      ),
+                      ChummeListRow(
+                        icon: PhosphorIconsRegular.globe,
+                        title: 'My Circles',
+                        onPressed: () => context.go(Routes.community),
+                      ),
+                    ],
                   ),
-            ],
+                  const _SectionLabel('Playlists'),
+                  _PlaylistShelf(onNew: () => _newPlaylist(context)),
+                ])
+                  if (item is _PlaylistShelf)
+                    item
+                  else
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
+                      child: item,
+                    ),
+              ],
+            ),
           ),
         ),
       ),
@@ -350,217 +363,6 @@ class _PlaylistShelf extends ConsumerWidget {
           ),
         );
       },
-    );
-  }
-}
-
-/// Cover photo across the top, the page's sheet curving up over its lower
-/// edge, and your photo sitting on the seam, with your name and handle under
-/// it. The camera on the cover and a tap on the photo both edit the profile,
-/// where the cover is changed; the menu beside the camera holds the rest.
-class _ProfileHeader extends StatelessWidget {
-  const _ProfileHeader({
-    required this.user,
-    required this.deviceCover,
-    required this.onEdit,
-    required this.onMenu,
-  });
-
-  final AppUser user;
-
-  /// The cover kept on this phone, while the server can't store one.
-  final File? deviceCover;
-  final VoidCallback onEdit;
-  final VoidCallback onMenu;
-
-  static const _sheetRadius = 28.0;
-  static const _photoSize = 104.0;
-
-  /// The gap between the photo and the cover, in the sheet's colour.
-  static const _photoRim = 4.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.chumme.colors;
-    final t = Theme.of(context).textTheme;
-    final top = MediaQuery.paddingOf(context).top;
-    final ground = Theme.of(context).scaffoldBackgroundColor;
-    final name = user.displayName;
-    // Accounts with no display name fall back to the username, which would
-    // otherwise print twice.
-    final showHandle = user.username.isNotEmpty && user.username != name;
-
-    // The sheet's top edge, which the photo is centred on.
-    final seam = top + 150;
-    const photoOuter = _photoSize + 2 * _photoRim;
-
-    return Column(
-      children: [
-        SizedBox(
-          height: seam + photoOuter / 2,
-          child: Stack(
-            children: [
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                height: seam + _sheetRadius,
-                child: ExcludeSemantics(
-                  child: ProfileCover(url: user.coverUrl, file: deviceCover),
-                ),
-              ),
-              // Keeps the status bar and the camera button readable on a
-              // bright photo.
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                height: top + 72,
-                child: const IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [ChummePalette.shadow40, ChummePalette.transparent],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                top: seam,
-                bottom: 0,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: ground,
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(_sheetRadius)),
-                  ),
-                ),
-              ),
-              PositionedDirectional(
-                top: top + ChummeSpace.s2,
-                end: ChummeSpace.s3,
-                child: Row(
-                  spacing: ChummeSpace.s2,
-                  children: [
-                    ChummeIconButton(
-                      icon: const Icon(PhosphorIconsRegular.camera),
-                      semanticLabel: 'Change cover photo',
-                      size: 40,
-                      onPressed: onEdit,
-                    ),
-                    ChummeIconButton(
-                      icon: const Icon(PhosphorIconsRegular.list),
-                      semanticLabel: 'Profile menu',
-                      size: 40,
-                      onPressed: onMenu,
-                    ),
-                  ],
-                ),
-              ),
-              Positioned(
-                top: seam - photoOuter / 2,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: GestureDetector(
-                    onTap: onEdit,
-                    // The Edit profile button says the same to a screen reader.
-                    excludeFromSemantics: true,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(color: ground, shape: BoxShape.circle),
-                      child: Padding(
-                        padding: const EdgeInsets.all(_photoRim),
-                        child: ChummeAvatar(
-                          src: user.avatarUrl,
-                          name: 'Your profile photo',
-                          initials: ChummeAvatar.initialsOf(name.isEmpty ? '?' : name),
-                          size: _photoSize,
-                          ring: true,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: ChummeSpace.s3),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
-          child: Semantics(
-            header: true,
-            child: Text(
-              name.isEmpty ? 'Your profile' : name,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: t.headlineSmall?.copyWith(color: c.textPrimary),
-            ),
-          ),
-        ),
-        if (showHandle)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(ChummeSpace.s4, 2, ChummeSpace.s4, 0),
-            child: Text(
-              '@${user.username}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: t.bodyMedium?.copyWith(color: c.textMuted),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// Who the menu is for: your photo, name and handle.
-class _MenuHeading extends StatelessWidget {
-  const _MenuHeading({required this.user});
-
-  final AppUser user;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.chumme.colors;
-    final t = Theme.of(context).textTheme;
-    final name = user.displayName;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(ChummeSpace.s4, 0, ChummeSpace.s4, ChummeSpace.s3),
-      child: Row(
-        spacing: ChummeSpace.s3,
-        children: [
-          ChummeAvatar(
-            src: user.avatarUrl,
-            initials: ChummeAvatar.initialsOf(name.isEmpty ? '?' : name),
-            size: ChummeAvatarSize.md,
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name.isEmpty ? 'Your profile' : name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.titleSmall?.copyWith(color: c.textPrimary),
-                ),
-                if (user.username.isNotEmpty)
-                  Text(
-                    '@${user.username}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.bodySmall?.copyWith(color: c.textMuted),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

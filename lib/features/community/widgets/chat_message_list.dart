@@ -290,11 +290,14 @@ class _JumpBar extends StatelessWidget {
     final label = hasUnread
         ? '${unread > 99 ? '99+' : unread} new message$plural'
         : 'Jump to present';
-    final fg = hasUnread ? c.textPrimary : c.textPrimary.withValues(alpha: 0.75);
+    final light = Theme.brightnessOf(context) == Brightness.light;
+    final fg = hasUnread ? c.textOnBrand : c.textPrimary.withValues(alpha: 0.75);
 
     return Material(
       // Muted when nothing is new: having scrolled up isn't an alert.
-      color: hasUnread ? c.brandPrimary : ChummePalette.mauve800.withValues(alpha: 0.96),
+      color: hasUnread
+          ? c.brandPrimary
+          : (light ? c.surfaceCard : ChummePalette.mauve800.withValues(alpha: 0.96)),
       borderRadius: BorderRadius.circular(ChummeRadius.sm),
       elevation: 5,
       child: SizedBox(

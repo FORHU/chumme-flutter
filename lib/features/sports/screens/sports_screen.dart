@@ -252,10 +252,12 @@ class _SectionHeader extends StatelessWidget {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
     final color = live ? ChummeColors.live : c.textSecondary;
+    final rule = (live ? ChummeColors.live : c.textPrimary).withValues(alpha: live ? 0.28 : 0.08);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, ChummeSpace.s3, 0, ChummeSpace.s1),
       child: Row(
-        spacing: 6,
+        spacing: 8,
         children: [
           if (live)
             Container(
@@ -274,28 +276,42 @@ class _SectionHeader extends StatelessWidget {
               ),
             ),
           ),
-          Text('$count', style: t.labelSmall?.copyWith(color: c.textMuted)),
-          const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: live ? 0.16 : 0.10),
+              borderRadius: BorderRadius.circular(ChummeRadius.pill),
+            ),
+            child: Text(
+              '$count',
+              style: t.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w700),
+            ),
+          ),
+          // A hairline carries the eye from the title across to the fold control.
+          Expanded(child: Container(height: 1, color: rule)),
           if (onToggle != null)
-            TextButton.icon(
-              onPressed: onToggle,
-              iconAlignment: IconAlignment.end,
-              style: TextButton.styleFrom(
-                foregroundColor: c.textMuted,
-                visualDensity: VisualDensity.compact,
-                textStyle: const TextStyle(
-                  fontSize: ChummeType.bodySm,
-                  fontWeight: FontWeight.w600,
+            Semantics(
+              button: true,
+              label: '${collapsed ? 'Show' : 'Hide'} $title',
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: onToggle,
+                customBorder: const CircleBorder(),
+                child: SizedBox.square(
+                  dimension: 40,
+                  child: Center(
+                    child: AnimatedRotation(
+                      turns: collapsed ? 0.5 : 0,
+                      duration: reduceMotion ? Duration.zero : ChummeMotion.state,
+                      curve: ChummeMotion.stateCurve,
+                      child: Icon(PhosphorIconsBold.caretUp, size: 14, color: c.textMuted),
+                    ),
+                  ),
                 ),
               ),
-              icon: Icon(
-                collapsed ? PhosphorIconsBold.caretDown : PhosphorIconsBold.caretUp,
-                size: 12,
-              ),
-              label: Text(collapsed ? 'Show' : 'Hide'),
             )
           else
-            const SizedBox(height: 40),
+            const SizedBox(width: 12, height: 40),
         ],
       ),
     );

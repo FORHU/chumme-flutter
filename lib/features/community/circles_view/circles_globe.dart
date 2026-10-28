@@ -6,22 +6,22 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' hide Size;
 
-import '../../../../core/logging/logger.dart';
-import '../../globe/callout_layout.dart';
-import '../../globe/community_geo.dart';
-import '../../globe/globe_style.dart';
-import 'design01_palette.dart';
-import 'minimal_globe_style.dart';
-import 'minimal_ripples.dart';
+import '../../../core/logging/logger.dart';
+import '../globe/globe_projection.dart';
+import '../globe/community_geo.dart';
+import '../globe/globe_style.dart';
+import 'circles_palette.dart';
+import 'circles_globe_standin.dart';
+import 'circles_globe_style.dart';
 
-/// Design 01's globe: flat plum land and water, a faint graticule and one
-/// glowing dot per Circle, brighter the busier it is, over a heat wash
-/// ([heat]). No clusters or callouts; the screen's sheets do the naming.
+/// The Circles globe: flat plum land and water, a faint graticule and one
+/// solid dot per Circle, with no glow or heat wash.
+/// No clusters or callouts; the screen's sheets do the naming.
 ///
-/// The screen drives the camera through a `GlobalKey<MinimalGlobeState>`
-/// ([MinimalGlobeState.flyTo], [MinimalGlobeState.recenter]).
-class MinimalGlobe extends StatefulWidget {
-  const MinimalGlobe({
+/// The screen drives the camera through a `GlobalKey<CirclesGlobeState>`
+/// ([CirclesGlobeState.flyTo], [CirclesGlobeState.recenter]).
+class CirclesGlobe extends StatefulWidget {
+  const CirclesGlobe({
     super.key,
     required this.points,
     required this.colorOf,
@@ -29,12 +29,9 @@ class MinimalGlobe extends StatefulWidget {
     required this.onSelect,
     required this.onLongPress,
     required this.onInViewChanged,
-    this.heat = GlobeHeat.subtle,
     this.lift = 0,
     this.topInset = 0,
-    this.ripples = false,
     this.idleSpin = false,
-    this.heatHandover = false,
     this.onZoomedOutChanged,
   });
 
@@ -51,9 +48,6 @@ class MinimalGlobe extends StatefulWidget {
   /// The Circles on screen once the camera rests, busiest first.
   final ValueChanged<List<CommunityPoint>> onInViewChanged;
 
-  /// Read once, when the style loads.
-  final GlobeHeat heat;
-
   /// How far above the middle of the map the globe sits, clear of what floats
   /// over its bottom. Done with camera padding, so flights land there too.
   /// Read on the first layout.
@@ -62,13 +56,6 @@ class MinimalGlobe extends StatefulWidget {
   /// The strip a see-through header covers at the top. The map draws under
   /// it, but the globe is fitted and centred below it.
   final double topInset;
-
-  /// Heat alone while zoomed out, handing over to the dots close in, as on
-  /// the main globe. Read once, when the style loads.
-  final bool heatHandover;
-
-  /// Rings ripple out of the busiest Circles ([MinimalRipples]).
-  final bool ripples;
 
   /// The whole globe turns slowly while nobody touches it; any gesture,
   /// flight or pick stops it until it's been left alone again. Off under
@@ -80,10 +67,10 @@ class MinimalGlobe extends StatefulWidget {
   final ValueChanged<bool>? onZoomedOutChanged;
 
   @override
-  State<MinimalGlobe> createState() => MinimalGlobeState();
+  State<CirclesGlobe> createState() => CirclesGlobeState();
 }
 
-/// Where the globe faces when it opens, and after [MinimalGlobeState.recenter].
+/// Where the globe faces when it opens, and after [CirclesGlobeState.recenter].
 const _home = (lng: 40.0, lat: 18.0);
 
 /// Space kept round the whole globe at the opening zoom.
@@ -92,9 +79,7 @@ const double _fitMargin = 16;
 /// Zoom past the opening one that still counts as "zoomed out".
 const double _zoomedOutSlack = 0.35;
 
-/// How long the whole globe is left alone before the ripples start, and
-/// before it starts to turn.
-const _ripplesAfter = Duration(seconds: 3);
+/// How long the whole globe is left alone before it starts to turn.
 const _spinAfter = Duration(seconds: 4);
 
 /// After a finger lifts or the camera is sent somewhere, how long to wait
@@ -113,7 +98,7 @@ const _spinFrame = Duration(milliseconds: 40);
 /// The zoom a picked Circle is brought in to, at least.
 const double _focusZoom = 2.6;
 
-class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixin {
+class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixin {
   MapboxMap? _map;
   bool _styleRequested = false;
   bool _ready = false;
@@ -124,17 +109,10 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
   double _homeZoom = GlobeConfig.defaultZoom;
   bool _zoomedOut = true;
 
-  CalloutCamera _camera = (
-    lng: _home.lng,
-    lat: _home.lat,
-    zoom: GlobeConfig.defaultZoom,
-    bearing: 0,
-  );
+  GlobeCamera _camera = (lng: _home.lng, lat: _home.lat, zoom: GlobeConfig.defaultZoom, bearing: 0);
   Size _size = Size.zero;
   List<String> _lastInView = const [];
 
-  late final _ripples = MinimalRipples(this);
-  Timer? _rippleWait;
   Timer? _spinWait;
   Timer? _settleTimer;
   int _settleReads = 0;
@@ -160,26 +138,43 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
   CommunityPoint? get _selected =>
       widget.points.where((p) => p.id == widget.selectedId).firstOrNull;
 
+  /// The mode the loaded style was built for.
+  Brightness? _brightness;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _syncMotion(); // the reduced-motion setting may have changed
+    final brightness = Theme.brightnessOf(context);
+    if (_brightness != null && _brightness != brightness) unawaited(_reloadStyle());
+    _brightness = brightness;
   }
+
+  /// Light or dark mode changed: the land, water and fog are baked into the
+  /// style, so load it again. The stand-in covers the swap, and the Circles
+  /// are pushed again once it's in ([_onStyleLoaded]).
+  Future<void> _reloadStyle() async {
+    final map = _map;
+    if (map == null || !_styleRequested) return;
+    _ready = false;
+    _touched();
+    await map.loadStyleJson(_styleJson());
+  }
+
+  String _styleJson() => circlesGlobeStyleJson(palette: CirclesColors.of(context));
 
   @override
   void dispose() {
-    _rippleWait?.cancel();
     _spinWait?.cancel();
     _settleTimer?.cancel();
     _spinTicker.dispose();
-    _ripples.dispose();
     super.dispose();
   }
 
   void _syncMotion() => _touched();
 
   @override
-  void didUpdateWidget(MinimalGlobe oldWidget) {
+  void didUpdateWidget(CirclesGlobe oldWidget) {
     super.didUpdateWidget(oldWidget);
     // The header grew or shrank (text size, rotation): keep the globe under it.
     if (oldWidget.topInset != widget.topInset || oldWidget.lift != widget.lift) {
@@ -200,7 +195,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
       _reportInView();
     }
     if (oldWidget.selectedId != widget.selectedId || !identical(oldWidget.points, widget.points)) {
-      unawaited(_setSource(MinimalGlobeIds.selected, minimalSelectedGeoJson(_selected)));
+      unawaited(_setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected)));
     }
   }
 
@@ -249,26 +244,17 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
     _scheduleSettle();
   }
 
-  // ── Idle motion: ripples and spin ─────────────────────────────────────────
+  // ── Idle motion: spin ─────────────────────────────────────────────────
 
   /// Someone (or something) moved the globe, or it changed zoom: stop the
-  /// ripples and the turn, and start the waits before they come back. They
-  /// only come back on the whole globe; zoomed in, the waits end in nothing
-  /// until the globe is zoomed out again (which calls this).
+  /// turn, and start the wait before it comes back. It only comes back on the
+  /// whole globe; zoomed in, the wait ends in nothing until the globe is zoomed
+  /// out again (which calls this).
   void _touched() {
     if (_spinTicker.isActive) _spinTicker.stop();
-    _ripples.stop();
-    _rippleWait?.cancel();
     _spinWait?.cancel();
     if (!_ready || !mounted || _reducedMotion) return;
-    if (widget.ripples) _rippleWait = Timer(_ripplesAfter, _startRipples);
     if (widget.idleSpin) _spinWait = Timer(_spinAfter, _startSpin);
-  }
-
-  void _startRipples() {
-    final map = _map;
-    if (!mounted || map == null || !_zoomedOut) return;
-    _ripples.start(map);
   }
 
   void _startSpin() {
@@ -290,7 +276,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
     try {
       await map.setCamera(CameraOptions(center: Point(coordinates: Position(lng, _camera.lat))));
     } catch (e, st) {
-      Log.error('[Design01Globe] Spin frame failed', e, st);
+      Log.error('[CirclesGlobe] Spin frame failed', e, st);
       _spinTicker.stop();
     } finally {
       _spinInFlight = false;
@@ -322,9 +308,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
       ..addInteraction(TapInteraction.onMap(_onTap))
       ..addInteraction(LongTapInteraction.onMap(_onLongTap));
     _styleRequested = true;
-    await map.loadStyleJson(
-      minimalGlobeStyleJson(heat: widget.heat, handover: widget.heatHandover),
-    );
+    await map.loadStyleJson(_styleJson());
   }
 
   Future<void> _onStyleLoaded(StyleLoadedEventData _) async {
@@ -332,12 +316,12 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
     setState(() => _ready = true);
     _syncMotion();
     await _pushPoints();
-    await _setSource(MinimalGlobeIds.selected, minimalSelectedGeoJson(_selected));
+    await _setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected));
     _reportInView();
   }
 
   Future<void> _pushPoints() =>
-      _setSource(MinimalGlobeIds.circles, minimalPointsGeoJson(widget.points, widget.colorOf));
+      _setSource(CirclesGlobeIds.circles, circlesPointsGeoJson(widget.points, widget.colorOf));
 
   Future<void> _setSource(String id, String json) async {
     if (!_ready) return;
@@ -345,7 +329,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
       final source = await _map?.style.getSource(id);
       if (source is GeoJsonSource) await source.updateGeoJSON(json);
     } catch (e, st) {
-      Log.error('[Design01Globe] Updating $id failed', e, st);
+      Log.error('[CirclesGlobe] Updating $id failed', e, st);
     }
   }
 
@@ -354,8 +338,8 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
   // The camera is read once it comes to rest, not on every frame: a camera
   // listener has the map send an event per frame of every pan and pinch, and
   // nothing here needs the camera mid-gesture. At rest means the map's idle
-  // event or, since a running animation (the ripples) keeps the map from ever
-  // going idle, a few reads after a finger lifts or a flight starts.
+  // event or, since a running animation can keep the map from ever going idle,
+  // a few reads after a finger lifts or a flight starts.
 
   void _onMapIdle(MapIdleEventData _) => unawaited(_readCamera());
 
@@ -404,7 +388,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
     }
     if (zoomedOut != _zoomedOut) {
       _zoomedOut = zoomedOut;
-      // Ripples and spin stop zoomed in, and restart their wait zoomed out.
+      // The spin stops zoomed in, and restarts its wait zoomed out.
       _touched();
       widget.onZoomedOutChanged?.call(zoomedOut);
     }
@@ -441,13 +425,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
   Future<CommunityPoint?> _hitAt(ScreenCoordinate at) async {
     final hits = await _map!.queryRenderedFeatures(
       RenderedQueryGeometry.fromScreenCoordinate(at),
-      RenderedQueryOptions(
-        layerIds: [
-          MinimalGlobeIds.dotLayer,
-          MinimalGlobeIds.haloLayer,
-          if (widget.heatHandover) MinimalGlobeIds.hitLayer,
-        ],
-      ),
+      RenderedQueryOptions(layerIds: [CirclesGlobeIds.dotLayer, CirclesGlobeIds.hitLayer]),
     );
     for (final hit in hits) {
       final props = hit?.queriedFeature.feature['properties'];
@@ -514,39 +492,14 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
               onPointerUp: (_) => _liftPointer(),
               onPointerCancel: (_) => _liftPointer(),
               child: MapWidget(
-                key: const ValueKey('design01-globe'),
+                key: const ValueKey('circles-globe'),
                 viewport: viewport,
                 onMapCreated: _onMapCreated,
                 onStyleLoadedListener: _onStyleLoaded,
                 onMapIdleListener: _onMapIdle,
               ),
             ),
-            // A flat stand-in planet until the style is in, so the stock map
-            // never flashes.
-            Positioned.fill(
-              child: IgnorePointer(
-                child: AnimatedOpacity(
-                  opacity: _ready ? 0 : 1,
-                  duration: const Duration(milliseconds: 300),
-                  child: ColoredBox(
-                    color: D1Colors.space,
-                    child: Padding(
-                      padding: _padding,
-                      child: Center(
-                        child: Container(
-                          width: diameter,
-                          height: diameter,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: D1Colors.ocean,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            CirclesGlobeStandIn(ready: _ready, padding: _padding, diameter: diameter),
           ],
         );
       },
