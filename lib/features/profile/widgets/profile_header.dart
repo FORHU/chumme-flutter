@@ -39,6 +39,14 @@ class ProfileHeader extends StatelessWidget {
   static const _sheetRadius = 28.0;
   static const _photoSize = 104.0;
 
+  /// How far below the status bar the sheet starts.
+  static const _seamBelowStatusBar = 150.0;
+
+  /// The cover's width over its height on this screen, to frame a new one in.
+  static double coverAspectRatio(BuildContext context) =>
+      MediaQuery.sizeOf(context).width /
+      (MediaQuery.paddingOf(context).top + _seamBelowStatusBar + _sheetRadius);
+
   /// The gap between the photo and the cover, in the sheet's colour.
   static const _photoRim = 4.0;
 
@@ -54,7 +62,7 @@ class ProfileHeader extends StatelessWidget {
     final showHandle = user.username.isNotEmpty && user.username != name;
 
     // The sheet's top edge, which the photo is centred on.
-    final seam = top + 150;
+    final seam = top + _seamBelowStatusBar;
     const photoOuter = _photoSize + 2 * _photoRim;
 
     return Column(

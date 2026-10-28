@@ -9,6 +9,7 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/api/error_message.dart';
 import '../../../core/files/device_files.dart';
 import '../../../core/files/file_upload_repository.dart';
+import '../../../core/files/image_cropper.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/debouncer.dart';
@@ -31,10 +32,9 @@ const playlistDescriptionMax = 300;
 String? validatePlaylistName(String value) =>
     value.trim().isEmpty ? 'Please enter a playlist name.' : null;
 
+/// The description is optional, unlike RN's: only its length is checked.
 String? validatePlaylistDescription(String value) {
-  final text = value.trim();
-  if (text.isEmpty) return 'Please add a description before saving.';
-  if (text.length > playlistDescriptionMax) {
+  if (value.trim().length > playlistDescriptionMax) {
     return 'Please shorten your description to $playlistDescriptionMax characters or less.';
   }
   return null;
@@ -114,8 +114,10 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
       return;
     }
     if (image == null || !mounted) return;
+    final cropped = await ref.read(imageCropperProvider).crop(context, image);
+    if (cropped == null || !mounted) return;
     setState(() {
-      _cover = image;
+      _cover = cropped;
       _coverRemoved = false;
       _failure = null;
     });
@@ -304,7 +306,10 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
                 setState(() => _descriptionError = validatePlaylistDescription(v));
               }
             },
-            decoration: InputDecoration(labelText: 'Description', errorText: _descriptionError),
+            decoration: InputDecoration(
+              labelText: 'Description (optional)',
+              errorText: _descriptionError,
+            ),
           ),
           if (!_isEdit) ...[
             SwitchListTile(

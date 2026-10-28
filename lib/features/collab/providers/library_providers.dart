@@ -44,6 +44,21 @@ final artistsProvider = FutureProvider.autoDispose<List<ArtistGroup>>((ref) asyn
   return withTitleArtists(server, await library ?? const []);
 }, retry: _noRetry);
 
+/// The playlist endpoints don't send a song's file metadata, where an upload
+/// keeps the picture embedded in it, so songs there take a missing cover from
+/// the library's copy. If the library fails they're left as they are.
+Future<List<Playlist>> _withLibraryCovers(Ref ref, List<Playlist> playlists) async {
+  final library = await ref
+      .watch(libraryTracksProvider.future)
+      .then<List<Track>?>((t) => t, onError: (Object _) => null);
+  if (library == null) return playlists;
+  final covers = {for (final t in library) t.id: ?t.coverUrl};
+  return [
+    for (final p in playlists)
+      p.withTracks([for (final t in p.tracks) t.coverUrl == null ? t.withCover(covers[t.id]) : t]),
+  ];
+}
+
 final playlistsProvider = AsyncNotifierProvider.autoDispose<Playlists, List<Playlist>>(
   Playlists.new,
   retry: _noRetry,
@@ -51,7 +66,8 @@ final playlistsProvider = AsyncNotifierProvider.autoDispose<Playlists, List<Play
 
 class Playlists extends AsyncNotifier<List<Playlist>> {
   @override
-  Future<List<Playlist>> build() => ref.watch(musicRepositoryProvider).playlists();
+  Future<List<Playlist>> build() async =>
+      _withLibraryCovers(ref, await ref.watch(musicRepositoryProvider).playlists());
 
   /// Shows [change] to playlist [id] before the server has it. Nothing until
   /// the list has loaded. `playlist_edits.dart` uses it.
@@ -74,7 +90,9 @@ class PlaylistDetail extends AsyncNotifier<Playlist> {
   final String id;
 
   @override
-  Future<Playlist> build() => ref.watch(musicRepositoryProvider).playlist(id);
+  Future<Playlist> build() async => (await _withLibraryCovers(ref, [
+    await ref.watch(musicRepositoryProvider).playlist(id),
+  ])).single;
 
   /// Shows [change] before the server has it. Nothing until the playlist has
   /// loaded. `playlist_edits.dart` uses it.
