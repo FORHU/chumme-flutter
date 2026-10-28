@@ -32,6 +32,7 @@ class SubcategoryScreen extends ConsumerStatefulWidget {
 
 class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
   String _query = '';
+  final _search = GlobalKey<ChummeSearchAppBarState>();
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +52,7 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
 
     return Scaffold(
       appBar: ChummeSearchAppBar(
+        key: _search,
         title: widget.categoryName.isEmpty ? 'Circles' : widget.categoryName,
         searchHint: 'Search sub-categories...',
         onSearchChanged: (q) => setState(() => _query = q),
@@ -65,6 +67,7 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
       body: CircleListView<RoomSubCategory>(
         items: rooms,
         query: _query,
+        onClearSearch: () => _search.currentState?.clear(),
         matches: (room, q) => room.matches(q),
         onRefresh: () => ref.refresh(provider.future),
         errorTitle: 'Unable to load sub-categories',

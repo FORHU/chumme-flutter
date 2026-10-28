@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/files/device_files.dart';
 import '../../../core/files/file_upload_repository.dart';
 import '../../../core/logging/logger.dart';
@@ -187,7 +188,7 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _failure = e.message;
+        _failure = errorMessage(e);
       });
     } on FileSystemException catch (e) {
       Log.warn('[Playlist] Could not read the cover: $e');
@@ -328,7 +329,7 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
                 leadingRadius: 8,
               ),
               error: (e, _) => Text(
-                e is ApiException ? e.message : 'Could not load songs.',
+                errorMessage(e, fallback: 'Could not load songs.'),
                 style: t.bodySmall?.copyWith(color: c.textMuted),
               ),
               data: (tracks) => SongPicker(
@@ -379,7 +380,7 @@ class _AddSongsState extends ConsumerState<_AddSongs> {
         final what = tracks.length == 1
             ? 'Could not add "${tracks.single.title}".'
             : 'Some of the songs could not be added.';
-        messenger.toast(e is ApiException ? '$what ${e.message}' : what);
+        messenger.toast(e is ApiException ? '$what ${errorMessage(e)}' : what);
       }),
     );
   }
@@ -405,7 +406,7 @@ class _AddSongsState extends ConsumerState<_AddSongs> {
               leadingRadius: 8,
             ),
             error: (e, _) => Text(
-              e is ApiException ? e.message : 'Could not load songs.',
+              errorMessage(e, fallback: 'Could not load songs.'),
               style: t.bodySmall?.copyWith(color: c.textMuted),
             ),
             data: (tracks) => SongPicker(
@@ -450,19 +451,26 @@ class SongPicker extends StatefulWidget {
 }
 
 class _SongPickerState extends State<SongPicker> {
+  final _search = TextEditingController();
   String _query = '';
   final _debounce = Debouncer();
 
   @override
   void dispose() {
     _debounce.cancel();
+    _search.dispose();
     super.dispose();
   }
+
+  void _clearSearch() => setState(() {
+    _debounce.cancel();
+    _search.clear();
+    _query = '';
+  });
 
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
-    final t = Theme.of(context).textTheme;
     final q = _query.trim().toLowerCase();
     final shown = q.isEmpty
         ? widget.tracks
@@ -477,6 +485,7 @@ class _SongPickerState extends State<SongPicker> {
       spacing: ChummeSpace.s2,
       children: [
         TextField(
+          controller: _search,
           onChanged: (v) => _debounce(() => setState(() => _query = v)),
           decoration: InputDecoration(
             hintText: 'Search songs',
@@ -487,9 +496,12 @@ class _SongPickerState extends State<SongPicker> {
         SizedBox(
           height: 260,
           child: shown.isEmpty
-              ? Center(
-                  child: Text('No songs found', style: t.bodySmall?.copyWith(color: c.textMuted)),
-                )
+              ? _query.trim().isEmpty
+                    ? const ChummeStateView(
+                        icon: PhosphorIconsRegular.musicNotes,
+                        title: 'No songs yet',
+                      )
+                    : ChummeNoResults(query: _query, onClear: _clearSearch)
               : ListView.builder(
                   itemCount: shown.length,
                   itemBuilder: (context, i) {

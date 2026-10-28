@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/avatar_url.dart' show coverPhotoField, coverSavesToServer;
+import '../../../core/api/error_message.dart';
 import '../../../core/auth/app_user.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../core/files/device_files.dart';
@@ -177,11 +178,11 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
       setState(() {
         _saving = false;
         if (savingCover) {
-          _failure = 'Couldn’t save your cover photo. ${e.message}';
+          _failure = 'Couldn’t save your cover photo. ${errorMessage(e)}';
         } else if (username != null && e.message.toLowerCase().contains('username')) {
-          _usernameError = e.message;
+          _usernameError = errorMessage(e);
         } else {
-          _failure = e.message;
+          _failure = errorMessage(e);
         }
       });
     } on FileSystemException catch (e) {

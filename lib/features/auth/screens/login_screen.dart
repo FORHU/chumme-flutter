@@ -9,6 +9,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../app/env.dart';
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/auth/auth_api.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../core/auth/google_sign_in_service.dart';
@@ -90,7 +91,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           }
       }
     } on ApiException catch (e) {
-      if (mounted) await showAuthError(context, e.message);
+      if (mounted) await showAuthError(context, errorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -131,7 +132,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           }
       }
     } on ApiException catch (e) {
-      if (mounted) await showAuthError(context, e.message);
+      if (mounted) await showAuthError(context, errorMessage(e));
     } finally {
       if (mounted) setState(() => _googleBusy = false);
     }

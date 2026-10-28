@@ -100,7 +100,7 @@ mixin _Takes on _KaraokeBase, _Playback, _Uploads {
       Log.error('[Karaoke] Preview error', e, st);
       _emitEvent(
         KaraokeNotice(
-          e is ApiException ? e.message : 'Failed to generate preview.',
+          errorMessage(e, fallback: 'Failed to generate preview.'),
           title: 'Preview Error',
         ),
       );
@@ -252,7 +252,7 @@ mixin _Takes on _KaraokeBase, _Playback, _Uploads {
       // singing the whole song again.
       if (!ref.mounted) return;
       state = state.copyWith(isSaving: false);
-      _emitEvent(KaraokeNotice(e is ApiException ? e.message : 'Failed to save recording'));
+      _emitEvent(KaraokeNotice(errorMessage(e, fallback: 'Failed to save recording')));
     }
   }
 }

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/dialogs.dart';
@@ -69,7 +70,7 @@ class _EditLyricsScreenState extends ConsumerState<EditLyricsScreen> {
         _duration = song.durationSeconds;
       });
     } on ApiException catch (e) {
-      if (mounted) setState(() => _loadError = e.message);
+      if (mounted) setState(() => _loadError = errorMessage(e));
     }
   }
 
@@ -88,7 +89,7 @@ class _EditLyricsScreenState extends ConsumerState<EditLyricsScreen> {
       _leave(true);
     } on ApiException catch (e) {
       Log.warn('[EditLyrics] Save failed: $e');
-      _fail(e.message);
+      _fail(errorMessage(e));
     } on Object catch (e) {
       Log.warn('[EditLyrics] Save failed: $e');
       _fail('Could not save the lyrics. Please try again.');

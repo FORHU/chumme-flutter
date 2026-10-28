@@ -63,6 +63,7 @@ class Track {
     this.durationSeconds,
     this.bpm,
     this.createdAt,
+    this.releaseDate,
     this.order,
     this.ownerId,
   });
@@ -84,6 +85,9 @@ class Track {
   final double? durationSeconds;
   final num? bpm;
   final DateTime? createdAt;
+
+  /// The API's `release_date`, as sent. Only Download my data reads it.
+  final String? releaseDate;
 
   /// Position within a playlist, when returned nested under one.
   final int? order;
@@ -146,6 +150,7 @@ class Track {
       durationSeconds: _positive(json['duration']),
       bpm: json['bpm'] is num ? json['bpm'] as num : null,
       createdAt: DateTime.tryParse(_str(json['createdAt']) ?? ''),
+      releaseDate: _str(json['release_date']),
       order: json['order'] is num ? (json['order'] as num).toInt() : null,
       ownerId: _str(json['ownerId']),
     );
@@ -167,6 +172,7 @@ class Track {
     'durationSeconds': durationSeconds,
     'bpm': bpm,
     'createdAt': createdAt?.toIso8601String(),
+    'releaseDate': releaseDate,
     'order': order,
     'ownerId': ownerId,
   };
@@ -185,6 +191,7 @@ class Track {
     durationSeconds: (json['durationSeconds'] as num?)?.toDouble(),
     bpm: json['bpm'] as num?,
     createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+    releaseDate: json['releaseDate'] as String?,
     order: (json['order'] as num?)?.toInt(),
     ownerId: json['ownerId'] as String?,
   );

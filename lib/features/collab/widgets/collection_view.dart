@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../data/music_models.dart';
 import '../providers/player_controller.dart';
 import 'artwork.dart';
@@ -87,118 +88,139 @@ class CollectionView extends ConsumerWidget {
     final currentId = ref.watch(playerProvider.select((s) => s.currentTrack?.id));
     final isPlaying = ref.watch(playerProvider.select((s) => s.isPlaying));
     final reorderable = onReorder != null;
+    // A song and which time it appears, so a row keeps its id when rows
+    // above it go (an index wouldn't).
+    final seen = <String, int>{};
+    final rowIds = [
+      for (final track in tracks) '${track.id}#${seen[track.id] = (seen[track.id] ?? -1) + 1}',
+    ];
 
     Widget row(int i) {
       final track = tracks[i];
-      return _TrackRow(
-        key: ValueKey('${track.id}-$i'),
-        track: track,
-        index: i,
-        isCurrent: currentId == track.id,
-        animate: isPlaying,
-        onPressed: () => ref
-            .read(playerProvider.notifier)
-            .setTrack(track, queue: tracks, playlistId: collectionId, playlistName: title),
-        onOptions: () => showTrackOptions(
-          context,
-          ref,
-          track,
-          queue: tracks,
-          playlistId: collectionId,
-          playlistName: title,
-          onRemoveFromPlaylist: onRemoveTrack,
+      final remove = onRemoveTrack;
+      return ChummeAppear(
+        key: ValueKey(rowIds[i]),
+        id: rowIds[i],
+        // [self] is inside the row, so Remove can play it out first.
+        child: Builder(
+          builder: (self) => _TrackRow(
+            track: track,
+            index: i,
+            isCurrent: currentId == track.id,
+            animate: isPlaying,
+            onPressed: () => ref
+                .read(playerProvider.notifier)
+                .setTrack(track, queue: tracks, playlistId: collectionId, playlistName: title),
+            onOptions: () => showTrackOptions(
+              context,
+              ref,
+              track,
+              queue: tracks,
+              playlistId: collectionId,
+              playlistName: title,
+              onRemoveFromPlaylist: remove == null
+                  ? null
+                  : (track) async {
+                      await ChummeAppear.leave(self);
+                      remove(track);
+                    },
+            ),
+            trailing: reorderable
+                ? ReorderableDragStartListener(
+                    index: i,
+                    child: Semantics(
+                      label: 'Reorder ${track.title}',
+                      hint: 'Press and hold, then drag to move this track',
+                      child: Padding(
+                        padding: const EdgeInsets.all(ChummeSpace.s2),
+                        child: Icon(PhosphorIconsBold.dotsSixVertical, size: 20, color: c.fog700),
+                      ),
+                    ),
+                  )
+                : null,
+          ),
         ),
-        trailing: reorderable
-            ? ReorderableDragStartListener(
-                index: i,
-                child: Semantics(
-                  label: 'Reorder ${track.title}',
-                  hint: 'Press and hold, then drag to move this track',
-                  child: Padding(
-                    padding: const EdgeInsets.all(ChummeSpace.s2),
-                    child: Icon(PhosphorIconsBold.dotsSixVertical, size: 20, color: c.fog700),
-                  ),
-                ),
-              )
-            : null,
       );
     }
 
-    final body = CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
-          sliver: SliverList.list(
-            children: [
-              const SizedBox(height: ChummeSpace.s2),
-              Center(
-                child: LayoutBuilder(
-                  builder: (context, box) => Artwork(
-                    imageUrl: artworkUrl,
-                    size: box.maxWidth.clamp(0, 220),
-                    radius: 14,
-                    fallbackKey: title,
-                  ),
-                ),
-              ),
-              const SizedBox(height: ChummeSpace.s4),
-              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.headlineMedium),
-              if (description.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: ChummeSpace.s1),
-                  child: Text(
-                    description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.bodySmall?.copyWith(color: c.textMuted),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(meta, style: t.bodySmall?.copyWith(color: c.textMuted)),
-              ),
-              const SizedBox(height: ChummeSpace.s4),
-              _Actions(
-                name: title,
-                isLiked: isLiked,
-                onToggleLike: onToggleLike,
-                onOptions: onOptions,
-                optionsLabel: optionsLabel,
-                empty: tracks.isEmpty,
-                onPlay: () => _play(ref, shuffle: false),
-                onShuffle: () => _play(ref, shuffle: true),
-              ),
-              const SizedBox(height: ChummeSpace.s4),
-            ],
-          ),
-        ),
-        if (tracks.isEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(top: ChummeSpace.s6),
-              child: Center(
-                child: Text(emptyLabel, style: t.bodyMedium?.copyWith(color: c.textMuted)),
-              ),
-            ),
-          )
-        else
+    final body = ChummeListMotion(
+      ids: rowIds,
+      child: CustomScrollView(
+        slivers: [
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
-            sliver: reorderable
-                ? SliverReorderableList(
-                    itemCount: tracks.length,
-                    onReorderItem: onReorder!,
-                    itemBuilder: (_, i) => row(i),
-                  )
-                : SliverList.builder(itemCount: tracks.length, itemBuilder: (_, i) => row(i)),
+            sliver: SliverList.list(
+              children: [
+                const SizedBox(height: ChummeSpace.s2),
+                Center(
+                  child: LayoutBuilder(
+                    builder: (context, box) => Artwork(
+                      imageUrl: artworkUrl,
+                      size: box.maxWidth.clamp(0, 220),
+                      radius: 14,
+                      fallbackKey: title,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: ChummeSpace.s4),
+                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.headlineMedium),
+                if (description.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: ChummeSpace.s1),
+                    child: Text(
+                      description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.bodySmall?.copyWith(color: c.textMuted),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(meta, style: t.bodySmall?.copyWith(color: c.textMuted)),
+                ),
+                const SizedBox(height: ChummeSpace.s4),
+                _Actions(
+                  name: title,
+                  isLiked: isLiked,
+                  onToggleLike: onToggleLike,
+                  onOptions: onOptions,
+                  optionsLabel: optionsLabel,
+                  empty: tracks.isEmpty,
+                  onPlay: () => _play(ref, shuffle: false),
+                  onShuffle: () => _play(ref, shuffle: true),
+                ),
+                const SizedBox(height: ChummeSpace.s4),
+              ],
+            ),
           ),
-        if (footer != null)
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(ChummeSpace.s4, ChummeSpace.s2, ChummeSpace.s4, 0),
-            sliver: SliverToBoxAdapter(child: footer),
-          ),
-        const SliverToBoxAdapter(child: SizedBox(height: ChummeSpace.s5)),
-      ],
+          if (tracks.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: ChummeSpace.s6),
+                child: Center(
+                  child: Text(emptyLabel, style: t.bodyMedium?.copyWith(color: c.textMuted)),
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
+              sliver: reorderable
+                  ? SliverReorderableList(
+                      itemCount: tracks.length,
+                      onReorderItem: onReorder!,
+                      itemBuilder: (_, i) => row(i),
+                    )
+                  : SliverList.builder(itemCount: tracks.length, itemBuilder: (_, i) => row(i)),
+            ),
+          if (footer != null)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(ChummeSpace.s4, ChummeSpace.s2, ChummeSpace.s4, 0),
+              sliver: SliverToBoxAdapter(child: footer),
+            ),
+          const SliverToBoxAdapter(child: SizedBox(height: ChummeSpace.s5)),
+        ],
+      ),
     );
 
     return Scaffold(
@@ -345,7 +367,6 @@ class _Actions extends StatelessWidget {
 
 class _TrackRow extends StatelessWidget {
   const _TrackRow({
-    super.key,
     required this.track,
     required this.index,
     required this.isCurrent,

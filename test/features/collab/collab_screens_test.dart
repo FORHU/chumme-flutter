@@ -333,7 +333,12 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'zzz');
       await tester.pump(searchDebounce);
-      expect(find.text('No songs found'), findsOneWidget);
+      expect(find.text('No results for “zzz”'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Clear search'));
+      await tester.pump();
+      expect(find.text('Hype Boy'), findsOneWidget);
+      expect(find.text('Dynamite'), findsOneWidget);
     });
 
     screenTest('a failed load says so and retries', (tester) async {
@@ -483,6 +488,13 @@ void main() {
 
       await tester.tap(find.byTooltip('Remove Butter from queue'));
       await tester.pump();
+      expect(
+        [for (final t in container.read(playerProvider).queue) t.id],
+        ['b', 'c'],
+        reason: 'the row plays out first',
+      );
+      await tester.pump(ChummeMotion.state * 2);
+      await tester.pump();
       expect([for (final t in container.read(playerProvider).queue) t.id], ['c']);
 
       // The Undo shows inside the sheet, and puts the song back in its place.
@@ -490,8 +502,10 @@ void main() {
       await tester.tap(find.text('Undo'));
       await tester.pump();
       expect([for (final t in container.read(playerProvider).queue) t.id], ['b', 'c']);
+      await tester.pump(ChummeMotion.state * 2); // it grows back in
       await tester.tap(find.byTooltip('Remove Butter from queue'));
       await tester.pump();
+      await tester.pump(ChummeMotion.state * 2);
 
       await tester.tap(find.text('Clear'));
       await tester.pump();

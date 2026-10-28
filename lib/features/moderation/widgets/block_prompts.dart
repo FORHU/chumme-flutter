@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/dialogs.dart';
 import '../../../ds/toast.dart';
 import '../data/moderation_models.dart';
@@ -61,7 +62,7 @@ Future<bool> _run(
     messenger?.toast(done);
     return true;
   } on ApiException catch (e) {
-    messenger?.toast('$failed. ${e.message}');
+    messenger?.toast('$failed. ${errorMessage(e)}');
     return false;
   }
 }

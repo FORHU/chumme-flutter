@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import '../../../../core/api/api_exception.dart';
+import '../../../../core/api/error_message.dart';
 import '../../../../ds/chumme_theme.dart';
 import '../../../../ds/tokens.dart';
 import '../../../../ds/widgets/widgets.dart';
@@ -77,7 +77,7 @@ class RoomList extends ConsumerWidget {
             child: ChummeStateView(
               icon: PhosphorIconsFill.warningCircle,
               title: 'Something went wrong',
-              subtitle: e is ApiException ? e.message : 'Failed to load rooms. Please try again.',
+              subtitle: errorMessage(e, fallback: 'Failed to load rooms. Please try again.'),
               onRetry: () => ref.invalidate(studiosProvider),
             ),
           ),
@@ -141,46 +141,20 @@ class _EmptyRooms extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
-    final t = Theme.of(context).textTheme;
     return LayoutBuilder(
       // Fills the tab, so it centres, and still scrolls for pull to refresh.
       builder: (context, box) => SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: box.maxHeight),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(32, ChummeSpace.s6, 32, 96),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+        child: SizedBox(
+          height: box.maxHeight,
+          child: ChummeStateView(
+            icon: PhosphorIconsRegular.microphone,
+            title: 'No rooms live right now',
+            subtitle: 'Start one, pick a song and invite your friends. It takes a few seconds.',
+            action: Column(
+              spacing: ChummeSpace.s2,
               children: [
-                Container(
-                  width: 88,
-                  height: 88,
-                  decoration: BoxDecoration(
-                    color: c.brandPrimary.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(PhosphorIconsRegular.microphone, size: 40, color: c.brandPrimary),
-                ),
-                const SizedBox(height: ChummeSpace.s4),
-                Text(
-                  'No rooms live right now',
-                  textAlign: TextAlign.center,
-                  style: t.titleMedium?.copyWith(fontSize: ChummeType.title),
-                ),
-                const SizedBox(height: ChummeSpace.s4),
-                Text(
-                  'Start one, pick a song and invite your friends. It takes a few seconds.',
-                  textAlign: TextAlign.center,
-                  style: t.bodyMedium?.copyWith(
-                    color: c.textSecondary,
-                    fontSize: ChummeType.body,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: ChummeSpace.s6),
                 ChummeButton(size: ChummeButtonSize.lg, label: 'Start a room', onPressed: onStart),
-                const SizedBox(height: ChummeSpace.s2),
                 TextButton(
                   onPressed: onRefresh,
                   style: TextButton.styleFrom(

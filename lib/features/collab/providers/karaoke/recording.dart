@@ -200,9 +200,7 @@ mixin _Recording on _KaraokeBase, _Playback, _Uploads, _Microphone, _Takes {
     } on Object catch (e, st) {
       Log.error('[Karaoke] Failed to start recording', e, st);
       if (ref.mounted) {
-        _emitEvent(
-          KaraokeNotice(e is ApiException ? e.message : 'Failed to start recording session.'),
-        );
+        _emitEvent(KaraokeNotice(errorMessage(e, fallback: 'Failed to start recording session.')));
       }
     } finally {
       _starting = false;

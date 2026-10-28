@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
-import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
@@ -44,7 +44,7 @@ class _BlockedAccountsScreenState extends ConsumerState<BlockedAccountsScreen> {
       final e = state.error;
       showChummeToast(
         context,
-        'Couldn’t refresh blocked accounts. ${e is ApiException ? e.message : ''}'.trim(),
+        'Couldn’t refresh blocked accounts. ${errorMessage(e, fallback: '')}'.trim(),
       );
     }
   }

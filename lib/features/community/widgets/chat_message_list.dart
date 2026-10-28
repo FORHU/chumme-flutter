@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
+import '../../../ds/widgets/widgets.dart';
 import '../data/room_message.dart';
 import '../providers/pinned_messages.dart';
 import 'chat_message_bubble.dart';
@@ -72,6 +73,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
   String? _highlightedId;
   Timer? _highlightTimer;
 
+  /// The messages that just came in at the bottom.
+  Set<String> _arrived = const {};
+
   bool get _canPin => widget.onPin != null && widget.onUnpin != null;
 
   @override
@@ -104,6 +108,11 @@ class _ChatMessageListState extends State<ChatMessageList> {
     // swapped for its echo, nor history arriving above.
     if (messages.isEmpty || messages.last.id == old.messages.lastOrNull?.id) return;
     if (messages.length <= old.messages.length) return;
+
+    // These slide in (see [ChummeAppear]); everything else holds still.
+    final before = old.messages.lastOrNull?.id;
+    final from = messages.lastIndexWhere((m) => m.id == before) + 1;
+    _arrived = {for (final m in messages.skip(from)) m.id};
 
     if (messages.last.isFrom(widget.currentUserId) || !_scrolledUp) {
       _unread = 0;
@@ -224,18 +233,23 @@ class _ChatMessageListState extends State<ChatMessageList> {
                 itemCount: messages.length,
                 itemBuilder: (context, i) {
                   final message = messages[messages.length - 1 - i];
-                  return ChatMessageBubble(
-                    key: _keys.putIfAbsent(message.id, GlobalKey.new),
-                    message: message,
-                    isOwn: message.isFrom(widget.currentUserId),
-                    onLongPress: _showActions,
-                    onPressAuthor: widget.onViewProfile != null && _hasProfile(message.author)
-                        ? widget.onViewProfile
-                        : null,
-                    onPressQuote: _scrollToMessage,
-                    onOpenThread: widget.onOpenThread,
-                    highlighted: message.id == _highlightedId,
-                    isPinned: pinnedIds.contains(message.id),
+                  return ChummeAppear(
+                    key: ValueKey(message.id),
+                    id: message.id,
+                    arriving: _arrived.contains(message.id),
+                    child: ChatMessageBubble(
+                      key: _keys.putIfAbsent(message.id, GlobalKey.new),
+                      message: message,
+                      isOwn: message.isFrom(widget.currentUserId),
+                      onLongPress: _showActions,
+                      onPressAuthor: widget.onViewProfile != null && _hasProfile(message.author)
+                          ? widget.onViewProfile
+                          : null,
+                      onPressQuote: _scrollToMessage,
+                      onOpenThread: widget.onOpenThread,
+                      highlighted: message.id == _highlightedId,
+                      isPinned: pinnedIds.contains(message.id),
+                    ),
                   );
                 },
               ),

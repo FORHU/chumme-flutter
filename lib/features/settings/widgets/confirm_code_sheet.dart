@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/sheets.dart';
 import '../../../ds/tokens.dart';
@@ -90,7 +91,7 @@ class _ConfirmCodeSheetState extends State<_ConfirmCodeSheet> {
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.message);
+      setState(() => _error = errorMessage(e));
       // The next attempt starts from an empty field, not six backspaces.
       _code.clear();
     } finally {
@@ -110,7 +111,7 @@ class _ConfirmCodeSheetState extends State<_ConfirmCodeSheet> {
       _code.clear();
       if (mounted) setState(() => _resent = true);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = errorMessage(e));
     } finally {
       if (mounted) setState(() => _resending = false);
     }

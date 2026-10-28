@@ -16,7 +16,8 @@ enum ChummeSearchAppBarTone {
 /// Tab header with a search toggle: the search button swaps the title for a
 /// field, and closing the search clears it. [actions] sit before the search
 /// button while the title shows. The back button appears on its own when
-/// there's a page to go back to.
+/// there's a page to go back to. A `GlobalKey<ChummeSearchAppBarState>`
+/// reaches [ChummeSearchAppBarState.clear], for a "Clear search" button.
 class ChummeSearchAppBar extends StatefulWidget implements PreferredSizeWidget {
   const ChummeSearchAppBar({
     super.key,
@@ -45,10 +46,10 @@ class ChummeSearchAppBar extends StatefulWidget implements PreferredSizeWidget {
   Size get preferredSize => const Size.fromHeight(kToolbarHeight + ChummeSpace.s2);
 
   @override
-  State<ChummeSearchAppBar> createState() => _ChummeSearchAppBarState();
+  State<ChummeSearchAppBar> createState() => ChummeSearchAppBarState();
 }
 
-class _ChummeSearchAppBarState extends State<ChummeSearchAppBar> {
+class ChummeSearchAppBarState extends State<ChummeSearchAppBar> {
   final _query = TextEditingController();
   final _debounce = Debouncer();
   bool _searching = false;
@@ -67,6 +68,13 @@ class _ChummeSearchAppBarState extends State<ChummeSearchAppBar> {
       _query.clear();
       widget.onSearchChanged?.call('');
     }
+  }
+
+  /// Empties the field, which stays open for another try.
+  void clear() {
+    _debounce.cancel();
+    _query.clear();
+    widget.onSearchChanged?.call('');
   }
 
   void _changed(String text) => _debounce(() => widget.onSearchChanged?.call(text));

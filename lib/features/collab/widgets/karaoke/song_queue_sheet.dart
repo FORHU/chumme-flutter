@@ -187,23 +187,16 @@ class _QueueList extends StatelessWidget {
         const SizedBox(height: ChummeSpace.s3),
         if (queue.isEmpty && active == null)
           Expanded(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                spacing: ChummeSpace.s3,
-                children: [
-                  Icon(PhosphorIconsRegular.musicNotes, size: 40, color: c.textMuted),
-                  Text('No songs in queue', style: t.bodyMedium?.copyWith(color: c.textSecondary)),
-                  if (canAddSongs)
-                    ChummeButton(
+            child: ChummeStateView(
+              icon: PhosphorIconsRegular.musicNotes,
+              title: 'No songs in queue',
+              action: canAddSongs
+                  ? ChummeButton(
                       label: 'Add a Song',
                       semanticLabel: 'Add a song to the queue',
                       onPressed: onOpenSearch,
                     )
-                  else
-                    requestButton,
-                ],
-              ),
+                  : requestButton,
             ),
           )
         else ...[
@@ -414,6 +407,11 @@ class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
     _debounce(() => unawaited(_search(text)));
   }
 
+  void _clearSearch() {
+    _controller.clear();
+    _onChanged('');
+  }
+
   Future<void> _search(String text) async {
     final generation = ++_generation;
     setState(() {
@@ -506,10 +504,7 @@ class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
                   : IconButton(
                       tooltip: 'Clear search',
                       icon: const Icon(PhosphorIconsFill.xCircle, size: 18),
-                      onPressed: () {
-                        _controller.clear();
-                        _onChanged('');
-                      },
+                      onPressed: _clearSearch,
                     ),
             ),
           ),
@@ -523,19 +518,12 @@ class _QueueSongSearchState extends ConsumerState<_QueueSongSearch> {
                   padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s5),
                 )
               : _songs.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: ChummeSpace.s3,
-                    children: [
-                      Icon(PhosphorIconsRegular.magnifyingGlass, size: 40, color: c.textMuted),
-                      Text(
-                        _query.trim().isEmpty ? 'No songs available' : 'No songs found',
-                        style: t.bodyMedium?.copyWith(color: c.textSecondary),
-                      ),
-                    ],
-                  ),
-                )
+              ? _query.trim().isEmpty
+                    ? const ChummeStateView(
+                        icon: PhosphorIconsRegular.musicNotes,
+                        title: 'No songs available',
+                      )
+                    : ChummeNoResults(query: _query, onClear: _clearSearch)
               : ListView.builder(
                   controller: _scroll,
                   padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s5),

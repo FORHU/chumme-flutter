@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/dialogs.dart';
 import '../../../ds/toast.dart';
@@ -124,7 +125,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     try {
       await edits.remove(playlistId, track);
     } on Object catch (e) {
-      messenger.toast(e is ApiException ? e.message : 'Could not remove "${track.title}".');
+      messenger.toast(errorMessage(e, fallback: 'Could not remove "${track.title}".'));
       return;
     }
     messenger.undoToast('Removed "${track.title}"', () async {
@@ -132,7 +133,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         await edits.restore(playlistId, track, index < 0 ? 0 : index);
       } on Object catch (e) {
         final what = 'Could not put "${track.title}" back.';
-        messenger.toast(e is ApiException ? '$what ${e.message}' : what);
+        messenger.toast(e is ApiException ? '$what ${errorMessage(e)}' : what);
       }
     });
   }
@@ -147,7 +148,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     } on Object catch (e) {
       messenger.toast(
         e is ApiException
-            ? 'Could not save the new order. ${e.message}'
+            ? 'Could not save the new order. ${errorMessage(e)}'
             : 'Could not save the new order.',
       );
     }

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../data/community_repository.dart';
 import '../data/message_translation.dart';
 import 'chat_language_provider.dart';
@@ -61,7 +62,7 @@ class MessageTranslations extends Notifier<Map<String, TranslationState>> {
       _set(messageId, TranslationShown(result));
     } on ApiException catch (e) {
       if (_stale(language)) return;
-      _set(messageId, TranslationFailed(e.message));
+      _set(messageId, TranslationFailed(errorMessage(e)));
     }
   }
 

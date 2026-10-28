@@ -6,6 +6,8 @@ import '../../../ds/chumme_theme.dart';
 import '../../../ds/sheets.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
+import '../../../ds/widgets/widgets.dart';
+import '../data/music_models.dart';
 import '../providers/player_controller.dart';
 import 'artwork.dart';
 import 'playlist_sheets.dart';
@@ -25,6 +27,12 @@ class _QueueSheet extends ConsumerWidget {
     final player = ref.read(playerProvider.notifier);
     final current = ref.watch(playerProvider.select((s) => s.currentTrack));
     final queue = ref.watch(playerProvider.select((s) => s.queue));
+    // The same song can be queued twice, so each row is the song and which
+    // time it appears: unlike its index, that holds when rows above go.
+    final seen = <String, int>{};
+    final rowIds = [
+      for (final track in queue) '${track.id}#${seen[track.id] = (seen[track.id] ?? -1) + 1}',
+    ];
 
     return SizedBox(
       height: (MediaQuery.sizeOf(context).height * 0.78).clamp(0, 640),
@@ -79,80 +87,65 @@ class _QueueSheet extends ConsumerWidget {
                 ),
               Expanded(
                 child: queue.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: ChummeSpace.s1,
-                          children: [
-                            Text(
-                              'Nothing up next',
-                              style: t.titleSmall?.copyWith(color: c.textSecondary),
-                            ),
-                            Text(
-                              'Add songs to keep the music going',
-                              style: t.bodySmall?.copyWith(color: c.textMuted),
-                            ),
-                          ],
-                        ),
+                    ? const ChummeStateView(
+                        icon: PhosphorIconsRegular.queue,
+                        title: 'Nothing up next',
+                        subtitle: 'Add songs to keep the music going',
                       )
-                    : ReorderableListView.builder(
-                        buildDefaultDragHandles: false,
-                        itemCount: queue.length,
-                        onReorderItem: player.reorderQueue,
-                        itemBuilder: (context, i) {
-                          final track = queue[i];
-                          return ListTile(
-                            // Index in the key: the same song can be queued twice.
-                            key: ValueKey('${track.id}-$i'),
-                            leading: Artwork(
-                              imageUrl: track.coverUrl,
-                              size: 44,
-                              radius: 8,
-                              fallbackKey: track.title,
-                            ),
-                            title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            subtitle: Text(
-                              track.artistLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Remove ${track.title} from queue',
-                                  icon: Icon(PhosphorIconsRegular.x, size: 18, color: c.textMuted),
-                                  onPressed: () {
-                                    player.removeFromQueue(i);
-                                    ScaffoldMessenger.of(context).undoToast(
-                                      'Removed "${track.title}" from the queue',
-                                      () => player.insertIntoQueue(i, track),
-                                    );
-                                  },
-                                ),
-                                ReorderableDragStartListener(
-                                  index: i,
-                                  child: Semantics(
-                                    label: 'Reorder ${track.title}',
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(ChummeSpace.s2),
-                                      child: Icon(
-                                        PhosphorIconsBold.dotsSixVertical,
-                                        size: 20,
-                                        color: c.textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
+                    : ChummeListMotion(
+                        ids: rowIds,
+                        child: ReorderableListView.builder(
+                          buildDefaultDragHandles: false,
+                          itemCount: queue.length,
+                          onReorderItem: player.reorderQueue,
+                          itemBuilder: (context, i) => ChummeAppear(
+                            key: ValueKey(rowIds[i]),
+                            id: rowIds[i],
+                            child: _row(context, player, queue[i], i, rowIds[i]),
+                          ),
+                        ),
                       ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, PlayerController player, Track track, int i, String rowId) {
+    final c = context.chumme.colors;
+    return ListTile(
+      leading: Artwork(imageUrl: track.coverUrl, size: 44, radius: 8, fallbackKey: track.title),
+      title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(track.artistLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Remove ${track.title} from queue',
+            icon: Icon(PhosphorIconsRegular.x, size: 18, color: c.textMuted),
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              await ChummeListMotion.leave(context, rowId);
+              player.removeFromQueue(i);
+              messenger.undoToast(
+                'Removed "${track.title}" from the queue',
+                () => player.insertIntoQueue(i, track),
+              );
+            },
+          ),
+          ReorderableDragStartListener(
+            index: i,
+            child: Semantics(
+              label: 'Reorder ${track.title}',
+              child: Padding(
+                padding: const EdgeInsets.all(ChummeSpace.s2),
+                child: Icon(PhosphorIconsBold.dotsSixVertical, size: 20, color: c.textMuted),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

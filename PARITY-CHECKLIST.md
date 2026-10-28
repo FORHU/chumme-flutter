@@ -14,8 +14,8 @@ S3 uploads are named in Notes. Flutter files are under `lib/features/`.
 
 | Status | Screens |
 | --- | --- |
-| done | 33 |
-| partial | 7 |
+| done | 34 |
+| partial | 6 |
 | not started | 3 |
 | out of scope | 8 |
 
@@ -85,7 +85,7 @@ S3 uploads are named in Notes. Flutter files are under `lib/features/`.
 | `settings.tsx` | done | `settings/screens/settings_screen.dart` | none | Help Center, Rate Chumme and App Tutorial left out: they did nothing in RN. |
 | `security-login.tsx` | done | `settings/screens/security_login_screen.dart` | `POST /auth/change-password/request`, `POST /auth/change-password/confirm`, `POST /auth/change-email/request`, `POST /auth/change-email/confirm`, `POST /auth/change-email/cancel` | |
 | `notifications.tsx` | done | `settings/screens/notifications_screen.dart` | none | Saved on the device, as in RN. "Transactional" and "Reminders" left out. |
-| `privacy.tsx` | partial | `settings/screens/privacy_screen.dart` | `DELETE /users/me` | Missing: Download my data (W2-04). Discovery preferences is left out (broken in RN, see below). |
+| `privacy.tsx` | done | `settings/screens/privacy_screen.dart` | `DELETE /users/me` | Download my data shares the same device-only JSON as RN (`settings/data/data_export.dart`). Discovery preferences is left out (broken in RN, see below). |
 | `discovery-preferences.tsx` | out of scope | none | `GET /social-discovery`, `PUT /social-discovery`, `GET /chumme-categories` | Dropped on Oct 26 (was W1-04): broken in RN. It reads the GET reply's `data`, but the API answers `{ discovery }`, so saved choices never show; and the PUT sends only `categoryIds`, while the API requires `subCategoryIds` too (at least 3), so every save is refused with a 400. |
 | `privacy-policy.tsx` | done | `settings/legal/legal_document_screen.dart` | none | |
 | `terms.tsx` | done | `settings/legal/legal_document_screen.dart` | none | |

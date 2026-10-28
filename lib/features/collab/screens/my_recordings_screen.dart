@@ -9,9 +9,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import '../../../core/api/api_exception.dart';
+import '../../../app/router.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dates.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
@@ -166,7 +168,7 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
       after: undoWindow,
       onFailed: (e) {
         Log.error('[MyRecordings] Delete failed', e);
-        messenger.toast(e is ApiException ? e.message : 'Failed to delete recording');
+        messenger.toast(errorMessage(e, fallback: 'Failed to delete recording'));
       },
     );
     unawaited(HapticFeedback.mediumImpact());
@@ -234,7 +236,14 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
       // The banner says why; "no recordings" would be a claim it can't make.
       list = const SizedBox.shrink();
     } else if (items.isEmpty) {
-      list = const _Message();
+      // RN `MusicRecordsList.renderEmpty`'s words; takes are made in a room.
+      list = ChummeStateView(
+        icon: PhosphorIconsRegular.microphone,
+        title: 'No Recordings Yet',
+        subtitle: 'Start recording your favorite songs!',
+        actionLabel: 'Find a room',
+        onRetry: () => context.push(Routes.collabRoomBrowser),
+      );
     } else {
       list = ListView.builder(
         padding: const EdgeInsets.all(20),
@@ -342,52 +351,6 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
   }
 }
 
-/// Nothing recorded yet. RN `MusicRecordsList.renderEmpty`.
-class _Message extends StatelessWidget {
-  const _Message();
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 80, horizontal: ChummeSpace.s5),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 100,
-            height: 100,
-            decoration: BoxDecoration(
-              color: ChummePalette.pinkLegacy.withValues(alpha: 0.08),
-              shape: BoxShape.circle,
-              border: Border.all(color: ChummePalette.pinkLegacy.withValues(alpha: 0.1)),
-            ),
-            child: Icon(
-              PhosphorIconsRegular.microphone,
-              size: 48,
-              color: ChummePalette.pinkLegacy.withValues(alpha: 0.4),
-            ),
-          ),
-          const SizedBox(height: ChummeSpace.s6),
-          Text('No Recordings Yet', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: ChummeSpace.s2),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260),
-            child: Text(
-              'Start recording your favorite songs!',
-              textAlign: TextAlign.center,
-              style: t.bodyMedium?.copyWith(
-                color: ChummePalette.white.withValues(alpha: 0.6),
-                height: 20 / 14,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// One recording: cover with a play button, the song, its length and age,
 /// and delete. Long-press (or the screen reader's custom action) opens the
 /// options. Once it's playing, a seek bar opens under it. RN
@@ -424,7 +387,7 @@ class _RecordingCard extends StatelessWidget {
     final r = recording;
     final white = ChummePalette.white;
     final length = formatSeconds(r.durationSeconds).ifEmpty('0:00');
-    final age = r.createdAt == null ? null : formatRecordingDate(r.createdAt!, clock.now());
+    final age = r.createdAt == null ? null : formatRelativeDate(r.createdAt!, clock.now());
     final meta = [length, ?age].join('  ·  ');
 
     return Padding(
@@ -569,28 +532,6 @@ class _RecordingCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// How long ago a recording was made: Today, Yesterday, `3 days ago`,
-/// `2 weeks ago`, then the date (`Mar 4`, with the year when it isn't this
-/// one). RN `formatDate` in `MusicRecordCard`, which counts whole 24-hour
-/// spans rather than calendar days.
-String formatRecordingDate(DateTime date, DateTime now) {
-  final days = now.difference(date).inHours ~/ 24;
-  if (days <= 0) return 'Today';
-  if (days == 1) return 'Yesterday';
-  if (days < 7) return '$days days ago';
-  if (days < 30) {
-    final weeks = days ~/ 7;
-    return '$weeks week${weeks > 1 ? 's' : ''} ago';
-  }
-  const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-  final local = date.toLocal();
-  final base = '${months[local.month - 1]} ${local.day}';
-  return local.year == now.toLocal().year ? base : '$base, ${local.year}';
 }
 
 extension on String {

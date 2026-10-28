@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:chumme/app/router.dart';
 import 'package:chumme/core/api/api_exception.dart';
 import 'package:chumme/core/auth/app_user.dart';
@@ -7,7 +10,11 @@ import 'package:chumme/core/storage/token_storage.dart';
 import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/features/moderation/data/moderation_repository.dart';
 import 'package:chumme/features/settings/data/account_repository.dart';
+import 'package:chumme/features/collab/data/music_models.dart';
+import 'package:chumme/features/collab/providers/liked_songs.dart';
+import 'package:chumme/features/collab/widgets/karaoke/karaoke_tour.dart';
 import 'package:chumme/features/settings/data/app_version.dart';
+import 'package:chumme/features/settings/data/data_export.dart';
 import 'package:chumme/features/settings/data/device_settings.dart';
 import 'package:chumme/features/settings/legal/legal_acceptance.dart';
 import 'package:chumme/features/settings/legal/legal_document_screen.dart';
@@ -20,6 +27,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../moderation/fakes.dart';
 
@@ -145,12 +153,34 @@ class FakeAccountRepository extends AccountRepository {
   Future<void> deleteAccount() async => calls.add('delete');
 }
 
+/// Keeps what would be written and shared; [shareable] false is a device
+/// with no share sheet. Finishes only when [done] completes.
+class FakeDataExporter implements DataExporter {
+  final saves = <(String, String)>[];
+  bool shareable = true;
+  Completer<void> done = Completer()..complete();
+
+  @override
+  Future<ExportResult> save(String fileName, String json, {Rect? origin}) async {
+    saves.add((fileName, json));
+    await done.future;
+    return (fileName: fileName, shared: shareable, path: '/tmp/$fileName');
+  }
+}
+
+/// One liked song, without the server or storage.
+class FakeLikedSongs extends LikedSongs {
+  @override
+  List<Track> build() => const [Track(id: 's1', title: '500 Miles', durationSeconds: 182)];
+}
+
 void main() {
   late FakeAuthSession session;
   late MemorySettingsStore store;
   late MemoryAcceptanceStorage acceptances;
   late FakeAccountRepository account;
   late FakeNotificationPermission notifications;
+  late FakeDataExporter exporter;
 
   Future<void> pump(WidgetTester tester, String initial, {bool notificationsAllowed = true}) async {
     notifications = FakeNotificationPermission()..granted = notificationsAllowed;
@@ -158,6 +188,7 @@ void main() {
     store = MemorySettingsStore();
     acceptances = MemoryAcceptanceStorage();
     account = FakeAccountRepository();
+    exporter = FakeDataExporter();
     final router = GoRouter(
       initialLocation: initial,
       routes: [
@@ -194,6 +225,8 @@ void main() {
           moderationRepositoryProvider.overrideWithValue(FakeModerationRepository()),
           notificationPermissionProvider.overrideWithValue(notifications),
           appVersionProvider.overrideWithValue(const AsyncData('1.0.0 (1)')),
+          dataExporterProvider.overrideWithValue(exporter),
+          likedSongsProvider.overrideWith(FakeLikedSongs.new),
         ],
         child: MaterialApp.router(theme: buildChummeTheme(), routerConfig: router),
       ),
@@ -218,6 +251,24 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('App Tutorial forgets the karaoke tours were seen', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      for (final tour in KaraokeTour.values) tour.prefsKey: true,
+      'other': true,
+    });
+    await pump(tester, Routes.settings);
+    await tester.scrollUntilVisible(find.text('App Tutorial'), 200);
+    await tester.tap(find.text('App Tutorial'));
+    await tester.pumpAndSettle();
+
+    final prefs = await SharedPreferences.getInstance();
+    for (final tour in KaraokeTour.values) {
+      expect(prefs.getBool(tour.prefsKey), isNull, reason: tour.name);
+    }
+    expect(prefs.getBool('other'), isTrue, reason: 'only the tours');
+    expect(find.textContaining('The tour will show the next time'), findsOneWidget);
   });
 
   testWidgets('Settings shows the app version', (tester) async {
@@ -286,6 +337,41 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Your latest changes weren’t saved.'), findsNothing);
       expect(store.saved['@chumme/privacy-settings']?['activityStatus'], isFalse);
+    });
+
+    testWidgets('download my data shares the export once, with no tokens', (tester) async {
+      await pump(tester, Routes.privacySettings);
+      exporter.done = Completer();
+      await tester.scrollUntilVisible(find.text('Download my data'), 200);
+      await tester.tap(find.text('Download my data'));
+      await tester.pump();
+      await tester.tap(find.text('Download my data'));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      exporter.done.complete();
+      await tester.pumpAndSettle();
+      expect(exporter.saves, hasLength(1), reason: 'the second tap is ignored');
+      final (name, json) = exporter.saves.single;
+      expect(name, matches(RegExp(r'^chumme-data-\d{4}-\d{2}-\d{2}\.json$')));
+      final payload = jsonDecode(json) as Map<String, dynamic>;
+      expect(payload['account']['email'], 'mina@x.y');
+      expect(payload['privacySettings']['visibility'], 'Followers only');
+      expect(payload['likedTracks'], [
+        {'id': 's1', 'title': '500 Miles', 'durationSeconds': 182.0, 'releaseDate': null},
+      ]);
+      expect(json, isNot(contains('token')));
+      expect(find.text('Export ready'), findsNothing, reason: 'the share sheet was the answer');
+    });
+
+    testWidgets('with no share sheet, it says where the file went', (tester) async {
+      await pump(tester, Routes.privacySettings);
+      exporter.shareable = false;
+      await tester.scrollUntilVisible(find.text('Download my data'), 200);
+      await tester.tap(find.text('Download my data'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Export ready'), findsOneWidget);
+      expect(find.textContaining('Sharing isn’t available'), findsOneWidget);
     });
 
     testWidgets('delete account asks twice, then deletes and signs out', (tester) async {

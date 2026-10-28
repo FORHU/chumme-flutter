@@ -128,9 +128,9 @@ class _CircleSearchScreenState extends State<_CircleSearchScreen> {
           ? Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                ChummeStateView(
-                  icon: PhosphorIconsRegular.magnifyingGlass,
-                  title: 'No circles match “$q”',
+                ChummeNoResults(
+                  query: q,
+                  onClear: _query.clear,
                   subtitle: 'Try another name, or start this one yourself.',
                 ),
                 start,

@@ -148,8 +148,9 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'chess');
     await tester.pump(searchDebounce);
-    expect(find.text('No circles match “chess”'), findsOneWidget);
+    expect(find.text('No results for “chess”'), findsOneWidget);
     expect(find.text('Start a circle'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Clear search'), findsOneWidget);
 
     // As RN: the first press clears, the second closes.
     await tester.tap(find.byTooltip('Clear search'));

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/dialogs.dart';
@@ -94,7 +95,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       if (mounted) setState(() => _done = true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      showChummeToast(context, 'Report not sent. ${e.message}');
+      showChummeToast(context, 'Report not sent. ${errorMessage(e)}');
     } finally {
       if (mounted) setState(() => _submitting = false);
     }

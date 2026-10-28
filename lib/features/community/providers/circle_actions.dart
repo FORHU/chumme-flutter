@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/dialogs.dart';
 import '../data/circle_drafts.dart';
 import '../data/community_repository.dart';
@@ -70,7 +70,7 @@ Future<bool> runCircleAction(
       await showChummeNotice(
         context,
         title: failedTitle,
-        message: e is ApiException && e.message.isNotEmpty ? e.message : fallbackMessage,
+        message: errorMessage(e, fallback: fallbackMessage),
       );
     }
     return false;

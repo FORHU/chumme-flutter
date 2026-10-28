@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
-import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
@@ -78,9 +78,7 @@ class _JoinRoomLinkScreenState extends ConsumerState<JoinRoomLinkScreen> {
               child: ChummeStateView(
                 icon: PhosphorIconsFill.warningCircle,
                 title: "Couldn't join the room",
-                subtitle: error is ApiException
-                    ? error.message
-                    : 'This invite link may no longer be valid.',
+                subtitle: errorMessage(error, fallback: 'This invite link may no longer be valid.'),
                 onRetry: _retry,
               ),
             ),

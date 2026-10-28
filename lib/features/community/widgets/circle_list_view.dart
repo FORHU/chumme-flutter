@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
@@ -25,7 +25,11 @@ class CircleListView<T> extends StatelessWidget {
     required this.emptyTitle,
     this.emptySubtitle,
     this.header,
+    this.onClearSearch,
   });
+
+  /// Empties the search field, from "No results".
+  final VoidCallback? onClearSearch;
 
   final AsyncValue<List<T>> items;
   final String query;
@@ -46,7 +50,7 @@ class CircleListView<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final error = items.error;
-    final message = error is ApiException ? error.message : (error == null ? null : '$error');
+    final message = error == null ? null : errorMessage(error);
 
     final list = items.value;
     if (list == null) {
@@ -70,11 +74,7 @@ class CircleListView<T> extends StatelessWidget {
     final Widget? state = visible.isNotEmpty
         ? null
         : q.isNotEmpty
-        ? ChummeStateView(
-            icon: PhosphorIconsRegular.magnifyingGlass,
-            title: 'No circles match “$q”',
-            subtitle: 'Try a different search.',
-          )
+        ? ChummeNoResults(query: q, onClear: onClearSearch)
         : ChummeStateView(icon: emptyIcon, title: emptyTitle, subtitle: emptySubtitle);
 
     return RefreshIndicator(

@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/auth_repository.dart';
@@ -63,7 +64,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       await ref.read(authRepositoryProvider).resetPassword(widget.email, widget.otpCode, p);
       if (mounted) context.go(Routes.login);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _passwordError = e.message);
+      if (mounted) setState(() => _passwordError = errorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

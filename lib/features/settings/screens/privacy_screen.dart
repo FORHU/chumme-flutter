@@ -5,7 +5,9 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/auth/auth_session.dart';
+import '../../../core/logging/logger.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/dialogs.dart';
 import '../../../ds/sheets.dart';
@@ -14,6 +16,7 @@ import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../moderation/providers/blocked_users_provider.dart';
 import '../data/account_repository.dart';
+import '../data/data_export.dart';
 import '../data/device_settings.dart';
 import '../data/privacy_settings.dart';
 import '../widgets/settings_list.dart';
@@ -24,9 +27,9 @@ import '../widgets/settings_list.dart';
 /// RN; chumme-api doesn't enforce them yet. The screen says so in a footnote,
 /// as the Privacy Policy does.
 ///
-/// Left out from RN: Discovery preferences (that screen isn't in this app),
-/// Download my data (a device-only export, needing file and share plugins),
-/// and the two switches noted on [PrivacySettings].
+/// Left out from RN: Discovery preferences (that screen isn't in this app)
+/// and the two switches noted on [PrivacySettings], so Data & personalization
+/// holds only Download my data.
 class PrivacyScreen extends ConsumerStatefulWidget {
   const PrivacyScreen({super.key});
 
@@ -36,6 +39,34 @@ class PrivacyScreen extends ConsumerStatefulWidget {
 
 class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
   bool _deleting = false;
+  bool _exporting = false;
+
+  /// RN `handleExport`. A second tap while one runs is ignored.
+  Future<void> _export(BuildContext row) async {
+    if (_exporting) return;
+    final box = row.findRenderObject()! as RenderBox;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _exporting = true);
+    try {
+      final result = await ref
+          .read(dataExportProvider)
+          .run(origin: box.localToGlobal(Offset.zero) & box.size);
+      if (!result.shared) {
+        messenger.toast(
+          'Saved as ${result.fileName}. Sharing isn’t available on this device.',
+          title: 'Export ready',
+        );
+      }
+    } on Object catch (e) {
+      Log.warn('[Privacy] Export failed: $e');
+      messenger.toast(
+        'Could not build your data export. Please try again.',
+        title: 'Export failed',
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 
   Future<void> _pickAudience(Audience audience, String current) async {
     final picked = await showChummeSheet<String>(
@@ -77,7 +108,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
       await ref.read(accountRepositoryProvider).deleteAccount();
     } on ApiException catch (e) {
       messenger.toast(
-        'Could not delete account. ${e.message} '
+        'Could not delete account. ${errorMessage(e)} '
         'If it was deleted, you have been signed out.',
       );
     } finally {
@@ -161,6 +192,22 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
           value: blocked == null ? null : (blocked == 0 ? 'None' : '$blocked'),
           valueMuted: true,
           onTap: () => context.push(Routes.blockedAccounts),
+        ),
+        const SettingsSeparator(),
+        const SettingsSectionHeader('Data & personalization'),
+        Builder(
+          builder: (row) => SettingsRow(
+            icon: PhosphorIconsRegular.downloadSimple,
+            label: 'Download my data',
+            subtitle: 'Export what Chumme stores on this device',
+            onTap: _exporting ? null : () => _export(row),
+            trailing: _exporting
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : null,
+          ),
         ),
         const SettingsSeparator(),
         const SettingsSectionHeader('Danger zone'),

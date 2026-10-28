@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/sheets.dart';
@@ -137,7 +138,7 @@ class UserProfileScreen extends ConsumerWidget {
           : ChummeStateView(
               icon: PhosphorIconsRegular.cloudSlash,
               title: 'Couldn’t load this profile',
-              subtitle: e is ApiException ? e.message : null,
+              subtitle: errorMessage(e),
               onRetry: () => ref.invalidate(publicProfileProvider(userId)),
             );
     } else {

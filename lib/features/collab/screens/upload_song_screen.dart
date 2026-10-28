@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/files/device_files.dart';
 import '../../../core/files/file_upload_repository.dart';
 import '../../../core/logging/logger.dart';
@@ -262,7 +263,7 @@ class _UploadSongScreenState extends ConsumerState<UploadSongScreen> {
       context.pop(track);
     } on ApiException catch (e) {
       Log.warn('[UploadSong] Upload failed: $e');
-      _fail(e.message);
+      _fail(errorMessage(e));
     } on Object catch (e) {
       Log.warn('[UploadSong] Upload failed: $e');
       _fail('Upload failed. Please try again.');

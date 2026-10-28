@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/auth_repository.dart';
@@ -96,7 +97,7 @@ class _VerifyOtpScreenState extends ConsumerState<VerifyOtpScreen> {
       if (!_isReset && e.message.toLowerCase().contains('already verified')) {
         return context.go(Routes.login);
       }
-      setState(() => _error = e.message);
+      setState(() => _error = errorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -119,7 +120,7 @@ class _VerifyOtpScreenState extends ConsumerState<VerifyOtpScreen> {
       _resendAt = DateTime.now().add(_cooldown);
       _startTicker();
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = errorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

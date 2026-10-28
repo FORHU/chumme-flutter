@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/files/file_upload_repository.dart';
 import '../../../core/logging/logger.dart';
 import '../../../core/storage/storage_keys.dart';
@@ -269,7 +270,7 @@ class MatchRoomController extends Notifier<MatchRoomState> {
       fileId = uploaded.id;
     } on ApiException catch (e) {
       Log.warn('[MatchRoom] Voice upload failed: ${e.message}');
-      return 'Could not send voice message: ${e.message}';
+      return 'Could not send voice message: ${errorMessage(e)}';
     } catch (e, st) {
       Log.error('[MatchRoom] Voice upload failed', e, st);
       return 'Could not send voice message.';
@@ -306,7 +307,7 @@ class MatchRoomController extends Notifier<MatchRoomState> {
       );
     } on ApiException catch (e) {
       Log.warn('[MatchRoom] Failed to load history: ${e.message}');
-      if (ref.mounted) state = state.copyWith(isLoading: false, error: e.message);
+      if (ref.mounted) state = state.copyWith(isLoading: false, error: errorMessage(e));
     }
   }
 

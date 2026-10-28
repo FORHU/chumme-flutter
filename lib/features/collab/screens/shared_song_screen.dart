@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
@@ -89,7 +89,7 @@ class _SharedSongScreenState extends ConsumerState<SharedSongScreen> {
                   : ChummeStateView(
                       icon: PhosphorIconsFill.warningCircle,
                       title: "This song isn't available",
-                      subtitle: error is ApiException ? error.message : null,
+                      subtitle: errorMessage(error),
                       onRetry: _retry,
                     ),
             ),

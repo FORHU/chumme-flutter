@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Color;
 
 import '../../../ds/color_utils.dart';
+import '../../../ds/dates.dart';
 import 'sport_models.dart';
 
 /// How fixtures read on screen. Port of the presentation helpers in RN
@@ -13,9 +14,6 @@ String formatListenerCount(int count) {
   return '${(count / 1000).toStringAsFixed(count < 10000 ? 1 : 0)}k';
 }
 
-String _hhmm(DateTime t) =>
-    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-
 /// The short badge on a fixture: the clock while live, HT, FT, kickoff time;
 /// ESPN's own wording for anything else ("Postponed", "FT (pens)").
 String statusLabel(SportFixture fixture) => switch (fixture.status) {
@@ -23,7 +21,7 @@ String statusLabel(SportFixture fixture) => switch (fixture.status) {
     fixture.clock?.trim().isNotEmpty == true ? fixture.clock!.trim() : 'LIVE',
   SportEventStatus.halftime => 'HT',
   SportEventStatus.finalScore => 'FT',
-  SportEventStatus.scheduled => _hhmm(fixture.gameDate),
+  SportEventStatus.scheduled => formatClock(fixture.gameDate),
   _ => fixture.statusDetail ?? fixture.status.name.toUpperCase(),
 };
 
@@ -164,27 +162,11 @@ List<FixtureSection> daySections(FixtureDay day, List<SportFixture> fixtures, {D
   }
 }
 
-const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
 /// "Today", "Tomorrow", else "Monday, Oct 20" (RN `toLocaleDateString` in en).
 String dayLabel(DateTime day, {DateTime? now}) {
   final today = now ?? DateTime.now();
   bool same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
   if (same(day, today)) return 'Today';
   if (same(day, DateTime(today.year, today.month, today.day + 1))) return 'Tomorrow';
-  return '${_weekdays[day.weekday - 1]}, ${_months[day.month - 1]} ${day.day}';
+  return '${weekdayNames[day.weekday - 1]}, ${monthNames[day.month - 1]} ${day.day}';
 }

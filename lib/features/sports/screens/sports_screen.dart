@@ -4,11 +4,12 @@ import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
-import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
+import '../../shell/tab_reselect.dart';
 import '../data/fixture_format.dart';
 import '../data/sport_models.dart';
 import '../providers/sports_providers.dart';
@@ -34,6 +35,7 @@ class SportsScreen extends ConsumerStatefulWidget {
 
 class _SportsScreenState extends ConsumerState<SportsScreen> {
   final _scroll = ScrollController();
+  final _search = GlobalKey<ChummeSearchAppBarState>();
   String _query = '';
   FixtureDay _day = FixtureDay.today;
 
@@ -83,6 +85,7 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
 
     return Scaffold(
       appBar: ChummeSearchAppBar(
+        key: _search,
         title: 'Sports',
         searchHint: 'Team, league or stadium',
         tone: ChummeSearchAppBarTone.plain,
@@ -114,7 +117,7 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
       return ChummeStateView(
         icon: PhosphorIconsRegular.cloudSlash,
         title: "Couldn't load fixtures",
-        subtitle: error is ApiException ? error.message : '$error',
+        subtitle: errorMessage(error),
         onRetry: () => ref.invalidate(fixturesProvider),
       );
     }
@@ -127,29 +130,34 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
             query: _query.trim(),
             league: _selectedLeague(),
             onShowAll: () => ref.read(selectedLeagueProvider.notifier).select(null),
+            onClearSearch: () => _search.currentState?.clear(),
           )
-        : ListView(
+        : ScrollToTopOnReselect(
+            tab: Routes.sports,
             controller: _scroll,
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, ChummeSpace.s6),
-            children: [
-              for (final section in sections) ...[
-                _SectionHeader(
-                  title: section.title,
-                  live: section.isLive,
-                  count: section.fixtures.length,
-                  collapsed: _collapsed.contains(section.title),
-                  onToggle: section.isLive ? null : () => _toggleSection(section.title),
-                ),
-                if (!_collapsed.contains(section.title))
-                  for (final fixture in section.fixtures)
-                    FixtureCard(
-                      key: ValueKey(fixture.id),
-                      fixture: fixture,
-                      onPressTeam: (f, team) => _openMatch(f, side: team),
-                      onPressRoom: _openMatch,
-                    ),
+            child: ListView(
+              controller: _scroll,
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, ChummeSpace.s6),
+              children: [
+                for (final section in sections) ...[
+                  _SectionHeader(
+                    title: section.title,
+                    live: section.isLive,
+                    count: section.fixtures.length,
+                    collapsed: _collapsed.contains(section.title),
+                    onToggle: section.isLive ? null : () => _toggleSection(section.title),
+                  ),
+                  if (!_collapsed.contains(section.title))
+                    for (final fixture in section.fixtures)
+                      FixtureCard(
+                        key: ValueKey(fixture.id),
+                        fixture: fixture,
+                        onPressTeam: (f, team) => _openMatch(f, side: team),
+                        onPressRoom: _openMatch,
+                      ),
+                ],
               ],
-            ],
+            ),
           );
 
     return RefreshIndicator(
@@ -179,12 +187,14 @@ class _EmptyFixtures extends StatelessWidget {
     required this.query,
     required this.league,
     required this.onShowAll,
+    required this.onClearSearch,
   });
 
   final FixtureDay day;
   final String query;
   final SportLeague? league;
   final VoidCallback onShowAll;
+  final VoidCallback onClearSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -195,18 +205,27 @@ class _EmptyFixtures extends StatelessWidget {
       FixtureDay.today => 'today',
       FixtureDay.upcoming => 'over the next $fixtureWindowDays days',
     };
+    if (searching) {
+      return ChummeNoResults(
+        query: query,
+        onClear: onClearSearch,
+        subtitle: 'No match$inLeague $when.',
+        action: league == null
+            ? null
+            : Column(
+                children: [
+                  FilledButton(onPressed: onClearSearch, child: const Text('Clear search')),
+                  TextButton(onPressed: onShowAll, child: const Text('Search all leagues')),
+                ],
+              ),
+      );
+    }
     return ChummeStateView(
-      icon: searching ? PhosphorIconsRegular.magnifyingGlass : PhosphorIconsRegular.calendarBlank,
-      title: searching
-          ? 'No matches found'
-          : (day == FixtureDay.yesterday ? 'No results' : 'No matches scheduled'),
-      subtitle: searching
-          ? 'Nothing matching “$query”$inLeague $when.'
-          : league != null
+      icon: PhosphorIconsRegular.calendarBlank,
+      title: day == FixtureDay.yesterday ? 'No results' : 'No matches scheduled',
+      subtitle: league != null
           ? 'Nothing for ${league!.name} $when. Try “All leagues” in the filter.'
           : 'Nothing $when. Pull down to refresh.',
-      onRetry: searching && league != null ? onShowAll : null,
-      actionLabel: 'Search all leagues',
     );
   }
 }

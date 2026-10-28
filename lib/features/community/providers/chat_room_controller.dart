@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/api/json.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../core/files/file_upload_repository.dart';
@@ -159,7 +160,7 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       fileUrl = uploaded.fileUrl;
     } on ApiException catch (e) {
       Log.warn('[ChatRoom] Voice upload failed: ${e.message}');
-      return 'Could not send voice message: ${e.message}';
+      return 'Could not send voice message: ${errorMessage(e)}';
     } catch (e, st) {
       Log.error('[ChatRoom] Voice upload failed', e, st);
       return 'Could not send voice message.';
@@ -211,7 +212,7 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     } on ApiException catch (e) {
       Log.warn('[ChatRoom] Failed to load history: ${e.message}');
       if (!ref.mounted) return;
-      state = state.copyWith(isLoadingHistory: false, historyError: e.message);
+      state = state.copyWith(isLoadingHistory: false, historyError: errorMessage(e));
     }
   }
 

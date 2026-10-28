@@ -7,6 +7,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/dialogs.dart';
 import '../../../ds/sheets.dart';
@@ -131,7 +132,7 @@ Future<void> toggleLike(BuildContext context, WidgetRef ref, Track track) async 
       final what = liked
           ? 'Could not remove "${track.title}" from Liked Songs.'
           : 'Could not add "${track.title}" to Liked Songs.';
-      messenger.toast(e is ApiException ? '$what ${e.message}' : what);
+      messenger.toast(e is ApiException ? '$what ${errorMessage(e)}' : what);
       return false;
     }
   }
@@ -159,7 +160,7 @@ Future<void> confirmDeleteSong(BuildContext context, WidgetRef ref, Track track)
   try {
     await ref.read(musicRepositoryProvider).deleteMusic(track.id);
   } on ApiException catch (e) {
-    messenger.toast(e.message);
+    messenger.toast(errorMessage(e));
     return;
   }
   ref.read(playerProvider.notifier).forget(track.id);
@@ -192,7 +193,7 @@ Future<void> showPlaylistPicker(BuildContext context, WidgetRef ref, Track track
           await edits.add(playlist.id, [track]);
         } on Object catch (e) {
           final what = 'Could not add "${track.title}" to ${playlist.name}.';
-          messenger.toast(e is ApiException ? '$what ${e.message}' : what);
+          messenger.toast(e is ApiException ? '$what ${errorMessage(e)}' : what);
         }
       },
     ),
@@ -237,7 +238,7 @@ class _PlaylistPicker extends ConsumerWidget {
             error: (e, _) => Padding(
               padding: const EdgeInsets.all(ChummeSpace.s6),
               child: Text(
-                e is ApiException ? e.message : 'Could not load your playlists.',
+                errorMessage(e, fallback: 'Could not load your playlists.'),
                 style: t.bodyMedium?.copyWith(color: c.textMuted),
               ),
             ),

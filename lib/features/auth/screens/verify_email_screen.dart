@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/auth_repository.dart';
 import '../widgets/auth_widgets.dart';
@@ -50,7 +51,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
         _markResult(alreadyVerified: true);
       } else if (mounted) {
         setState(() {
-          _error = e.message;
+          _error = errorMessage(e);
           _sent = false;
         });
       }

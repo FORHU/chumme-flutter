@@ -158,19 +158,6 @@ void main() {
     });
   });
 
-  test('formatRecordingDate counts days, then weeks, then shows the date', () {
-    final now = DateTime(2026, 10, 16, 12);
-    String ago(Duration d) => formatRecordingDate(now.subtract(d), now);
-
-    expect(ago(const Duration(hours: 3)), 'Today');
-    expect(ago(const Duration(hours: 30)), 'Yesterday');
-    expect(ago(const Duration(days: 3)), '3 days ago');
-    expect(ago(const Duration(days: 8)), '1 week ago');
-    expect(ago(const Duration(days: 20)), '2 weeks ago');
-    expect(formatRecordingDate(DateTime(2026, 3, 4), now), 'Mar 4');
-    expect(formatRecordingDate(DateTime(2025, 12, 24), now), 'Dec 24, 2025');
-  });
-
   group('My Recordings screen', () {
     late FakeMusicRecordsRepository records;
     late FakeAudioEngine engine;

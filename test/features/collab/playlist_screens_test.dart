@@ -599,7 +599,8 @@ void main() {
       await tester.tap(find.byTooltip('More options for Dynamite'));
       await openSheet(tester);
       await tester.tap(find.text('Remove from Playlist'));
-      await settle(tester);
+      await settle(tester); // the row plays out
+      await settle(tester); // then goes, and the toast comes up
       expect(find.text('Dynamite'), findsNothing);
       expect(find.text('Removed "Dynamite"'), findsOneWidget);
 

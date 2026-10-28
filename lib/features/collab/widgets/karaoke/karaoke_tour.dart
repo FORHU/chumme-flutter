@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/studio_repository.dart';
 import 'coach_marks.dart';
@@ -21,6 +22,17 @@ enum KaraokeTour {
   /// The SharedPreferences key that marks the tour as seen. RN's AsyncStorage
   /// name for it.
   String get prefsKey => '@chumme/tutorial/lyrics-recording/v2/$name';
+}
+
+/// Settings › App Tutorial: forgets that the tours were seen, so the next
+/// karaoke room shows the one for the user's role again. RN
+/// `requestTutorial` in `app/settings.tsx`, which replays on the next visit
+/// too, since the tour points at the room's own controls.
+Future<void> replayKaraokeTours() async {
+  final prefs = await SharedPreferences.getInstance();
+  for (final tour in KaraokeTour.values) {
+    await prefs.remove(tour.prefsKey);
+  }
 }
 
 /// The controls the tours spotlight.

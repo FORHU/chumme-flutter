@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/dialogs.dart';
 import '../../../ds/toast.dart';
@@ -191,7 +192,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         );
       }
     } on ApiException catch (e) {
-      messenger.toast(e.message);
+      messenger.toast(errorMessage(e));
     }
   }
 
@@ -217,6 +218,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
       playlists: playlists,
       likedCount: likedCount,
       onOptions: _playlistOptions,
+      onCreate: _create,
     );
 
     Widget scrolling(List<Widget> children) => RefreshIndicator(
@@ -467,20 +469,25 @@ Future<void> confirmDeletePlaylist(
     }
     onDeleted?.call();
   } on ApiException catch (e) {
-    messenger.toast(e.message);
+    messenger.toast(errorMessage(e));
   }
 }
 
 class _PlaylistList extends StatelessWidget {
-  const _PlaylistList({required this.playlists, required this.likedCount, required this.onOptions});
+  const _PlaylistList({
+    required this.playlists,
+    required this.likedCount,
+    required this.onOptions,
+    required this.onCreate,
+  });
 
   final AsyncValue<List<Playlist>> playlists;
   final int likedCount;
   final ValueChanged<Playlist> onOptions;
+  final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.chumme.colors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
       child: Column(
@@ -515,12 +522,12 @@ class _PlaylistList extends StatelessWidget {
                   onOptions: () => onOptions(p),
                 ),
               if (items.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(ChummeSpace.s4),
-                  child: Text(
-                    'No playlists yet. Tap + to make one.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
-                  ),
+                ChummeStateView(
+                  icon: PhosphorIconsRegular.playlist,
+                  title: 'No playlists yet',
+                  subtitle: 'Gather songs you love in one place.',
+                  actionLabel: 'Create playlist',
+                  onRetry: onCreate,
                 ),
             ],
           ),

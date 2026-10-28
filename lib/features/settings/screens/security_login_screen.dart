@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/toast.dart';
@@ -97,7 +98,7 @@ class _LoginFieldsState extends ConsumerState<_LoginFields> {
     try {
       pending = await _repo.requestEmailChange(next) ?? next;
     } on ApiException catch (e) {
-      if (mounted) setState(() => _emailError = e.message);
+      if (mounted) setState(() => _emailError = errorMessage(e));
       return;
     } finally {
       if (mounted) setState(() => _savingEmail = false);
@@ -144,7 +145,7 @@ class _LoginFieldsState extends ConsumerState<_LoginFields> {
       await ref.read(authSessionProvider.notifier).refreshUser();
       if (mounted) _snack('Username changed');
     } on ApiException catch (e) {
-      if (mounted) setState(() => _usernameError = e.message);
+      if (mounted) setState(() => _usernameError = errorMessage(e));
     } finally {
       if (mounted) setState(() => _savingUsername = false);
     }
@@ -304,7 +305,7 @@ class _ChangePasswordState extends ConsumerState<_ChangePassword> {
           ref.read(currentUserProvider)?.email ??
           'your email';
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = errorMessage(e));
       return;
     } finally {
       if (mounted) setState(() => _saving = false);

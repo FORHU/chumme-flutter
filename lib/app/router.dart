@@ -46,6 +46,7 @@ import '../features/settings/screens/privacy_screen.dart';
 import '../features/settings/screens/security_login_screen.dart';
 import '../features/settings/screens/settings_screen.dart';
 import '../features/shell/home_shell.dart';
+import '../features/shell/tab_reselect.dart';
 import '../features/shell/splash_screen.dart';
 import '../features/sports/data/sport_models.dart';
 import '../features/sports/screens/match_room_screen.dart';
@@ -433,8 +434,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Feature screens replace the PlaceholderTab builders; nested detail
       // pages go in each GoRoute's `routes:`.
       StatefulShellRoute.indexedStack(
-        builder: (_, state, shell) =>
-            HomeShell(shell: shell, navOverContent: state.uri.path == Routes.community),
+        builder: (_, state, shell) => HomeShell(
+          shell: shell,
+          location: state.uri.path,
+          navOverContent: state.uri.path == Routes.community,
+        ),
         branches: [
           _tab(
             Routes.community,
@@ -597,5 +601,11 @@ List<Track> _tracks(Object? extra) => extra is List<Track> ? extra : const [];
 
 StatefulShellBranch _tab(String path, Widget screen, {List<RouteBase> routes = const []}) =>
     StatefulShellBranch(
-      routes: [GoRoute(path: path, builder: (_, _) => screen, routes: routes)],
+      routes: [
+        GoRoute(
+          path: path,
+          builder: (_, _) => ScrollToTopOnReselect(tab: path, child: screen),
+          routes: routes,
+        ),
+      ],
     );

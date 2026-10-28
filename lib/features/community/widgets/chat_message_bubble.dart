@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dates.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/room_message.dart';
@@ -171,7 +172,7 @@ class ChatMessageBubble extends StatelessWidget {
                             ),
                           ],
                         ),
-                      Text(_time(message.createdAt), style: meta),
+                      Text(formatClock(message.createdAt), style: meta),
                     ],
                   ),
                 ),
@@ -224,10 +225,6 @@ class ChatMessageBubble extends StatelessWidget {
       ),
     );
   }
-
-  /// 24-hour `HH:mm`, as RN.
-  static String _time(DateTime at) =>
-      '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
 }
 
 /// The message this one replies to. Tapping it jumps there.

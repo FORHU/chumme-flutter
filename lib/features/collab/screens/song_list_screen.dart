@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
-import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/debouncer.dart';
 import '../../../ds/tokens.dart';
@@ -49,6 +49,12 @@ class _SongListScreenState extends ConsumerState<SongListScreen> {
     _search.dispose();
     super.dispose();
   }
+
+  void _clearSearch() => setState(() {
+    _debounce.cancel();
+    _search.clear();
+    _query = '';
+  });
 
   bool _isPicked(Track t) => _picked.any((p) => p.id == t.id);
 
@@ -103,11 +109,7 @@ class _SongListScreenState extends ConsumerState<SongListScreen> {
                         : IconButton(
                             tooltip: 'Clear search',
                             icon: Icon(PhosphorIconsBold.x, size: 14, color: c.textMuted),
-                            onPressed: () => setState(() {
-                              _debounce.cancel();
-                              _search.clear();
-                              _query = '';
-                            }),
+                            onPressed: _clearSearch,
                           ),
                   ),
                 ),
@@ -131,17 +133,18 @@ class _SongListScreenState extends ConsumerState<SongListScreen> {
                       child: ChummeStateView(
                         icon: PhosphorIconsFill.warningCircle,
                         title: 'Something went wrong',
-                        subtitle: e is ApiException ? e.message : 'Failed to load songs',
+                        subtitle: errorMessage(e, fallback: 'Failed to load songs'),
                         onRetry: () => ref.invalidate(songListProvider),
                       ),
                     ),
                     data: (_) => shown.isEmpty
-                        ? const _Scrollable(
-                            child: ChummeStateView(
-                              icon: PhosphorIconsBold.magnifyingGlass,
-                              title: 'No songs found',
-                              subtitle: 'Try a different search term',
-                            ),
+                        ? _Scrollable(
+                            child: _query.trim().isEmpty
+                                ? const ChummeStateView(
+                                    icon: PhosphorIconsRegular.musicNotes,
+                                    title: 'No songs yet',
+                                  )
+                                : ChummeNoResults(query: _query, onClear: _clearSearch),
                           )
                         : ListView.separated(
                             padding: const EdgeInsets.fromLTRB(
