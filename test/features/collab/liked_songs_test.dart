@@ -76,6 +76,21 @@ void main() {
     expect((jsonDecode(store.saved!) as Map)['tracks'], [b.toStoredJson()]);
   });
 
+  test("a liked song keeps its details when the server's copy is thinner", () async {
+    final container = makeContainer();
+    final server = Completer<List<Track>>();
+    repo.onLiked = () => server.future;
+    container.read(likedSongsProvider);
+    await settle();
+    await container.read(likedSongsProvider.notifier).toggle(a);
+
+    server.complete([track('a', title: 'Unknown'), b]);
+    await settle();
+
+    expect(ids(container), ['a', 'b']);
+    expect(container.read(likedSongsProvider).first.title, 'Alpha');
+  });
+
   test('the saved list stays when the server cannot be reached', () async {
     final store = InMemoryLikedSongsStore();
     final first = makeContainer(store: store);
