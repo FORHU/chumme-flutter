@@ -322,6 +322,7 @@ class LibraryTabBar<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final chumme = context.chumme;
     final t = Theme.of(context).textTheme;
+    final light = Theme.brightnessOf(context) == Brightness.light;
     return SizedBox(
       height: 52,
       child: ListView.separated(
@@ -339,8 +340,18 @@ class LibraryTabBar<T> extends StatelessWidget {
               label: 'Tab $label',
               excludeSemantics: true,
               child: Material(
-                color: active ? chumme.colors.brandPrimary : ChummePalette.grey870,
-                shape: const StadiumBorder(),
+                // The dark grey chip would be a black pill on a light page;
+                // there an idle chip is a white one with an outline.
+                color: active
+                    ? chumme.colors.brandPrimary
+                    : light
+                    ? chumme.colors.surfaceCard
+                    : ChummePalette.grey870,
+                shape: StadiumBorder(
+                  side: light && !active
+                      ? BorderSide(color: chumme.colors.borderStrong)
+                      : BorderSide.none,
+                ),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => onSelected(value),
@@ -350,7 +361,11 @@ class LibraryTabBar<T> extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Text(
                       label,
-                      style: t.labelMedium?.copyWith(color: chumme.colors.textPrimary),
+                      style: t.labelMedium?.copyWith(
+                        // White on the brand fill in either mode (textPrimary is
+                        // ink in light mode).
+                        color: active ? chumme.colors.textOnBrand : chumme.colors.textPrimary,
+                      ),
                     ),
                   ),
                 ),

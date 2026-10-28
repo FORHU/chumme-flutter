@@ -349,6 +349,7 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final light = Theme.brightnessOf(context) == Brightness.light;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 80, horizontal: ChummeSpace.s5),
       child: Column(
@@ -377,7 +378,9 @@ class _Message extends StatelessWidget {
               'Start recording your favorite songs!',
               textAlign: TextAlign.center,
               style: t.bodyMedium?.copyWith(
-                color: ChummePalette.white.withValues(alpha: 0.6),
+                color: light
+                    ? context.chumme.colors.textSecondary
+                    : ChummePalette.white.withValues(alpha: 0.6),
                 height: 20 / 14,
               ),
             ),
@@ -421,8 +424,16 @@ class _RecordingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final c = context.chumme.colors;
+    final light = Theme.brightnessOf(context) == Brightness.light;
     final r = recording;
     final white = ChummePalette.white;
+    // On dark the card is a faint white wash with white-alpha text. White
+    // vanishes on a light page, so there it's a white card with ink text.
+    final cardFill = light ? c.surfaceCard : white.withValues(alpha: 0.04);
+    final cardEdge = light ? c.borderSubtle : white.withValues(alpha: 0.06);
+    final artistColor = light ? c.textMuted : white.withValues(alpha: 0.5);
+    final metaColor = light ? c.textMuted : white.withValues(alpha: 0.6);
     final length = formatSeconds(r.durationSeconds).ifEmpty('0:00');
     final age = r.createdAt == null ? null : formatRecordingDate(r.createdAt!, clock.now());
     final meta = [length, ?age].join('  ·  ');
@@ -430,10 +441,10 @@ class _RecordingCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: white.withValues(alpha: 0.04),
+        color: cardFill,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: white.withValues(alpha: 0.06)),
+          side: BorderSide(color: cardEdge),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -516,7 +527,7 @@ class _RecordingCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: t.bodySmall?.copyWith(
                                 fontSize: ChummeType.bodySm,
-                                color: white.withValues(alpha: 0.5),
+                                color: artistColor,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -526,7 +537,7 @@ class _RecordingCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: t.bodySmall?.copyWith(
                                 fontSize: ChummeType.bodySm,
-                                color: white.withValues(alpha: 0.6),
+                                color: metaColor,
                               ),
                             ),
                           ],
@@ -541,7 +552,10 @@ class _RecordingCard extends StatelessWidget {
                       icon: Icon(
                         PhosphorIconsRegular.trash,
                         size: 18,
-                        color: ChummePalette.red450.withValues(alpha: 0.7),
+                        // coral600 holds 4.5:1 on a white card; the pale red doesn't.
+                        color: light
+                            ? Theme.of(context).colorScheme.error
+                            : ChummePalette.red450.withValues(alpha: 0.7),
                       ),
                     ),
                   ],
@@ -551,7 +565,7 @@ class _RecordingCard extends StatelessWidget {
                     margin: const EdgeInsets.only(top: 10),
                     padding: const EdgeInsets.only(top: 10),
                     decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: white.withValues(alpha: 0.06))),
+                      border: Border(top: BorderSide(color: cardEdge)),
                     ),
                     child: ListenableBuilder(
                       listenable: Listenable.merge([position, duration]),

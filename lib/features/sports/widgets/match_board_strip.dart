@@ -135,7 +135,7 @@ class _Centre extends StatelessWidget {
                 height: 1.15,
                 fontWeight: FontWeight.w800,
                 // Gold while it can still change; plain once it's history.
-                color: live ? ChummePalette.gold400 : c.textPrimary,
+                color: live ? c.biasGold : c.textPrimary,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),

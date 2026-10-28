@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../../ds/tokens.dart';
@@ -6,35 +6,148 @@ import '../../data/room_category.dart';
 import '../../globe/community_geo.dart';
 import '../../globe/country_centroids.dart';
 
-/// Design 01's own colours: the main theme's maroon night with a deep rose
+/// The Circles tab's colours: the main theme's maroon night with a deep rose
 /// accent and muted jewel tones, kept apart from the main design's tokens so
-/// the two can drift independently.
-abstract final class D1Colors {
-  static const ground = ChummePalette.maroon950;
-  static const surface = ChummePalette.maroon800;
-  static const raised = ChummePalette.maroon700;
-  static const handle = ChummePalette.fog900;
-  static const text = ChummePalette.white;
-  static const textMuted = ChummePalette.fog500;
-  static const onAccent = ChummePalette.white;
-  static const onText = ChummePalette.maroon900;
-  static const accent = ChummePalette.circlesRose;
-  static const live = ChummePalette.circlesLive;
+/// the two can drift independently. Design 02's search pill and region cards
+/// are in here too.
+///
+/// Mode-dependent colours are instance fields, read with [D1Colors.of]; the
+/// jewel tones that read the same on either ground ([tags], [ranks])
+/// are static.
+@immutable
+class D1Colors {
+  const D1Colors({
+    required this.ground,
+    required this.surface,
+    required this.raised,
+    required this.text,
+    required this.textMuted,
+    required this.onAccent,
+    required this.onText,
+    required this.accent,
+    required this.live,
+    required this.edge,
+    required this.chipEdge,
+    required this.cardShadow,
+    required this.titleShadows,
+    required this.ocean,
+    required this.land,
+    required this.graticule,
+    required this.fog,
+    required this.horizon,
+    required this.space,
+    required this.field,
+    required this.fieldBorder,
+    required this.hint,
+    required this.card,
+    required this.cardBorder,
+    required this.isLight,
+  });
 
-  static const ocean = ChummePalette.circlesOcean;
-  static const land = ChummePalette.mauve800;
+  /// The main globe's night: both globes sit in it.
+  static final dark = D1Colors(
+    ground: ChummePalette.maroon950,
+    surface: ChummePalette.maroon800,
+    raised: ChummePalette.maroon700,
+    text: ChummePalette.white,
+    textMuted: ChummePalette.fog500,
+    onAccent: ChummePalette.white,
+    onText: ChummePalette.maroon900,
+    accent: ChummePalette.circlesRose,
+    live: ChummePalette.circlesLive,
+    edge: ChummePalette.white.withValues(alpha: 0.06),
+    chipEdge: ChummePalette.transparent,
+    cardShadow: ChummePalette.shadow40,
+    titleShadows: const [Shadow(color: ChummePalette.shadow80, blurRadius: 8)],
+    ocean: ChummePalette.circlesOcean,
+    land: ChummePalette.mauve800,
+    graticule: ChummePalette.white.withValues(alpha: 0.07),
+    fog: ChummePalette.globeFog,
+    horizon: ChummePalette.globeHorizon,
+    space: ChummePalette.globeSpace,
+    field: ChummePalette.circlesField,
+    fieldBorder: ChummePalette.circlesFieldBorder,
+    hint: ChummePalette.circlesHint,
+    card: ChummePalette.circlesCard,
+    cardBorder: ChummePalette.circlesCardBorder,
+    isLight: false,
+  );
 
-  /// The main globe's atmosphere, so both globes sit in the same night.
-  static const fog = ChummePalette.globeFog;
-  static const horizon = ChummePalette.globeHorizon;
-  static const space = ChummePalette.globeSpace;
+  /// Cream land in lavender water on a paper page, with white cards that need
+  /// a hairline and a soft shadow to stand off it. Text is the main theme's
+  /// ink; live green and the rank/tag tones go darker where they're text.
+  static final light = D1Colors(
+    ground: ChummePalette.paper50,
+    surface: ChummePalette.white,
+    raised: ChummePalette.white,
+    text: ChummePalette.maroon700,
+    textMuted: ChummePalette.fog700,
+    onAccent: ChummePalette.white,
+    onText: ChummePalette.white,
+    accent: ChummePalette.circlesRose,
+    live: ChummePalette.mint700,
+    edge: ChummePalette.maroon900.withValues(alpha: 0.1),
+    chipEdge: ChummePalette.maroon900.withValues(alpha: 0.16),
+    cardShadow: ChummePalette.maroon900.withValues(alpha: 0.18),
+    titleShadows: const [],
+    ocean: ChummePalette.lavender200,
+    land: ChummePalette.white,
+    graticule: ChummePalette.maroon900.withValues(alpha: 0.08),
+    fog: ChummePalette.paper100,
+    horizon: ChummePalette.lavender100,
+    space: ChummePalette.paper50,
+    field: ChummePalette.white,
+    fieldBorder: ChummePalette.maroon900.withValues(alpha: 0.16),
+    hint: ChummePalette.fog700,
+    card: ChummePalette.white,
+    cardBorder: ChummePalette.maroon900.withValues(alpha: 0.1),
+    isLight: true,
+  );
 
-  /// Quiet → Buzzing, for the legend.
-  static const heat = [
-    ChummePalette.circlesHeatQuiet,
-    ChummePalette.circlesHeatWarm,
-    ChummePalette.circlesHeatHot,
-  ];
+  static D1Colors of(BuildContext context) =>
+      Theme.brightnessOf(context) == Brightness.light ? light : dark;
+
+  final Color ground;
+  final Color surface;
+
+  /// Cards, chips and buttons over the globe.
+  final Color raised;
+  final Color text;
+  final Color textMuted;
+  final Color onAccent;
+
+  /// The label on a selected chip, whose fill is [text].
+  final Color onText;
+  final Color accent;
+  final Color live;
+
+  /// A card's outline, and the outline of an idle chip.
+  final Color edge;
+  final Color chipEdge;
+  final Color cardShadow;
+
+  /// What keeps a heading legible over the globe.
+  final List<Shadow> titleShadows;
+
+  final Color ocean;
+  final Color land;
+  final Color graticule;
+  final Color fog;
+  final Color horizon;
+  final Color space;
+
+  // Design 02: the search pill and the region cards.
+  final Color field;
+  final Color fieldBorder;
+  final Color hint;
+  final Color card;
+  final Color cardBorder;
+
+  final bool isLight;
+
+  /// [c] as text or a thin glyph: on a light ground the jewel tones (ochre,
+  /// copper, live green) fall under 3:1, so they're deepened toward the ink.
+  Color ink(Color c) => isLight ? Color.lerp(c, text, 0.4)! : c;
 
   /// Tag colours, in chip order.
   static const tags = [
@@ -44,6 +157,16 @@ abstract final class D1Colors {
     ChummePalette.circlesAmber, // amber
     ChummePalette.circlesSteel, // steel
     ChummePalette.circlesSage, // sage
+  ];
+
+  /// Region badges by rank.
+  static const ranks = [
+    ChummePalette.circlesBrick, // brick
+    ChummePalette.circlesCopper, // copper
+    ChummePalette.circlesOchre, // ochre
+    ChummePalette.circlesTeal, // teal
+    ChummePalette.circlesSteel, // steel
+    ChummePalette.circlesPlum, // plum
   ];
 }
 

@@ -3,7 +3,6 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../../ds/tokens.dart';
 import '../design01/design01_palette.dart';
-import 'design02_widgets.dart';
 import 'regions.dart';
 
 /// One of the "Top regions": its rank, name, members, its share of everyone,
@@ -35,7 +34,8 @@ class D2RegionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = D2Colors.ranks[(rank - 1) % D2Colors.ranks.length];
+    final d1 = D1Colors.of(context);
+    final color = D1Colors.ranks[(rank - 1) % D1Colors.ranks.length];
     final circles = summary.points.length;
     final circlesLabel = '$circles ${circles == 1 ? 'circle' : 'circles'}';
     final members = compactMembers(summary.members).split(' ').first;
@@ -66,14 +66,11 @@ class D2RegionCard extends StatelessWidget {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               stops: const [0, 0.6],
-              colors: [
-                Color.alphaBlend(color.withValues(alpha: 0.16), D2Colors.card),
-                D2Colors.card,
-              ],
+              colors: [Color.alphaBlend(color.withValues(alpha: 0.16), d1.card), d1.card],
             ),
-            border: Border.all(color: D2Colors.cardBorder),
-            boxShadow: const [
-              BoxShadow(color: ChummePalette.shadow40, blurRadius: 10, offset: Offset(0, 4)),
+            border: Border.all(color: d1.cardBorder),
+            boxShadow: [
+              BoxShadow(color: d1.cardShadow, blurRadius: 10, offset: const Offset(0, 4)),
             ],
           ),
           child: Material(
@@ -101,13 +98,9 @@ class D2RegionCard extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            _RankChip(rank: rank, color: color),
+                            _RankChip(rank: rank, color: color, ink: d1.ink(color)),
                             const Spacer(),
-                            const Icon(
-                              PhosphorIconsBold.arrowUpRight,
-                              size: 16,
-                              color: D1Colors.textMuted,
-                            ),
+                            Icon(PhosphorIconsBold.arrowUpRight, size: 16, color: d1.textMuted),
                           ],
                         ),
                         const SizedBox(height: 4),
@@ -115,8 +108,8 @@ class D2RegionCard extends StatelessWidget {
                           summary.region.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: D1Colors.text,
+                          style: TextStyle(
+                            color: d1.text,
                             fontSize: ChummeType.body,
                             fontWeight: FontWeight.w800,
                             height: 1.2,
@@ -127,17 +120,17 @@ class D2RegionCard extends StatelessWidget {
                             children: [
                               TextSpan(
                                 text: members,
-                                style: const TextStyle(
-                                  color: D1Colors.text,
+                                style: TextStyle(
+                                  color: d1.text,
                                   fontSize: ChummeType.title,
                                   fontWeight: FontWeight.w800,
                                   height: 1.15,
                                 ),
                               ),
-                              const TextSpan(
+                              TextSpan(
                                 text: ' members',
                                 style: TextStyle(
-                                  color: D1Colors.textMuted,
+                                  color: d1.textMuted,
                                   fontSize: ChummeType.bodySm,
                                   fontWeight: FontWeight.w600,
                                   height: 1.15,
@@ -155,8 +148,8 @@ class D2RegionCard extends StatelessWidget {
                             const SizedBox(width: 8),
                             Text(
                               '$percent%',
-                              style: const TextStyle(
-                                color: D1Colors.textMuted,
+                              style: TextStyle(
+                                color: d1.textMuted,
                                 fontSize: ChummeType.caption,
                                 fontWeight: FontWeight.w700,
                                 height: 1,
@@ -169,8 +162,8 @@ class D2RegionCard extends StatelessWidget {
                           [?about, circlesLabel].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: D1Colors.textMuted,
+                          style: TextStyle(
+                            color: d1.textMuted,
                             fontSize: ChummeType.bodySm,
                             fontWeight: FontWeight.w600,
                             height: 1.25,
@@ -191,10 +184,13 @@ class D2RegionCard extends StatelessWidget {
 
 /// "#1", tinted with the rank's colour.
 class _RankChip extends StatelessWidget {
-  const _RankChip({required this.rank, required this.color});
+  const _RankChip({required this.rank, required this.color, required this.ink});
 
   final int rank;
   final Color color;
+
+  /// [color] as text and glyph: deeper on a light card.
+  final Color ink;
 
   @override
   Widget build(BuildContext context) {
@@ -209,13 +205,13 @@ class _RankChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (rank == 1) ...[
-            Icon(PhosphorIconsFill.crown, size: 11, color: color),
+            Icon(PhosphorIconsFill.crown, size: 11, color: ink),
             const SizedBox(width: 4),
           ],
           Text(
             '#$rank',
             style: TextStyle(
-              color: color,
+              color: ink,
               fontSize: ChummeType.caption,
               fontWeight: FontWeight.w800,
               height: 1.2,
@@ -236,13 +232,14 @@ class _ShareBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final d1 = D1Colors.of(context);
     return ClipRRect(
       borderRadius: BorderRadius.circular(3),
       child: SizedBox(
         height: 5,
         child: Stack(
           children: [
-            Positioned.fill(child: ColoredBox(color: D1Colors.text.withValues(alpha: 0.08))),
+            Positioned.fill(child: ColoredBox(color: d1.text.withValues(alpha: 0.08))),
             FractionallySizedBox(
               widthFactor: share.clamp(0.04, 1.0),
               heightFactor: 1,

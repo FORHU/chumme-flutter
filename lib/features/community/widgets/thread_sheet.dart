@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../ds/chumme_theme.dart';
 import '../../../ds/sheets.dart';
 import '../../../ds/tokens.dart';
 import '../data/room_message.dart';
@@ -55,6 +56,7 @@ class _ThreadSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
     final provider = threadRepliesProvider((roomId: roomId, parentId: parent.id));
     final replies = ref.watch(provider);
@@ -82,7 +84,7 @@ class _ThreadSheet extends ConsumerWidget {
               IconButton(
                 tooltip: 'Close thread',
                 onPressed: () => Navigator.pop(context),
-                color: ChummePalette.mauve400,
+                color: c.textMuted,
                 icon: const Icon(PhosphorIconsBold.x, size: 20),
               ),
             ],
@@ -93,14 +95,14 @@ class _ThreadSheet extends ConsumerWidget {
           isOwn: parent.isFrom(currentUserId),
           onLongPress: onReply,
         ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(ChummeSpace.s4, ChummeSpace.s2, ChummeSpace.s4, 0),
-          child: Divider(height: 1, thickness: 0.5, color: ChummePalette.mauve800),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(ChummeSpace.s4, ChummeSpace.s2, ChummeSpace.s4, 0),
+          child: Divider(height: 1, thickness: 0.5, color: c.borderStrong),
         ),
         Flexible(
           child: switch (replies) {
             AsyncData(value: final items) when items.isEmpty => centered(
-              Text('No replies yet', style: t.bodySmall?.copyWith(color: ChummePalette.mauve400)),
+              Text('No replies yet', style: t.bodySmall?.copyWith(color: c.textMuted)),
             ),
             AsyncData(value: final items) => ListView.builder(
               shrinkWrap: true,
@@ -120,7 +122,7 @@ class _ThreadSheet extends ConsumerWidget {
                   Text(
                     error is ApiException ? error.message : 'Couldn’t load replies',
                     textAlign: TextAlign.center,
-                    style: t.bodySmall?.copyWith(color: ChummePalette.mauve400),
+                    style: t.bodySmall?.copyWith(color: c.textMuted),
                   ),
                   TextButton(onPressed: () => ref.invalidate(provider), child: const Text('Retry')),
                 ],

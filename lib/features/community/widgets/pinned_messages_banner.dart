@@ -75,7 +75,9 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner> {
     }
 
     return Material(
-      color: ChummePalette.maroon925,
+      color: Theme.brightnessOf(context) == Brightness.light
+          ? c.surfaceCard
+          : ChummePalette.maroon925,
       shape: Border(bottom: BorderSide(color: c.textPrimary.withValues(alpha: 0.06))),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 52),

@@ -10,13 +10,12 @@ import '../../providers/circles_providers.dart';
 import '../design01/design01_palette.dart';
 import '../design01/design01_widgets.dart';
 import '../design01/globe_design_logic.dart';
-import '../design01/minimal_globe_style.dart';
 import '../design02/region_card.dart';
 import '../design02/regions.dart';
 import 'design03_widgets.dart';
 
 /// Design 03 of the Circles tab: Design 01's chips and Design 02's search
-/// over a living globe (medium heat, a slow turn while idle), with a bottom that follows what the user is doing:
+/// over a living globe (a slow turn while idle), with a bottom that follows what the user is doing:
 ///
 /// - whole globe: "Trending" Circles or "Top regions", one tap apart;
 /// - zoomed in: the Circles "In view";
@@ -80,9 +79,10 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
     prepare(categories.value ?? const []);
     _derive();
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final d1 = D1Colors.of(context);
 
     return ColoredBox(
-      color: D1Colors.ground,
+      color: d1.ground,
       child: Stack(
         children: [
           Column(
@@ -90,7 +90,6 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
               Expanded(
                 child: globeArea(
                   categories,
-                  heat: GlobeHeat.medium,
                   lift: 90,
                   idleSpin: true,
                   onZoomedOutChanged: (out) => setState(() {
@@ -180,6 +179,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
 
   Widget _spotlight(CommunityPoint point, double bottomInset) {
     final circle = point.category;
+    final onAccent = D1Colors.of(context).onAccent;
     return Padding(
       padding: EdgeInsets.only(bottom: 16 + bottomInset),
       child: D3Spotlight(
@@ -187,7 +187,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
         color: colorOf(point),
         icon: circle.emojiIcon != null
             ? Text(circle.emojiIcon!, style: const TextStyle(fontSize: ChummeType.displayMd))
-            : Icon(circleIcon(circle), size: 26, color: D1Colors.onAccent),
+            : Icon(circleIcon(circle), size: 26, color: onAccent),
         place: placeLabel(point),
         members: compactMembers(circle.membersCount),
         onJoin: () => widget.onOpenRooms(circle),
@@ -204,6 +204,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
     double bottomInset, {
     required bool zoomedOut,
   }) {
+    final d1 = D1Colors.of(context);
     final loading = categories.isLoading && !categories.hasValue;
     final list = zoomedOut ? _all : inView;
     return Padding(
@@ -221,18 +222,18 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
                   if (expanded || !zoomedOut) ...[
                     Text(
                       zoomedOut ? 'All circles' : 'Circles in view',
-                      style: const TextStyle(
-                        color: D1Colors.text,
+                      style: TextStyle(
+                        color: d1.text,
                         fontSize: ChummeType.subtitle,
                         fontWeight: FontWeight.w800,
-                        shadows: [Shadow(color: ChummePalette.shadow80, blurRadius: 8)],
+                        shadows: d1.titleShadows,
                       ),
                     ),
                     const SizedBox(width: 8),
                     Text(
                       '${list.length}',
-                      style: const TextStyle(
-                        color: D1Colors.textMuted,
+                      style: TextStyle(
+                        color: d1.textMuted,
                         fontSize: ChummeType.bodySm,
                         fontWeight: FontWeight.w600,
                       ),
@@ -253,12 +254,12 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
             cardList(context, list)
           else if (!zoomedOut)
             inView.isEmpty
-                ? const SizedBox(
+                ? SizedBox(
                     height: D1CircleCard.height,
                     child: Center(
                       child: Text(
                         'Spin the globe to find circles.',
-                        style: TextStyle(color: D1Colors.textMuted, fontSize: ChummeType.bodySm),
+                        style: TextStyle(color: d1.textMuted, fontSize: ChummeType.bodySm),
                       ),
                     ),
                   )
@@ -269,10 +270,10 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
               child: loading
                   ? _skeletonRow()
                   : filtered.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
                         'No circles here yet. Tap + to start one.',
-                        style: TextStyle(color: D1Colors.textMuted, fontSize: ChummeType.bodySm),
+                        style: TextStyle(color: d1.textMuted, fontSize: ChummeType.bodySm),
                       ),
                     )
                   : switch (_discover) {
@@ -311,7 +312,7 @@ class _Design03CirclesViewState extends ConsumerState<Design03CirclesView>
     itemBuilder: (context, _) => Container(
       width: (MediaQuery.sizeOf(context).width - inViewSheetPad - 24) / 2.3,
       decoration: BoxDecoration(
-        color: D1Colors.raised.withValues(alpha: 0.6),
+        color: D1Colors.of(context).raised.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(18),
       ),
     ),

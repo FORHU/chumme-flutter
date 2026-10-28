@@ -74,6 +74,38 @@ void main() {
     expect(find.text('Circles'), findsNothing);
   });
 
+  testWidgets('light mode: solid card bar, idle tabs at full-strength muted text', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildChummeTheme(brightness: Brightness.light),
+        home: Scaffold(
+          bottomNavigationBar: ChummeBottomNav(items: _items, currentIndex: 3, onSelected: (_) {}),
+        ),
+      ),
+    );
+    final c = ChummeTheme.light.colors;
+
+    final bar =
+        tester
+                .widget<DecoratedBox>(
+                  find
+                      .descendant(
+                        of: find.byType(ChummeBottomNav),
+                        matching: find.byType(DecoratedBox),
+                      )
+                      .first,
+                )
+                .decoration
+            as BoxDecoration;
+    expect(bar.gradient, isNull);
+    expect(bar.color, c.surfaceCard);
+
+    expect(tester.widget<Icon>(find.byIcon(Icons.public_outlined)).color, c.textMuted);
+    expect(tester.widget<Icon>(find.byIcon(Icons.person)).color, c.brandPrimary);
+    final idle = find.ancestor(of: find.text('Circles'), matching: find.byType(AnimatedOpacity));
+    expect(tester.widget<AnimatedOpacity>(idle.first).opacity, 1);
+  });
+
   testWidgets('selected icon springs to 1.06 and settles', (tester) async {
     await tester.pumpWidget(_host(index: 0));
     await tester.pumpWidget(_host(index: 1));

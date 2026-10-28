@@ -279,7 +279,7 @@ class _MicButton extends StatelessWidget {
                   strokeWidth: 3,
                   strokeCap: StrokeCap.round,
                   color: ChummePalette.red400,
-                  backgroundColor: ChummePalette.white.withValues(alpha: 0.12),
+                  backgroundColor: context.chumme.colors.textPrimary.withValues(alpha: 0.12),
                 ),
               ),
             )
