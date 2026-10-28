@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
-import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../providers/liked_songs.dart';
 import '../providers/player_controller.dart';
@@ -26,7 +25,9 @@ class MiniPlayerBar extends ConsumerWidget {
     final track = ref.watch(playerProvider.select((s) => s.currentTrack));
     if (track == null) return const SizedBox.shrink();
 
-    final c = context.chumme.colors;
+    // The bar is dark wine in both themes, so its ink is fixed rather than
+    // following textPrimary (near-black in light mode).
+    const ink = ChummePalette.white;
     final t = Theme.of(context).textTheme;
     final player = ref.read(playerProvider.notifier);
     final isPlaying = ref.watch(playerProvider.select((s) => s.isPlaying));
@@ -38,7 +39,7 @@ class MiniPlayerBar extends ConsumerWidget {
           tooltip: label,
           iconSize: 22,
           visualDensity: VisualDensity.compact,
-          color: color ?? c.textPrimary,
+          color: color ?? ink,
           icon: Icon(icon),
         );
 
@@ -81,14 +82,14 @@ class MiniPlayerBar extends ConsumerWidget {
                                 track.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: t.labelMedium?.copyWith(color: c.textPrimary),
+                                style: t.labelMedium?.copyWith(color: ink),
                               ),
                               Text(
                                 track.artistLabel,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: t.bodySmall?.copyWith(
-                                  color: c.textPrimary.withValues(alpha: 0.65),
+                                  color: ink.withValues(alpha: 0.65),
                                   fontSize: ChummeType.caption,
                                 ),
                               ),
@@ -99,7 +100,7 @@ class MiniPlayerBar extends ConsumerWidget {
                           isLiked ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
                           isLiked ? 'Unlike song' : 'Like song',
                           () => toggleLike(context, ref, track),
-                          color: isLiked ? c.brandPrimary : null,
+                          color: isLiked ? ChummePalette.pink300 : null,
                         ),
                         button(
                           isPlaying ? PhosphorIconsFill.pause : PhosphorIconsFill.play,
@@ -112,7 +113,7 @@ class MiniPlayerBar extends ConsumerWidget {
                   ),
                 ),
               ),
-              Positioned(left: 8, right: 8, bottom: 0, child: _Progress(color: c.textPrimary)),
+              const Positioned(left: 8, right: 8, bottom: 0, child: _Progress(color: ink)),
             ],
           ),
         ),
