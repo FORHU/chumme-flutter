@@ -202,14 +202,6 @@ abstract final class ChummePalette {
   static const facebookBlue = Color(0xFF1877F2);
   static const instagramPink = Color(0xFFE1306C);
 
-  // The globe's heat ramp by density (RN `utils/heatRamp.ts`), coldest first.
-  static const heatAura = Color(0x8C00DCFF);
-  static const heatLime = Color(0xD92ED573);
-  static const heatYellow = Color(0xFFFFD32A);
-  static const heatCoral = Color(0xFFFF6B35);
-  static const heatScarlet = Color(0xFFFF3838);
-  static const heatCore = Color(0xFFFF1744);
-
   /// Fallback Circle colours, by list position, for Circles created without a
   /// theme (RN `constants/communityColors.ts`).
   static const communityPresets = [

@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
-import '../../globe/community_geo.dart';
-import '../../globe/globe_style.dart';
-import 'design01_palette.dart';
+import '../globe/community_geo.dart';
+import '../globe/globe_style.dart';
+import 'circles_palette.dart';
 
-/// Source and layer ids of Design 01's globe.
-abstract final class MinimalGlobeIds {
+/// Source and layer ids of the Circles globe.
+abstract final class CirclesGlobeIds {
   static const circles = 'd1-circles';
   static const selected = 'd1-selected';
   static const hitLayer = 'd1-hit';
@@ -17,14 +17,14 @@ abstract final class MinimalGlobeIds {
 
 /// A whole style, built here rather than fetched: two flat tones for land and
 /// water, a faint graticule, the main globe's night atmosphere, and the Circle
-/// layers (empty until [minimalPointsGeoJson] fills them). No roads, labels,
+/// layers (empty until [circlesPointsGeoJson] fills them). No roads, labels,
 /// borders, heat wash or glow, and no glyphs or sprites to load.
 ///
 /// [palette] picks the night or the light-mode look: the style is rebuilt and
 /// reloaded when the app's mode changes.
-String minimalGlobeStyleJson({required D1Colors palette}) => jsonEncode({
+String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
   'version': 8,
-  'name': 'Chumme Design 01',
+  'name': 'Chumme Circles',
   'projection': {'name': 'globe'},
   'fog': {
     // Transparent: this tone is what blends over the globe's surface, and it
@@ -39,8 +39,8 @@ String minimalGlobeStyleJson({required D1Colors palette}) => jsonEncode({
   'sources': {
     'streets': {'type': 'vector', 'url': 'mapbox://mapbox.mapbox-streets-v8'},
     'graticule': {'type': 'geojson', 'data': _graticule()},
-    MinimalGlobeIds.circles: {'type': 'geojson', 'data': _empty},
-    MinimalGlobeIds.selected: {'type': 'geojson', 'data': _empty},
+    CirclesGlobeIds.circles: {'type': 'geojson', 'data': _empty},
+    CirclesGlobeIds.selected: {'type': 'geojson', 'data': _empty},
   },
   'layers': [
     // Land is the ground; water is drawn over it.
@@ -66,9 +66,9 @@ String minimalGlobeStyleJson({required D1Colors palette}) => jsonEncode({
     // only by luck. Mapbox skips a layer drawn at zero opacity when it's
     // queried, hence 0.01.
     {
-      'id': MinimalGlobeIds.hitLayer,
+      'id': CirclesGlobeIds.hitLayer,
       'type': 'circle',
-      'source': MinimalGlobeIds.circles,
+      'source': CirclesGlobeIds.circles,
       'paint': {
         'circle-radius': GlobeConfig.dotTapRadius,
         // Transparent as well: at 1% a pale colour still showed as a halo.
@@ -77,9 +77,9 @@ String minimalGlobeStyleJson({required D1Colors palette}) => jsonEncode({
       },
     },
     {
-      'id': MinimalGlobeIds.dotLayer,
+      'id': CirclesGlobeIds.dotLayer,
       'type': 'circle',
-      'source': MinimalGlobeIds.circles,
+      'source': CirclesGlobeIds.circles,
       'paint': {
         'circle-color': ['get', 'color'],
         'circle-radius': 9,
@@ -88,9 +88,9 @@ String minimalGlobeStyleJson({required D1Colors palette}) => jsonEncode({
       },
     },
     {
-      'id': MinimalGlobeIds.selectedLayer,
+      'id': CirclesGlobeIds.selectedLayer,
       'type': 'circle',
-      'source': MinimalGlobeIds.selected,
+      'source': CirclesGlobeIds.selected,
       'paint': {
         'circle-radius': 14,
         'circle-color': 'rgba(0, 0, 0, 0)',
@@ -103,7 +103,7 @@ String minimalGlobeStyleJson({required D1Colors palette}) => jsonEncode({
 
 /// The Circles, coloured by [colorOf], with `activity` 0–1 from their
 /// members relative to the busiest.
-String minimalPointsGeoJson(
+String circlesPointsGeoJson(
   Iterable<CommunityPoint> points,
   Color Function(CommunityPoint) colorOf,
 ) {
@@ -118,7 +118,7 @@ String minimalPointsGeoJson(
   ]);
 }
 
-String minimalSelectedGeoJson(CommunityPoint? p) =>
+String circlesSelectedGeoJson(CommunityPoint? p) =>
     _collection([if (p != null) _point(p, const {})]);
 
 const _empty = {'type': 'FeatureCollection', 'features': <Object>[]};

@@ -6,22 +6,22 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' hide Size;
 
-import '../../../../core/logging/logger.dart';
-import '../../globe/callout_layout.dart';
-import '../../globe/community_geo.dart';
-import '../../globe/globe_style.dart';
-import 'design01_palette.dart';
-import 'minimal_globe_standin.dart';
-import 'minimal_globe_style.dart';
+import '../../../core/logging/logger.dart';
+import '../globe/globe_projection.dart';
+import '../globe/community_geo.dart';
+import '../globe/globe_style.dart';
+import 'circles_palette.dart';
+import 'circles_globe_standin.dart';
+import 'circles_globe_style.dart';
 
-/// Design 01's globe: flat plum land and water, a faint graticule and one
+/// The Circles globe: flat plum land and water, a faint graticule and one
 /// solid dot per Circle, with no glow or heat wash.
 /// No clusters or callouts; the screen's sheets do the naming.
 ///
-/// The screen drives the camera through a `GlobalKey<MinimalGlobeState>`
-/// ([MinimalGlobeState.flyTo], [MinimalGlobeState.recenter]).
-class MinimalGlobe extends StatefulWidget {
-  const MinimalGlobe({
+/// The screen drives the camera through a `GlobalKey<CirclesGlobeState>`
+/// ([CirclesGlobeState.flyTo], [CirclesGlobeState.recenter]).
+class CirclesGlobe extends StatefulWidget {
+  const CirclesGlobe({
     super.key,
     required this.points,
     required this.colorOf,
@@ -67,10 +67,10 @@ class MinimalGlobe extends StatefulWidget {
   final ValueChanged<bool>? onZoomedOutChanged;
 
   @override
-  State<MinimalGlobe> createState() => MinimalGlobeState();
+  State<CirclesGlobe> createState() => CirclesGlobeState();
 }
 
-/// Where the globe faces when it opens, and after [MinimalGlobeState.recenter].
+/// Where the globe faces when it opens, and after [CirclesGlobeState.recenter].
 const _home = (lng: 40.0, lat: 18.0);
 
 /// Space kept round the whole globe at the opening zoom.
@@ -98,7 +98,7 @@ const _spinFrame = Duration(milliseconds: 40);
 /// The zoom a picked Circle is brought in to, at least.
 const double _focusZoom = 2.6;
 
-class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixin {
+class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixin {
   MapboxMap? _map;
   bool _styleRequested = false;
   bool _ready = false;
@@ -109,12 +109,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
   double _homeZoom = GlobeConfig.defaultZoom;
   bool _zoomedOut = true;
 
-  CalloutCamera _camera = (
-    lng: _home.lng,
-    lat: _home.lat,
-    zoom: GlobeConfig.defaultZoom,
-    bearing: 0,
-  );
+  GlobeCamera _camera = (lng: _home.lng, lat: _home.lat, zoom: GlobeConfig.defaultZoom, bearing: 0);
   Size _size = Size.zero;
   List<String> _lastInView = const [];
 
@@ -166,7 +161,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
     await map.loadStyleJson(_styleJson());
   }
 
-  String _styleJson() => minimalGlobeStyleJson(palette: D1Colors.of(context));
+  String _styleJson() => circlesGlobeStyleJson(palette: CirclesColors.of(context));
 
   @override
   void dispose() {
@@ -179,7 +174,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
   void _syncMotion() => _touched();
 
   @override
-  void didUpdateWidget(MinimalGlobe oldWidget) {
+  void didUpdateWidget(CirclesGlobe oldWidget) {
     super.didUpdateWidget(oldWidget);
     // The header grew or shrank (text size, rotation): keep the globe under it.
     if (oldWidget.topInset != widget.topInset || oldWidget.lift != widget.lift) {
@@ -200,7 +195,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
       _reportInView();
     }
     if (oldWidget.selectedId != widget.selectedId || !identical(oldWidget.points, widget.points)) {
-      unawaited(_setSource(MinimalGlobeIds.selected, minimalSelectedGeoJson(_selected)));
+      unawaited(_setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected)));
     }
   }
 
@@ -281,7 +276,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
     try {
       await map.setCamera(CameraOptions(center: Point(coordinates: Position(lng, _camera.lat))));
     } catch (e, st) {
-      Log.error('[Design01Globe] Spin frame failed', e, st);
+      Log.error('[CirclesGlobe] Spin frame failed', e, st);
       _spinTicker.stop();
     } finally {
       _spinInFlight = false;
@@ -321,12 +316,12 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
     setState(() => _ready = true);
     _syncMotion();
     await _pushPoints();
-    await _setSource(MinimalGlobeIds.selected, minimalSelectedGeoJson(_selected));
+    await _setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected));
     _reportInView();
   }
 
   Future<void> _pushPoints() =>
-      _setSource(MinimalGlobeIds.circles, minimalPointsGeoJson(widget.points, widget.colorOf));
+      _setSource(CirclesGlobeIds.circles, circlesPointsGeoJson(widget.points, widget.colorOf));
 
   Future<void> _setSource(String id, String json) async {
     if (!_ready) return;
@@ -334,7 +329,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
       final source = await _map?.style.getSource(id);
       if (source is GeoJsonSource) await source.updateGeoJSON(json);
     } catch (e, st) {
-      Log.error('[Design01Globe] Updating $id failed', e, st);
+      Log.error('[CirclesGlobe] Updating $id failed', e, st);
     }
   }
 
@@ -430,7 +425,7 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
   Future<CommunityPoint?> _hitAt(ScreenCoordinate at) async {
     final hits = await _map!.queryRenderedFeatures(
       RenderedQueryGeometry.fromScreenCoordinate(at),
-      RenderedQueryOptions(layerIds: [MinimalGlobeIds.dotLayer, MinimalGlobeIds.hitLayer]),
+      RenderedQueryOptions(layerIds: [CirclesGlobeIds.dotLayer, CirclesGlobeIds.hitLayer]),
     );
     for (final hit in hits) {
       final props = hit?.queriedFeature.feature['properties'];
@@ -497,14 +492,14 @@ class MinimalGlobeState extends State<MinimalGlobe> with TickerProviderStateMixi
               onPointerUp: (_) => _liftPointer(),
               onPointerCancel: (_) => _liftPointer(),
               child: MapWidget(
-                key: const ValueKey('design01-globe'),
+                key: const ValueKey('circles-globe'),
                 viewport: viewport,
                 onMapCreated: _onMapCreated,
                 onStyleLoadedListener: _onStyleLoaded,
                 onMapIdleListener: _onMapIdle,
               ),
             ),
-            MinimalGlobeStandIn(ready: _ready, padding: _padding, diameter: diameter),
+            CirclesGlobeStandIn(ready: _ready, padding: _padding, diameter: diameter),
           ],
         );
       },

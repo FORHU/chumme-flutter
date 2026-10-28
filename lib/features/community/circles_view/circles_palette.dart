@@ -1,22 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import '../../../../ds/tokens.dart';
-import '../../data/room_category.dart';
-import '../../globe/community_geo.dart';
-import '../../globe/country_centroids.dart';
+import '../../../ds/tokens.dart';
+import '../data/room_category.dart';
+import '../globe/community_geo.dart';
+import '../globe/country_centroids.dart';
 
 /// The Circles tab's colours: the main theme's maroon night with a deep rose
 /// accent and muted jewel tones, kept apart from the main design's tokens so
-/// the two can drift independently. Design 02's search pill and region cards
-/// are in here too.
+/// the two can drift independently. The search pill and region cards are in
+/// here too.
 ///
-/// Mode-dependent colours are instance fields, read with [D1Colors.of]; the
+/// Mode-dependent colours are instance fields, read with [CirclesColors.of]; the
 /// jewel tones that read the same on either ground ([tags], [ranks])
 /// are static.
 @immutable
-class D1Colors {
-  const D1Colors({
+class CirclesColors {
+  const CirclesColors({
     required this.ground,
     required this.surface,
     required this.raised,
@@ -45,7 +45,7 @@ class D1Colors {
   });
 
   /// The main globe's night: both globes sit in it.
-  static final dark = D1Colors(
+  static final dark = CirclesColors(
     ground: ChummePalette.maroon950,
     surface: ChummePalette.maroon800,
     raised: ChummePalette.maroon700,
@@ -76,7 +76,7 @@ class D1Colors {
   /// Cream land in lavender water on a paper page, with white cards that need
   /// a hairline and a soft shadow to stand off it. Text is the main theme's
   /// ink; live green and the rank/tag tones go darker where they're text.
-  static final light = D1Colors(
+  static final light = CirclesColors(
     ground: ChummePalette.paper50,
     surface: ChummePalette.white,
     raised: ChummePalette.white,
@@ -104,7 +104,7 @@ class D1Colors {
     isLight: true,
   );
 
-  static D1Colors of(BuildContext context) =>
+  static CirclesColors of(BuildContext context) =>
       Theme.brightnessOf(context) == Brightness.light ? light : dark;
 
   final Color ground;
@@ -136,7 +136,7 @@ class D1Colors {
   final Color horizon;
   final Color space;
 
-  // Design 02: the search pill and the region cards.
+  // The search pill and the region cards.
   final Color field;
   final Color fieldBorder;
   final Color hint;
@@ -188,7 +188,7 @@ List<String> topTags(List<RoomCategory> circles, {int max = 8}) {
 
 Color tagColor(List<String> tags, String? tag) {
   final i = tag == null ? -1 : tags.indexOf(tag);
-  return D1Colors.tags[(i < 0 ? tags.length : i) % D1Colors.tags.length];
+  return CirclesColors.tags[(i < 0 ? tags.length : i) % CirclesColors.tags.length];
 }
 
 /// A stand-in icon for a Circle without an emoji, from words in its tag/name.

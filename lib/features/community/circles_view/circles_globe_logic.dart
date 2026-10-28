@@ -5,22 +5,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import '../../../../ds/tokens.dart';
-import '../../../../app/env.dart';
-import '../../../../ds/toast.dart';
-import '../../data/circle_location.dart';
-import '../../data/room_category.dart';
-import '../../globe/community_geo.dart';
-import '../../providers/circles_providers.dart';
-import 'design01_palette.dart';
-import 'design01_widgets.dart';
-import 'minimal_globe.dart';
+import '../../../ds/tokens.dart';
+import '../../../app/env.dart';
+import '../../../ds/toast.dart';
+import '../data/circle_location.dart';
+import '../data/room_category.dart';
+import '../globe/community_geo.dart';
+import '../providers/circles_providers.dart';
+import 'circles_palette.dart';
+import 'circles_widgets.dart';
+import 'circles_globe.dart';
 
-/// A Circles design built on [MinimalGlobe]. The screen around it owns
+/// A Circles design built on [CirclesGlobe]. The screen around it owns
 /// search, create, delete and navigation; the design owns the filter, the
-/// pick and the camera ([GlobeDesignLogic]).
-abstract class GlobeDesignView extends ConsumerStatefulWidget {
-  const GlobeDesignView({
+/// pick and the camera ([CirclesGlobeLogic]).
+abstract class CirclesGlobeView extends ConsumerStatefulWidget {
+  const CirclesGlobeView({
     super.key,
     required this.onSearch,
     required this.onCreate,
@@ -50,13 +50,13 @@ const double _cardsAcross = 2.3;
 /// fill what's right of the leading padding.
 double _cardWidth(double width) => (width - inViewSheetPad - _cardGap * 2) / _cardsAcross;
 
-/// State shared by the minimal-globe designs: the tag filter, the picked
+/// State behind the Circles view: the tag filter, the picked
 /// Circle, the Circles on screen, and the globe area and "In view" sheet
 /// that show them.
-mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
+mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
   static const globeAvailable = Env.mapboxToken != '';
 
-  final globeKey = GlobalKey<MinimalGlobeState>();
+  final globeKey = GlobalKey<CirclesGlobeState>();
 
   /// Wraps the design's header, which floats see-through over the globe; its
   /// measured height keeps the globe below it.
@@ -129,7 +129,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
 
   /// Whether picking a Circle on the whole globe flies in to it. A design
   /// whose zoomed-out bottom can show the pick turns the globe to it
-  /// instead ([MinimalGlobeState.focus]), which is far lighter.
+  /// instead ([CirclesGlobeState.focus]), which is far lighter.
   bool get zoomOnPick => true;
 
   /// How close a pick flies in, when [zoomOnPick].
@@ -229,7 +229,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
         'Unable to load circles',
         action: TextButton(
           onPressed: () => ref.invalidate(categoriesProvider),
-          child: Text('Retry', style: TextStyle(color: D1Colors.of(context).accent)),
+          child: Text('Retry', style: TextStyle(color: CirclesColors.of(context).accent)),
         ),
       );
     }
@@ -240,7 +240,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
     return Stack(
       children: [
         Positioned.fill(
-          child: MinimalGlobe(
+          child: CirclesGlobe(
             key: globeKey,
             points: filtered,
             colorOf: colorOf,
@@ -266,7 +266,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
                   : const Duration(milliseconds: 200),
-              child: D1MapButton(
+              child: GlobeMapButton(
                 tooltip: 'My location',
                 icon: PhosphorIconsBold.crosshair,
                 onPressed: _locate,
@@ -284,7 +284,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
       children: [
         Text(
           text,
-          style: TextStyle(color: D1Colors.of(context).textMuted, fontSize: ChummeType.body),
+          style: TextStyle(color: CirclesColors.of(context).textMuted, fontSize: ChummeType.body),
         ),
         ?action,
       ],
@@ -295,7 +295,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
 
   /// "See all" / "Show less": opens [expanded] into the [cardList].
   Widget seeAllButton() {
-    final accent = D1Colors.of(context).accent;
+    final accent = CirclesColors.of(context).accent;
     return TextButton.icon(
       onPressed: () => setState(() => expanded = !expanded),
       iconAlignment: IconAlignment.end,
@@ -319,13 +319,14 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
   Widget cardList(BuildContext context, List<CommunityPoint> points) => SizedBox(
     height: math.min(
       MediaQuery.sizeOf(context).height * 0.55,
-      points.length * (D1CircleCard.height + _cardGap) - _cardGap,
+      points.length * (GlobeCircleCard.height + _cardGap) - _cardGap,
     ),
     child: ListView.separated(
       padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
       itemCount: points.length,
       separatorBuilder: (_, _) => const SizedBox(height: _cardGap),
-      itemBuilder: (context, i) => SizedBox(height: D1CircleCard.height, child: _card(points[i])),
+      itemBuilder: (context, i) =>
+          SizedBox(height: GlobeCircleCard.height, child: _card(points[i])),
     ),
   );
 
@@ -339,7 +340,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
     List<CommunityPoint> points, {
     ScrollController? controller,
   }) => SizedBox(
-    height: D1CircleCard.height,
+    height: GlobeCircleCard.height,
     child: ListView.builder(
       controller: controller,
       scrollDirection: Axis.horizontal,
@@ -370,7 +371,7 @@ mixin GlobeDesignLogic<W extends GlobeDesignView> on ConsumerState<W> {
     return i < 0 ? null : i;
   };
 
-  Widget _card(CommunityPoint point) => D1CircleCard(
+  Widget _card(CommunityPoint point) => GlobeCircleCard(
     point: point,
     color: colorOf(point),
     selected: point.id == selectedId,
