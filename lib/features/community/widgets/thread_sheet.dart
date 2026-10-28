@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import '../../../core/api/api_exception.dart';
+import '../../../core/api/error_message.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/sheets.dart';
 import '../../../ds/tokens.dart';
@@ -102,8 +102,11 @@ class _ThreadSheet extends ConsumerWidget {
         ),
         Flexible(
           child: switch (replies) {
-            AsyncData(value: final items) when items.isEmpty => centered(
-              Text('No replies yet', style: t.bodySmall?.copyWith(color: c.textMuted)),
+            AsyncData(value: final items) when items.isEmpty => ChummeStateView(
+              icon: PhosphorIconsRegular.chatsCircle,
+              title: 'No replies yet',
+              actionLabel: 'Reply',
+              onRetry: () => onReply(parent),
             ),
             AsyncData(value: final items) => ListView.builder(
               shrinkWrap: true,

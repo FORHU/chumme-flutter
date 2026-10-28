@@ -351,55 +351,6 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
   }
 }
 
-/// Nothing recorded yet. RN `MusicRecordsList.renderEmpty`.
-class _Message extends StatelessWidget {
-  const _Message();
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final light = Theme.brightnessOf(context) == Brightness.light;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 80, horizontal: ChummeSpace.s5),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 100,
-            height: 100,
-            decoration: BoxDecoration(
-              color: ChummePalette.pinkLegacy.withValues(alpha: 0.08),
-              shape: BoxShape.circle,
-              border: Border.all(color: ChummePalette.pinkLegacy.withValues(alpha: 0.1)),
-            ),
-            child: Icon(
-              PhosphorIconsRegular.microphone,
-              size: 48,
-              color: ChummePalette.pinkLegacy.withValues(alpha: 0.4),
-            ),
-          ),
-          const SizedBox(height: ChummeSpace.s6),
-          Text('No Recordings Yet', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: ChummeSpace.s2),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260),
-            child: Text(
-              'Start recording your favorite songs!',
-              textAlign: TextAlign.center,
-              style: t.bodyMedium?.copyWith(
-                color: light
-                    ? context.chumme.colors.textSecondary
-                    : ChummePalette.white.withValues(alpha: 0.6),
-                height: 20 / 14,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// One recording: cover with a play button, the song, its length and age,
 /// and delete. Long-press (or the screen reader's custom action) opens the
 /// options. Once it's playing, a seek bar opens under it. RN

@@ -456,7 +456,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute.indexedStack(
         // Keyed on the branch, not the path: a page pushed over Circles must
         // not change the shell's layout, or the globe under it is resized.
-        builder: (_, _, shell) => HomeShell(shell: shell, navOverContent: shell.currentIndex == 0),
+        builder: (_, state, shell) => HomeShell(
+          shell: shell,
+          location: state.uri.path,
+          navOverContent: shell.currentIndex == 0,
+        ),
         branches: [
           _tab(Routes.community, const CirclesScreen()),
           _tab(Routes.sports, const SportsScreen()),
