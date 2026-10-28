@@ -9,6 +9,7 @@ import '../../../core/auth/app_user.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../core/files/device_files.dart';
 import '../../../core/files/file_upload_repository.dart';
+import '../../../core/files/image_cropper.dart';
 import '../../../core/logging/logger.dart';
 import '../../../ds/sheets.dart';
 import '../../../ds/tokens.dart';
@@ -17,6 +18,7 @@ import '../../auth/data/auth_validation.dart';
 import '../../settings/data/account_repository.dart';
 import '../data/device_cover.dart';
 import 'profile_cover.dart';
+import 'profile_header.dart';
 
 /// Change your cover, photo, name and username. Returns true once saved. Port of RN
 /// `modules/profile/components/EditProfileModal.tsx` with the save from
@@ -85,21 +87,29 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     return null;
   }
 
+  /// The photo is framed in a circle before it's used, as it shows round.
   Future<void> _pickPhoto() async {
     final image = await _pick();
     if (image == null || !mounted) return;
+    final framed = await ref.read(imageCropperProvider).crop(context, image, round: true);
+    if (framed == null || !mounted) return;
     setState(() {
-      _photo = image;
+      _photo = framed;
       _uploaded = null;
       _failure = null;
     });
   }
 
+  /// The cover is framed in the Profile tab header's shape on this phone.
   Future<void> _pickCover() async {
     final image = await _pick();
     if (image == null || !mounted) return;
+    final framed = await ref
+        .read(imageCropperProvider)
+        .crop(context, image, aspectRatio: ProfileHeader.coverAspectRatio(context));
+    if (framed == null || !mounted) return;
     setState(() {
-      _cover = image;
+      _cover = framed;
       _coverUploaded = null;
       _failure = null;
     });

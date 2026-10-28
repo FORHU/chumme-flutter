@@ -8,6 +8,7 @@ import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/core/files/device_files.dart';
 import 'package:chumme/core/files/file_upload_repository.dart';
+import 'package:chumme/core/files/image_cropper.dart';
 import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/ds/widgets/widgets.dart';
 import 'package:chumme/features/collab/data/music_models.dart';
@@ -118,6 +119,7 @@ void main() {
     WidgetTester tester,
     Widget home, {
     List<Override> overrides = const [],
+    ImageCropper cropper = const _FakeImageCropper(_asFramed),
   }) async {
     final router = GoRouter(
       initialLocation: '/',
@@ -167,6 +169,7 @@ void main() {
           likedSongsStoreProvider.overrideWithValue(InMemoryLikedSongsStore()),
           musicRepositoryProvider.overrideWithValue(music),
           currentUserProvider.overrideWithValue(me),
+          imageCropperProvider.overrideWithValue(cropper),
           ...overrides,
         ],
         child: MaterialApp.router(theme: buildChummeTheme(), routerConfig: router),
@@ -338,7 +341,7 @@ void main() {
       await openSheet(tester);
     }
 
-    screenTest('asks for a name and a description, and says so on submit only', (tester) async {
+    screenTest('asks for a name on submit only; the description is optional', (tester) async {
       setUpFakes();
       await pump(tester, const PlaylistScreen());
       await openCreate(tester);
@@ -349,14 +352,16 @@ void main() {
       await tester.tap(find.text('Create playlist'));
       await tester.pump();
       expect(find.text('Please enter a playlist name.'), findsOneWidget);
-      expect(find.text('Please add a description before saving.'), findsOneWidget);
       expect(music.calls.where((c) => c.startsWith('create')), isEmpty);
 
       // The message clears as soon as the field is valid.
       await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Road trip');
       await tester.pump();
       expect(find.text('Please enter a playlist name.'), findsNothing);
-      expect(find.text('Please add a description before saving.'), findsOneWidget);
+
+      await tester.tap(find.text('Create playlist'));
+      await settle(tester);
+      expect(music.calls.where((c) => c.startsWith('create')), hasLength(1));
     });
 
     screenTest('creates the playlist, adds the ticked songs in order, and shows it', (
@@ -367,7 +372,7 @@ void main() {
       await openCreate(tester);
 
       await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Road trip');
-      await tester.enterText(find.widgetWithText(TextField, 'Description'), 'For the car');
+      await tester.enterText(find.widgetWithText(TextField, 'Description (optional)'), 'For the car');
       await tester.pump();
       // The library behind the sheet has these titles too.
       Finder inPicker(String title) =>
@@ -407,7 +412,7 @@ void main() {
       await pump(tester, const PlaylistScreen());
       await openCreate(tester);
       await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Dup');
-      await tester.enterText(find.widgetWithText(TextField, 'Description'), 'x');
+      await tester.enterText(find.widgetWithText(TextField, 'Description (optional)'), 'x');
       await tester.tap(find.text('Create playlist'));
       await settle(tester);
 
@@ -415,14 +420,19 @@ void main() {
       expect(find.text('New playlist'), findsOneWidget);
     });
 
-    screenTest('a picked cover goes up with the new playlist', (tester) async {
+    screenTest('a picked cover is framed, and the framed square goes up', (tester) async {
       setUpFakes();
       final uploads = FakeFileUploadRepository()
         ..answer = () async =>
-            const UploadedFile(id: 'img-1', fileUrl: 'https://cdn.test/images/road.jpg');
+            const UploadedFile(id: 'img-1', fileUrl: 'https://cdn.test/images/road.png');
       final picker = _FakeImagePicker(
         () async => PickedImage(file: File('road.jpg'), contentType: 'image/jpeg'),
       );
+      final framed = <String>[];
+      final cropper = _FakeImageCropper((image) async {
+        framed.add(image.file.path);
+        return PickedImage(file: File('road_square.png'), contentType: 'image/png');
+      });
       await pump(
         tester,
         const PlaylistScreen(),
@@ -430,29 +440,50 @@ void main() {
           fileUploadRepositoryProvider.overrideWithValue(uploads),
           imagePickerDeviceProvider.overrideWithValue(picker),
         ],
+        cropper: cropper,
       );
       await openCreate(tester);
       expect(find.text("Optional. Without one, the first song's cover shows."), findsOneWidget);
 
       await tester.tap(find.text('Choose image'));
       await settle(tester);
+      expect(framed, ['road.jpg']);
       expect(find.text('Change cover'), findsOneWidget);
       expect(find.text('Remove'), findsOneWidget);
 
       await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Road trip');
-      await tester.enterText(find.widgetWithText(TextField, 'Description'), 'For the car');
+      await tester.enterText(find.widgetWithText(TextField, 'Description (optional)'), 'For the car');
       await tester.tap(find.text('Create playlist'));
       await settle(tester);
 
       expect(uploads.uploads.single.category, 'images');
-      expect(uploads.uploads.single.contentType, 'image/jpeg');
-      expect(uploads.uploads.single.filename, 'playlist_cover.jpeg');
+      expect(uploads.uploads.single.contentType, 'image/png');
+      expect(uploads.uploads.single.filename, 'playlist_cover.png');
       expect(
         music.calls,
         contains(
-          'create Road trip | For the car | public=true | image=https://cdn.test/images/road.jpg',
+          'create Road trip | For the car | public=true | image=https://cdn.test/images/road.png',
         ),
       );
+    });
+
+    screenTest('backing out of framing leaves the cover as it was', (tester) async {
+      setUpFakes();
+      final picker = _FakeImagePicker(
+        () async => PickedImage(file: File('road.jpg'), contentType: 'image/jpeg'),
+      );
+      await pump(
+        tester,
+        const PlaylistScreen(),
+        overrides: [imagePickerDeviceProvider.overrideWithValue(picker)],
+        cropper: _FakeImageCropper((_) async => null),
+      );
+      await openCreate(tester);
+
+      await tester.tap(find.text('Choose image'));
+      await settle(tester);
+      expect(find.text('Choose image'), findsOneWidget);
+      expect(find.text('Remove'), findsNothing);
     });
 
     screenTest("an image the upload won't take says so, and nothing goes up", (tester) async {
@@ -477,7 +508,7 @@ void main() {
       expect(find.text('Change cover'), findsNothing);
 
       await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Road trip');
-      await tester.enterText(find.widgetWithText(TextField, 'Description'), 'For the car');
+      await tester.enterText(find.widgetWithText(TextField, 'Description (optional)'), 'For the car');
       await tester.ensureVisible(find.text('Create playlist'));
       await tester.tap(find.text('Create playlist'));
       await settle(tester);
@@ -1447,6 +1478,24 @@ class _FakeImagePicker extends ImagePickerDevice {
   @override
   Future<PickedImage?> pick() => onPick();
 }
+
+/// Images don't decode in widget tests, so the framing screen is skipped.
+class _FakeImageCropper extends ImageCropper {
+  const _FakeImageCropper(this.onSquare);
+
+  final Future<PickedImage?> Function(PickedImage image) onSquare;
+
+  @override
+  Future<PickedImage?> crop(
+    BuildContext context,
+    PickedImage image, {
+    double aspectRatio = 1,
+    bool round = false,
+  }) => onSquare(image);
+}
+
+/// Framing that keeps the whole picked image.
+Future<PickedImage?> _asFramed(PickedImage image) async => image;
 
 class _FakeUploadDevice extends SongUploadDevice {
   SongCover? coverArt;

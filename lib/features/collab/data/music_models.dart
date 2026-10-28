@@ -151,6 +151,24 @@ class Track {
     );
   }
 
+  /// This track with [coverUrl] for its picture.
+  Track withCover(String? coverUrl) => Track(
+    id: id,
+    title: title,
+    artistId: artistId,
+    artistName: artistName,
+    albumId: albumId,
+    albumName: albumName,
+    albumGenre: albumGenre,
+    coverUrl: coverUrl,
+    fileUrl: fileUrl,
+    durationSeconds: durationSeconds,
+    bpm: bpm,
+    createdAt: createdAt,
+    order: order,
+    ownerId: ownerId,
+  );
+
   /// The track as the player saves it between runs. Flat, not the API's
   /// shape: reading it back through [Track.fromJson] would redo the title
   /// clean-up on a title that's already clean.
