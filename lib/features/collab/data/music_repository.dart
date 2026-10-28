@@ -330,13 +330,23 @@ class MusicRepository {
   }
 
   /// `GET /api/v1/music/liked`. The list is under `data` or `data.items`.
+  /// An item may be the like itself with the song under `music` (or
+  /// `track`); the song is read from there, so its id and title are the
+  /// song's and not the like's.
   Future<List<Track>> liked({int limit = 50}) async {
     final res = await guardApi(
       () => _dio.get<Object?>('/api/v1/music/liked', queryParameters: {'limit': limit}),
     );
     final data = unwrapData(res.data);
     final items = data is Map ? data['items'] : data;
-    return _tracks([if (items is List) ...items.whereType<Json>()], allowKaraoke: false);
+    return _tracks([
+      if (items is List)
+        for (final item in items.whereType<Json>())
+          switch (item['music'] ?? item['track']) {
+            final Json song => song,
+            _ => item,
+          },
+    ], allowKaraoke: false);
   }
 
   /// `POST /api/v1/music/:id/like`. The server toggles; returns whether the

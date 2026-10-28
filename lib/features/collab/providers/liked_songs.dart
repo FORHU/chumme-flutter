@@ -69,10 +69,16 @@ class LikedSongs extends Notifier<List<Track>> {
     return const [];
   }
 
+  /// The server decides which songs are liked and in what order. A song
+  /// already in the list keeps its copy here: it came from a full record
+  /// (the one the heart was tapped on), and the liked endpoint's can be
+  /// thinner, which showed uploads as "Unknown".
   Future<void> refresh() async {
     final userId = _userId;
     final liked = await ref.read(musicRepositoryProvider).liked();
-    if (ref.mounted && _userId == userId) state = liked;
+    if (!ref.mounted || _userId != userId) return;
+    final held = {for (final t in state) t.id: t};
+    state = [for (final t in liked) held[t.id] ?? t];
   }
 
   bool isLiked(String trackId) => state.any((t) => t.id == trackId);
