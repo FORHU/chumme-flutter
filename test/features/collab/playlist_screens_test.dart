@@ -372,7 +372,10 @@ void main() {
       await openCreate(tester);
 
       await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Road trip');
-      await tester.enterText(find.widgetWithText(TextField, 'Description (optional)'), 'For the car');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Description (optional)'),
+        'For the car',
+      );
       await tester.pump();
       // The library behind the sheet has these titles too.
       Finder inPicker(String title) =>
@@ -452,7 +455,10 @@ void main() {
       expect(find.text('Remove'), findsOneWidget);
 
       await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Road trip');
-      await tester.enterText(find.widgetWithText(TextField, 'Description (optional)'), 'For the car');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Description (optional)'),
+        'For the car',
+      );
       await tester.tap(find.text('Create playlist'));
       await settle(tester);
 
@@ -508,7 +514,10 @@ void main() {
       expect(find.text('Change cover'), findsNothing);
 
       await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Road trip');
-      await tester.enterText(find.widgetWithText(TextField, 'Description (optional)'), 'For the car');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Description (optional)'),
+        'For the car',
+      );
       await tester.ensureVisible(find.text('Create playlist'));
       await tester.tap(find.text('Create playlist'));
       await settle(tester);

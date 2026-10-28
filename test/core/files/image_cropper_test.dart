@@ -43,10 +43,7 @@ void main() {
     test('the image moves up and down only, until zoomed', () {
       // Offsets are in frame widths: the image is one wide and one high, the
       // frame half a width high.
-      expect(
-        clampCropOffset(square, 1, const Offset(3, 3), aspectRatio: 2),
-        const Offset(0, 0.25),
-      );
+      expect(clampCropOffset(square, 1, const Offset(3, 3), aspectRatio: 2), const Offset(0, 0.25));
       expect(
         cropSourceRect(square, (scale: 1, offset: const Offset(0, 0.25)), aspectRatio: 2),
         const Rect.fromLTWH(0, 0, 400, 200),
@@ -73,11 +70,10 @@ void main() {
           for (final scale in [1.0, 1.7, cropMaxScale]) {
             for (final pull in [const Offset(9, 9), const Offset(-9, 9), const Offset(9, -9)]) {
               final offset = clampCropOffset(image, scale, pull, aspectRatio: aspect);
-              final src = cropSourceRect(
-                image,
-                (scale: scale, offset: offset),
-                aspectRatio: aspect,
-              );
+              final src = cropSourceRect(image, (
+                scale: scale,
+                offset: offset,
+              ), aspectRatio: aspect);
               expect(src.left, greaterThanOrEqualTo(-1e-9));
               expect(src.top, greaterThanOrEqualTo(-1e-9));
               expect(src.right, lessThanOrEqualTo(image.width + 1e-9));

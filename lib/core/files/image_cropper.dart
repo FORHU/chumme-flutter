@@ -267,7 +267,8 @@ class _CropScreenState extends State<_CropScreen> {
               );
             }
 
-            final shown = _imageSize * _coverFactor(_imageSize, _aspect) * _framing.scale * frameWidth;
+            final shown =
+                _imageSize * _coverFactor(_imageSize, _aspect) * _framing.scale * frameWidth;
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
               onScaleStart: _saving ? null : (d) => _onScaleStart(d, center, frameWidth),
@@ -280,7 +281,11 @@ class _CropScreenState extends State<_CropScreen> {
                       width: shown.width,
                       height: shown.height,
                     ),
-                    child: RawImage(image: image, fit: BoxFit.fill, filterQuality: FilterQuality.medium),
+                    child: RawImage(
+                      image: image,
+                      fit: BoxFit.fill,
+                      filterQuality: FilterQuality.medium,
+                    ),
                   ),
                   Positioned.fill(
                     child: IgnorePointer(

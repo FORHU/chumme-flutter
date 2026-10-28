@@ -305,7 +305,10 @@ class _PlaylistFormState extends ConsumerState<_PlaylistForm> {
                 setState(() => _descriptionError = validatePlaylistDescription(v));
               }
             },
-            decoration: InputDecoration(labelText: 'Description (optional)', errorText: _descriptionError),
+            decoration: InputDecoration(
+              labelText: 'Description (optional)',
+              errorText: _descriptionError,
+            ),
           ),
           if (!_isEdit) ...[
             SwitchListTile(

@@ -55,9 +55,7 @@ Future<List<Playlist>> _withLibraryCovers(Ref ref, List<Playlist> playlists) asy
   final covers = {for (final t in library) t.id: ?t.coverUrl};
   return [
     for (final p in playlists)
-      p.withTracks([
-        for (final t in p.tracks) t.coverUrl == null ? t.withCover(covers[t.id]) : t,
-      ]),
+      p.withTracks([for (final t in p.tracks) t.coverUrl == null ? t.withCover(covers[t.id]) : t]),
   ];
 }
 
@@ -92,8 +90,9 @@ class PlaylistDetail extends AsyncNotifier<Playlist> {
   final String id;
 
   @override
-  Future<Playlist> build() async =>
-      (await _withLibraryCovers(ref, [await ref.watch(musicRepositoryProvider).playlist(id)])).single;
+  Future<Playlist> build() async => (await _withLibraryCovers(ref, [
+    await ref.watch(musicRepositoryProvider).playlist(id),
+  ])).single;
 
   /// Shows [change] before the server has it. Nothing until the playlist has
   /// loaded. `playlist_edits.dart` uses it.
