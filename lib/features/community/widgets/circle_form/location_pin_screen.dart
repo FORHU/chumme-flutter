@@ -91,7 +91,8 @@ class _LocationPinScreenState extends ConsumerState<_LocationPinScreen> {
           Positioned(
             left: ChummeSpace.s4,
             right: ChummeSpace.s4,
-            bottom: ChummeSpace.s5,
+            // The Circles tab runs under the tab bar; its height is in the padding.
+            bottom: MediaQuery.paddingOf(context).bottom + ChummeSpace.s5,
             child: Material(
               color: c.surfaceCard,
               borderRadius: BorderRadius.circular(16),
