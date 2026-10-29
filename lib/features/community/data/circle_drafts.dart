@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/painting.dart' show Color;
 
 import '../../../core/api/json.dart';
@@ -51,6 +53,40 @@ enum CircleTrait {
   final String label;
 }
 
+/// Who can see and enter a Circle.
+enum CircleVisibility {
+  /// On the globe for everyone, open to everyone.
+  public('PUBLIC', 'Public', 'Anyone can find and join it.'),
+
+  /// On the globe for everyone, but entering takes the code its owner holds.
+  private('PRIVATE', 'Private', 'Anyone can find it; joining takes your code.'),
+
+  /// Only the owner, and the people they let in, can see or enter it.
+  personal('PERSONAL', 'Personal', 'Only you, and the people you let in.');
+
+  const CircleVisibility(this.api, this.label, this.description);
+  final String api;
+  final String label;
+  final String description;
+
+  /// Circles from before visibility existed come back without one: public.
+  static CircleVisibility fromApi(Object? value) =>
+      values.firstWhere((v) => v.api == value, orElse: () => public);
+}
+
+const _codeAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+const circleCodeLength = 6;
+
+/// A private Circle's code: six letters or numbers, like a private karaoke
+/// room's.
+String newCircleCode() {
+  final random = math.Random.secure();
+  return List.generate(
+    circleCodeLength,
+    (_) => _codeAlphabet[random.nextInt(_codeAlphabet.length)],
+  ).join();
+}
+
 /// What the create-Circle form sends (RN `createCategory` input).
 class NewCircle {
   const NewCircle({
@@ -59,12 +95,19 @@ class NewCircle {
     required this.emoji,
     required this.theme,
     required this.country,
+    this.visibility = CircleVisibility.public,
+    this.code,
     this.note,
     this.position,
   });
 
   final String name;
   final CircleTrait trait;
+  final CircleVisibility visibility;
+
+  /// A private Circle's code ([newCircleCode]). The server keeps it as
+  /// `keyPassword`, the field private karaoke rooms use for theirs.
+  final String? code;
   final String emoji;
   final ColorTheme theme;
 
@@ -79,6 +122,9 @@ class NewCircle {
     'isAd': false,
     'name': name,
     'traits': trait.api,
+    // Left out for public, so an API without visibility still takes it.
+    if (visibility != CircleVisibility.public) 'visibility': visibility.api,
+    'keyPassword': ?code,
     'note': ?note,
     'emojiIcon': emoji,
     'colorSet': theme.toJson(),

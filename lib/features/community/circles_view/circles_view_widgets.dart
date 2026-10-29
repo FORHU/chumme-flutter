@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../core/auth/auth_session.dart';
 import '../../../ds/tokens.dart';
+import '../data/circle_drafts.dart';
 import '../globe/community_geo.dart';
 import '../providers/circles_providers.dart';
+import '../widgets/circle_access/circle_options.dart';
 import 'circles_palette.dart';
 
 /// Title with the community's size under it, and the create button. The
@@ -235,6 +238,9 @@ class CirclesSpotlight extends ConsumerWidget {
     final rooms = ref.watch(subcategoriesProvider(circle.id)).value;
     final live = rooms?.any((r) => r.isLive) ?? false;
     final description = circle.description?.trim();
+    final locked =
+        circle.visibility == CircleVisibility.private &&
+        !circle.canEnter(ref.watch(currentUserProvider.select((u) => u?.id)));
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -264,15 +270,23 @@ class CirclesSpotlight extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      circle.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: d1.text,
-                        fontSize: ChummeType.subtitle,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    Row(
+                      spacing: 6,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            circle.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: d1.text,
+                              fontSize: ChummeType.subtitle,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        CircleVisibilityIcon(circle.visibility, size: 16, color: d1.textMuted),
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -328,9 +342,12 @@ class CirclesSpotlight extends ConsumerWidget {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  icon: const Icon(PhosphorIconsBold.arrowRight, size: 18),
+                  icon: Icon(
+                    locked ? PhosphorIconsBold.lockSimple : PhosphorIconsBold.arrowRight,
+                    size: 18,
+                  ),
                   iconAlignment: IconAlignment.end,
-                  label: const Text('Join circle'),
+                  label: Text(locked ? 'Enter code' : 'Join circle'),
                 ),
               ],
             ),

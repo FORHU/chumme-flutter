@@ -26,7 +26,7 @@ class CirclesView extends CirclesGlobeView {
     required super.onSearch,
     required super.onCreate,
     required super.onEnter,
-    required super.onDelete,
+    required super.onManage,
     super.focusRequest,
   });
 

@@ -2,14 +2,24 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/auth/auth_session.dart';
 import '../../../core/logging/logger.dart';
+import '../data/circle_access.dart';
 import '../data/community_repository.dart';
 import '../data/community_socket.dart';
 import '../data/room_category.dart';
 
-/// Every Circle, for the Circles tab.
-final categoriesProvider = FutureProvider.autoDispose<List<RoomCategory>>(
-  (ref) => ref.watch(communityRepositoryProvider).categories(),
+/// Every Circle the signed-in user may see, for the Circles tab. The server
+/// leaves out other people's personal Circles; the filter backs that up.
+final categoriesProvider = FutureProvider.autoDispose<List<RoomCategory>>((ref) async {
+  final userId = ref.watch(currentUserProvider.select((u) => u?.id));
+  final circles = await ref.watch(communityRepositoryProvider).categories();
+  return circles.where((c) => c.isVisibleTo(userId)).toList();
+}, retry: _noRetry);
+
+/// Who the owner let into a personal Circle.
+final circleGuestsProvider = FutureProvider.autoDispose.family<List<CircleGuest>, String>(
+  (ref, circleId) => ref.watch(communityRepositoryProvider).categoryAccess(circleId),
   retry: _noRetry,
 );
 

@@ -99,3 +99,15 @@ class FormLabel extends StatelessWidget {
     );
   }
 }
+
+/// A segmented button's label: one line, shrunk to fit a narrow segment
+/// rather than broken mid-word.
+class SegmentLabel extends StatelessWidget {
+  const SegmentLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1, softWrap: false));
+}

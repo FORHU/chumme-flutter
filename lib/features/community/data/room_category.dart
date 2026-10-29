@@ -1,4 +1,5 @@
 import '../../../core/api/json.dart';
+import 'circle_drafts.dart';
 
 /// A Circle: one of the communities on the Circles tab (the globe in RN).
 /// RN `RoomCategory` in `types/api.types.ts`, flattened the way
@@ -15,6 +16,10 @@ class RoomCategory {
     this.tags = const [],
     this.targetCountries = const [],
     this.position,
+    this.visibility = CircleVisibility.public,
+    this.ownerId,
+    this.code,
+    this.hasAccess = false,
   });
 
   factory RoomCategory.fromJson(Json json) {
@@ -34,6 +39,10 @@ class RoomCategory {
       position: position is Map && position['x'] is num && position['y'] is num
           ? (lng: (position['x'] as num).toDouble(), lat: (position['y'] as num).toDouble())
           : null,
+      visibility: CircleVisibility.fromApi(json['visibility']),
+      ownerId: _nonEmpty(json['ownerId']?.toString()),
+      code: _nonEmpty(json['keyPassword']),
+      hasAccess: json['hasAccess'] == true,
     );
   }
 
@@ -43,6 +52,26 @@ class RoomCategory {
   final int membersCount;
   final String? imageUrl;
   final String? emojiIcon;
+
+  final CircleVisibility visibility;
+  final String? ownerId;
+
+  /// A private Circle's code. The server sends it to the owner only.
+  final String? code;
+
+  /// The server's answer for the signed-in user: they entered a private
+  /// Circle's code, or the owner of a personal one let them in.
+  final bool hasAccess;
+
+  bool isOwnedBy(String? userId) => userId != null && ownerId == userId;
+
+  /// Whether [userId] goes straight in, without a code or an invite.
+  bool canEnter(String? userId) =>
+      visibility == CircleVisibility.public || hasAccess || isOwnedBy(userId);
+
+  /// Whether [userId] sees it at all: a personal Circle hides from everyone
+  /// else.
+  bool isVisibleTo(String? userId) => visibility != CircleVisibility.personal || canEnter(userId);
 
   /// The theme colour picked at creation, as stored (`#RRGGBB`).
   final String? colorHex;

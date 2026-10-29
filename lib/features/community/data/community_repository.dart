@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/json.dart';
+import 'circle_access.dart';
 import 'circle_drafts.dart';
 import 'message_translation.dart';
 import 'room_category.dart';
@@ -51,6 +52,38 @@ class CommunityRepository {
   /// still have rooms, and anyone who isn't allowed; its message says which.
   Future<void> deleteCategory(String id) async {
     await guardApi(() => _dio.delete<Object?>('/api/v1/chumme-categories/$id'));
+  }
+
+  /// `POST /api/v1/chumme-categories/:id/join`: unlocks a private Circle with
+  /// its code. The server refuses a wrong one (403) with a message that says
+  /// so.
+  Future<void> joinCategory(String id, String code) async {
+    await guardApi(
+      () => _dio.post<Object?>('/api/v1/chumme-categories/$id/join', data: {'keyPassword': code}),
+    );
+  }
+
+  /// `GET /api/v1/chumme-categories/:id/access`: who the owner let into a
+  /// personal Circle. `{ users: [...] }`, also `{ data }` or a bare list.
+  Future<List<CircleGuest>> categoryAccess(String id) async {
+    final res = await guardApi(() => _dio.get<Object?>('/api/v1/chumme-categories/$id/access'));
+    final value = unwrapData(res.data);
+    final list = value is Map ? value['users'] : value;
+    return unwrapList(list).map(CircleGuest.fromJson).toList();
+  }
+
+  /// `POST /api/v1/chumme-categories/:id/access`: lets [username] into a
+  /// personal Circle. Owner only; the server says when there's no such user.
+  Future<void> grantCategoryAccess(String id, String username) async {
+    await guardApi(
+      () =>
+          _dio.post<Object?>('/api/v1/chumme-categories/$id/access', data: {'username': username}),
+    );
+  }
+
+  /// `DELETE /api/v1/chumme-categories/:id/access/:userId`. Owner only.
+  Future<void> revokeCategoryAccess(String id, String userId) async {
+    await guardApi(() => _dio.delete<Object?>('/api/v1/chumme-categories/$id/access/$userId'));
   }
 
   /// `POST /api/v1/chumme-subcategories/create`: a new room in a Circle.
