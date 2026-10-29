@@ -175,9 +175,11 @@ class _CreateCircleFormState extends ConsumerState<_CreateCircleForm> {
           children: [
             const FormLabel('Type'),
             SegmentedButton<CircleTrait>(
+              // The fill marks the pick; a tick would squeeze the labels.
+              showSelectedIcon: false,
               segments: [
                 for (final trait in CircleTrait.values)
-                  ButtonSegment(value: trait, label: Text(trait.label)),
+                  ButtonSegment(value: trait, label: SegmentLabel(trait.label)),
               ],
               selected: {_trait},
               onSelectionChanged: (s) => setState(() => _trait = s.single),
@@ -189,9 +191,14 @@ class _CreateCircleFormState extends ConsumerState<_CreateCircleForm> {
           children: [
             const FormLabel('Who can join'),
             SegmentedButton<CircleVisibility>(
+              showSelectedIcon: false,
               segments: [
                 for (final v in CircleVisibility.values)
-                  ButtonSegment(value: v, label: Text(v.label), icon: Icon(visibilityIcon(v))),
+                  ButtonSegment(
+                    value: v,
+                    label: SegmentLabel(v.label),
+                    icon: Icon(visibilityIcon(v)),
+                  ),
               ],
               selected: {_visibility},
               onSelectionChanged: (s) => setState(() => _visibility = s.single),
