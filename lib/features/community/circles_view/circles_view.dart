@@ -25,7 +25,7 @@ class CirclesView extends CirclesGlobeView {
     super.key,
     required super.onSearch,
     required super.onCreate,
-    required super.onOpenRooms,
+    required super.onEnter,
     required super.onDelete,
     super.focusRequest,
   });
@@ -189,7 +189,7 @@ class _CirclesViewState extends ConsumerState<CirclesView> with CirclesGlobeLogi
             : Icon(circleIcon(circle), size: 26, color: onAccent),
         place: placeLabel(point),
         members: compactMembers(circle.membersCount),
-        onJoin: () => widget.onOpenRooms(circle),
+        onJoin: () => widget.onEnter(circle),
         onClose: () => pick(null),
       ),
     );

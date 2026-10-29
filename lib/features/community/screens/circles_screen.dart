@@ -33,12 +33,34 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
 
   List<RoomCategory> get _circles => ref.read(categoriesProvider).value ?? const [];
 
-  void _openRooms(RoomCategory circle) =>
-      context.push(Routes.subcategoryLocation(categoryId: circle.id, categoryName: circle.name));
+  bool _entering = false;
 
-  /// On the globe, fly there and open it; in the list, open its rooms.
+  /// Straight into the Circle's chat; there's no rooms list in between.
+  Future<void> _enter(RoomCategory circle) async {
+    if (_entering) return;
+    _entering = true;
+    RoomSubCategory? room;
+    await runCircleAction(
+      context,
+      () async => room = await ref.read(circleActionsProvider).chatRoomFor(circle),
+      failedTitle: 'Couldn’t open chat',
+      fallbackMessage: 'Please try again.',
+    );
+    _entering = false;
+    final r = room;
+    if (r == null || !mounted) return;
+    await context.push(
+      Routes.chatRoomLocation(
+        roomId: r.id,
+        roomName: circle.name,
+        liveVideoId: r.isLive ? r.activeVideoId : null,
+      ),
+    );
+  }
+
+  /// On the globe, fly there and open it; in the list, enter its chat.
   void _show(RoomCategory circle) =>
-      _globeAvailable ? setState(() => _focus = (id: circle.id)) : _openRooms(circle);
+      _globeAvailable ? setState(() => _focus = (id: circle.id)) : _enter(circle);
 
   Future<void> _create() async {
     final created = await showCreateCircleSheet(
@@ -71,7 +93,7 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
         body: CirclesView(
           onSearch: _search,
           onCreate: _create,
-          onOpenRooms: _openRooms,
+          onEnter: _enter,
           onDelete: _delete,
           focusRequest: _focus,
         ),
@@ -111,7 +133,7 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
             emojiIcon: category.emojiIcon,
             fallbackEmoji: '🌍',
             tag: category.tags.firstOrNull,
-            onPressed: () => _openRooms(category),
+            onPressed: () => _enter(category),
             onLongPress: () => _delete(category),
             longPressHint: 'Delete',
           ),

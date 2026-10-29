@@ -30,7 +30,6 @@ import '../features/collab/screens/song_list_screen.dart';
 import '../features/collab/screens/upload_song_screen.dart';
 import '../features/community/screens/chat_room_screen.dart';
 import '../features/community/screens/circles_screen.dart';
-import '../features/community/screens/subcategory_screen.dart';
 import '../features/dev/api_check_screen.dart';
 import '../features/dev/design_system_screen.dart';
 import '../features/dev/large_text_screen.dart';
@@ -75,7 +74,6 @@ abstract final class Routes {
 
   // Bottom tabs: same order and labels as RN app/(tabs)/_layout.tsx.
   static const community = '/community'; // "Circles", the landing tab
-  static const subcategory = '/community/subcategory'; // ?categoryId=&categoryName=, as RN
   static const chatRoom = '/community/chat-room'; // ?roomId=&roomName=, as RN
   static const sports = '/sports';
   static const collab = '/collab';
@@ -119,9 +117,6 @@ abstract final class Routes {
   /// `withQuery(Routes.verifyEmail, {'email': e})` → `/verify-email?email=...`
   static String withQuery(String path, Map<String, String> params) =>
       Uri(path: path, queryParameters: params).toString();
-
-  static String subcategoryLocation({required String categoryId, required String categoryName}) =>
-      withQuery(subcategory, {'categoryId': categoryId, 'categoryName': categoryName});
 
   /// [liveVideoId] when the room is streaming: RN passes `activeVideoId` and
   /// `isLive=true`, and the room shows the stream on top.
@@ -423,13 +418,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       // Over the tabs too. Pushed inside the Circles branch, the tab bar took
       // space back and resized the globe underneath, which came back malformed.
-      GoRoute(
-        path: Routes.subcategory,
-        builder: (_, state) => SubcategoryScreen(
-          categoryId: state.uri.queryParameters['categoryId'] ?? '',
-          categoryName: state.uri.queryParameters['categoryName'] ?? '',
-        ),
-      ),
       GoRoute(
         path: Routes.chatRoom,
         builder: (_, state) {

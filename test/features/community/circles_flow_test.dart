@@ -11,7 +11,6 @@ import 'package:chumme/features/community/data/room_category.dart';
 import 'package:chumme/features/community/providers/chat_language_provider.dart';
 import 'package:chumme/features/community/screens/chat_room_screen.dart';
 import 'package:chumme/features/community/screens/circles_screen.dart';
-import 'package:chumme/features/community/screens/subcategory_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +28,7 @@ void main() {
 
   late FakeRepository repo;
   late FakeRoomSocket socket;
+  late List<RoomSubCategory> soccerRooms;
 
   /// Called from each test body; see [FakeRepository] for why not `setUp`.
   void setUpFakes() {
@@ -43,20 +43,17 @@ void main() {
       ),
       RoomCategory(id: soccerId, name: 'Soccer', membersCount: 1),
     ];
+    soccerRooms = const [];
     repo.onSubcategories = (id) async => id == kpopId
         ? const [
+            RoomSubCategory(id: 'room2', name: 'Blinks', membersCount: 70),
             RoomSubCategory(id: 'room1', name: 'BTS Army', membersCount: 42, isLive: true),
-            RoomSubCategory(id: 'room2', name: 'Blinks', membersCount: 7),
           ]
-        : const [];
+        : soccerRooms;
+    repo.onChange = (call) async {
+      if (call == 'create room') soccerRooms = const [RoomSubCategory(id: 'room3', name: 'Soccer')];
+    };
     socket = FakeRoomSocket(connected: true);
-  }
-
-  /// The rooms list has a pulsing LIVE badge, so pumpAndSettle never settles
-  /// there; step past transitions and sheets instead.
-  Future<void> settleRooms(WidgetTester tester) async {
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
   }
 
   /// The Circles branch of the app router, without the auth guard and shell.
@@ -68,13 +65,6 @@ void main() {
           path: Routes.community,
           builder: (_, _) => const CirclesScreen(),
           routes: [
-            GoRoute(
-              path: 'subcategory',
-              builder: (_, s) => SubcategoryScreen(
-                categoryId: s.uri.queryParameters['categoryId'] ?? '',
-                categoryName: s.uri.queryParameters['categoryName'] ?? '',
-              ),
-            ),
             GoRoute(
               path: 'chat-room',
               builder: (_, s) => ChatRoomScreen(
@@ -102,7 +92,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('list → Circle → room opens the chat room', (tester) async {
+  testWidgets('tapping a Circle opens its chat, live room first', (tester) async {
     setUpFakes();
     await pumpCircles(tester);
     expect(find.text('Circles'), findsOneWidget);
@@ -110,8 +100,6 @@ void main() {
     expect(find.text('1,200 members · Music'), findsOneWidget);
     expect(find.text('1 member'), findsOneWidget);
 
-    // The live badge pulses forever, so from here on pumpAndSettle never
-    // settles; step past the page transition instead.
     Future<void> transition() async {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
@@ -119,15 +107,12 @@ void main() {
 
     await tester.tap(find.text('K-pop'));
     await transition();
-    expect(repo.calls, contains('subcategories $kpopId'));
-    expect(find.text('All things idols'), findsOneWidget);
-    expect(find.text('BTS Army'), findsOneWidget);
-    expect(find.text('LIVE'), findsOneWidget);
-
-    await tester.tap(find.text('BTS Army'));
-    await transition();
     expect(find.byType(ChatRoomScreen), findsOneWidget);
-    expect(repo.calls, containsAllInOrder(['join room1', 'messages room1']));
+    expect(
+      repo.calls,
+      containsAllInOrder(['subcategories $kpopId', 'join room1', 'messages room1']),
+      reason: 'the live room wins over the busier one',
+    );
 
     repo.history.complete([]);
     await transition();
@@ -160,52 +145,17 @@ void main() {
     expect(find.text('Soccer'), findsOneWidget, reason: 'back on the full list');
   });
 
-  testWidgets('picking a search result opens its rooms', (tester) async {
+  testWidgets('picking a search result opens its chat', (tester) async {
     setUpFakes();
     await pumpCircles(tester);
     await tester.tap(find.byTooltip('Search'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'soc');
+    await tester.enterText(find.byType(TextField), 'k-p');
     await tester.pump();
-    await tester.tap(find.text('Soccer'));
-    await tester.pumpAndSettle();
-    expect(find.text('No circles here yet'), findsOneWidget);
-  });
-
-  testWidgets('+ starts a room in the Circle', (tester) async {
-    setUpFakes();
-    await pumpCircles(tester);
     await tester.tap(find.text('K-pop'));
-    await settleRooms(tester);
-
-    await tester.tap(find.byTooltip('Create subcategory'));
-    await settleRooms(tester);
-    expect(find.text('Subcategory Name'), findsOneWidget, reason: 'the preview before typing');
-    await tester.enterText(find.byType(TextField).first, 'Stan Lounge');
     await tester.pump();
-    await tester.tap(find.text('Create Subcategory').last);
-    await settleRooms(tester);
-
-    expect(repo.calls, contains('create room Stan Lounge in $kpopId'));
-    expect(find.text('Subcategory Name'), findsNothing, reason: 'the sheet closed');
-  });
-
-  testWidgets('long-press deletes a room after asking; a refusal is explained', (tester) async {
-    setUpFakes();
-    repo.onChange = (_) async =>
-        throw ApiException(message: 'Please remove all members first.', kind: ApiErrorKind.server);
-    await pumpCircles(tester);
-    await tester.tap(find.text('K-pop'));
-    await settleRooms(tester);
-
-    await tester.longPress(find.text('Blinks'));
-    await settleRooms(tester);
-    expect(find.text('Delete Sub-category?'), findsOneWidget);
-    await tester.tap(find.text('Delete'));
-    await settleRooms(tester);
-
-    expect(repo.calls, contains('delete room room2'));
-    expect(find.text('Please remove all members first.'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(ChatRoomScreen), findsOneWidget);
   });
 
   testWidgets('long-press on a Circle in the list asks before deleting', (tester) async {
@@ -219,12 +169,14 @@ void main() {
     expect(repo.calls.where((c) => c.startsWith('delete')), isEmpty);
   });
 
-  testWidgets('empty Circle', (tester) async {
+  testWidgets('a Circle without rooms gets one, named after it, and opens it', (tester) async {
     setUpFakes();
     await pumpCircles(tester);
     await tester.tap(find.text('Soccer'));
-    await tester.pumpAndSettle();
-    expect(find.text('No circles here yet'), findsOneWidget);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(repo.calls, containsAllInOrder(['create room Soccer in $soccerId', 'join room3']));
+    expect(find.byType(ChatRoomScreen), findsOneWidget);
   });
 
   testWidgets('a failed load offers a retry', (tester) async {
