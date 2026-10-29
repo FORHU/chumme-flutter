@@ -24,7 +24,6 @@ void main() {
     'lib/features/settings/widgets/confirm_code_sheet.dart': '_submit',
     'lib/features/moderation/screens/report_screen.dart': '_submit',
     'lib/features/community/widgets/circle_form/create_circle_sheet.dart': '_submit',
-    'lib/features/community/widgets/circle_form/create_room_sheet.dart': '_submit',
   };
 
   for (final MapEntry(key: path, value: name) in handlers.entries) {

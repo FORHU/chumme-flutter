@@ -24,14 +24,14 @@ abstract class CirclesGlobeView extends ConsumerStatefulWidget {
     super.key,
     required this.onSearch,
     required this.onCreate,
-    required this.onOpenRooms,
+    required this.onEnter,
     required this.onDelete,
     this.focusRequest,
   });
 
   final VoidCallback onSearch;
   final VoidCallback onCreate;
-  final ValueChanged<RoomCategory> onOpenRooms;
+  final ValueChanged<RoomCategory> onEnter;
   final ValueChanged<RoomCategory> onDelete;
 
   /// Pick and fly to this Circle (a search pick, one just created). A new
@@ -379,7 +379,7 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
       if (expanded) setState(() => expanded = false);
       pick(point);
     },
-    onJoin: () => widget.onOpenRooms(point.category),
+    onJoin: () => widget.onEnter(point.category),
     onLongPress: () => widget.onDelete(point.category),
   );
 }

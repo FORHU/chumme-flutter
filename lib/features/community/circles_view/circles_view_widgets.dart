@@ -233,7 +233,7 @@ class CirclesSpotlight extends ConsumerWidget {
     final d1 = CirclesColors.of(context);
     final circle = point.category;
     final rooms = ref.watch(subcategoriesProvider(circle.id)).value;
-    final live = rooms?.where((r) => r.isLive).length ?? 0;
+    final live = rooms?.any((r) => r.isLive) ?? false;
     final description = circle.description?.trim();
 
     return Container(
@@ -312,14 +312,8 @@ class CirclesSpotlight extends ConsumerWidget {
             padding: const EdgeInsets.only(right: 8),
             child: Row(
               children: [
-                if (rooms != null)
-                  _Stat(
-                    icon: live > 0 ? PhosphorIconsFill.broadcast : PhosphorIconsBold.chatsCircle,
-                    label: live > 0
-                        ? '$live live now'
-                        : '${rooms.length} ${rooms.length == 1 ? 'room' : 'rooms'}',
-                    tone: live > 0 ? d1.live : d1.textMuted,
-                  ),
+                if (live)
+                  _Stat(icon: PhosphorIconsFill.broadcast, label: 'Live now', tone: d1.live),
                 const Spacer(),
                 FilledButton.icon(
                   onPressed: onJoin,

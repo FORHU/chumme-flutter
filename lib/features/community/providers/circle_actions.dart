@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/error_message.dart';
+import '../../../core/auth/auth_session.dart';
 import '../../../ds/dialogs.dart';
 import '../data/circle_drafts.dart';
 import '../data/community_repository.dart';
@@ -37,14 +38,34 @@ class CircleActions {
     _refresh();
   }
 
-  Future<void> createRoom(NewRoom room) async {
-    await _repo.createSubcategory(room);
-    _refresh();
-  }
-
-  Future<void> deleteRoom(String id) async {
-    await _repo.deleteSubcategory(id);
-    _refresh();
+  /// The room that holds a Circle's chat. Circles don't list their rooms, so
+  /// this picks one: a live room first, else the busiest. A Circle without
+  /// any gets one named after it.
+  Future<RoomSubCategory> chatRoomFor(RoomCategory circle) async {
+    var rooms = await _repo.subcategories(circle.id);
+    if (rooms.isEmpty) {
+      final ownerId = _ref.read(currentUserProvider)?.id;
+      if (ownerId == null) throw StateError('Not signed in');
+      await _repo.createSubcategory(
+        NewRoom(
+          name: circle.name,
+          circleId: circle.id,
+          ownerId: ownerId,
+          theme: colorThemes.firstWhere(
+            (t) => t.primary.toLowerCase() == circle.colorHex?.toLowerCase(),
+            orElse: () => colorThemes.firstWhere((t) => t.id == defaultColorTheme),
+          ),
+        ),
+      );
+      _refresh();
+      rooms = await _repo.subcategories(circle.id);
+      if (rooms.isEmpty) throw StateError('Room not created');
+    }
+    return rooms.reduce(
+      (a, b) => (b.isLive && !a.isLive) || (b.isLive == a.isLive && b.membersCount > a.membersCount)
+          ? b
+          : a,
+    );
   }
 
   Future<void> leaveRoom(String roomId) async {
@@ -82,9 +103,7 @@ Future<void> confirmDeleteCircle(BuildContext context, WidgetRef ref, RoomCatego
   final ok = await showChummeConfirm(
     context,
     title: 'Delete Category?',
-    message:
-        'Are you sure you want to delete "${circle.name}"? '
-        'All empty subcategories will also be removed.',
+    message: 'Are you sure you want to delete "${circle.name}"? This action cannot be undone.',
     confirmLabel: 'Delete',
     destructive: true,
   );
@@ -93,24 +112,6 @@ Future<void> confirmDeleteCircle(BuildContext context, WidgetRef ref, RoomCatego
     context,
     () => ref.read(circleActionsProvider).deleteCircle(circle.id),
     failedTitle: 'Couldn’t delete',
-    fallbackMessage: 'Please delete all subcategories first.',
-  );
-}
-
-/// Long-press delete for a room (RN "Delete Sub-category?").
-Future<void> confirmDeleteRoom(BuildContext context, WidgetRef ref, RoomSubCategory room) async {
-  final ok = await showChummeConfirm(
-    context,
-    title: 'Delete Sub-category?',
-    message: 'Are you sure you want to delete "${room.name}"? This action cannot be undone.',
-    confirmLabel: 'Delete',
-    destructive: true,
-  );
-  if (!ok || !context.mounted) return;
-  await runCircleAction(
-    context,
-    () => ref.read(circleActionsProvider).deleteRoom(room.id),
-    failedTitle: 'Couldn’t delete',
-    fallbackMessage: 'Please remove all members first.',
+    fallbackMessage: 'Please try again.',
   );
 }
