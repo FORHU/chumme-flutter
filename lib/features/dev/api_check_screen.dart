@@ -58,7 +58,11 @@ class _ApiCheckScreenState extends ConsumerState<ApiCheckScreen> {
       appBar: AppBar(
         title: const Text('API check'),
         actions: [
-          IconButton(onPressed: _run, icon: const Icon(PhosphorIconsRegular.arrowClockwise)),
+          IconButton(
+            tooltip: 'Run again',
+            onPressed: _run,
+            icon: const Icon(PhosphorIconsRegular.arrowClockwise),
+          ),
         ],
       ),
       body: ListView(

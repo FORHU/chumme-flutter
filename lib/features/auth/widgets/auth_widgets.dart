@@ -317,8 +317,10 @@ class AuthLinkRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final colors = context.chumme.colors;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    // A Wrap, so large text or a narrow phone puts the link on its own line.
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(prompt, style: text.bodyMedium?.copyWith(color: colors.textSecondary)),
         TextButton(

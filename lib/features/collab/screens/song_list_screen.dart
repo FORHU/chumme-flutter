@@ -26,7 +26,7 @@ Future<List<Track>?> pickSongs(BuildContext context, List<Track> picked) =>
 /// [pickSongs], and "Add N songs" hands the picks back to them. Picking for a
 /// room that already exists happens there, not here.
 ///
-/// Not ported: the Upload button (song upload).
+/// Not ported: the Upload button. Songs are uploaded from the library's + menu.
 class SongListScreen extends ConsumerStatefulWidget {
   const SongListScreen({super.key, this.initial = const []});
 
