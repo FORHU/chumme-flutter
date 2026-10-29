@@ -168,14 +168,19 @@ class ChatRoomScreen extends ConsumerWidget {
               decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: c.hairlineFaint)),
               ),
-              child: ChatInput(
-                isJoined: room.isJoined,
-                isConnected: room.isConnected,
-                joinError: room.joinError,
-                onSend: controller.send,
-                onSendVoice: controller.sendVoice,
-                replyingTo: room.replyingTo,
-                onCancelReply: controller.cancelReply,
+              // Lift the composer above the system nav bar (3-button / gesture)
+              // when present; a no-op on devices without one.
+              child: SafeArea(
+                top: false,
+                child: ChatInput(
+                  isJoined: room.isJoined,
+                  isConnected: room.isConnected,
+                  joinError: room.joinError,
+                  onSend: controller.send,
+                  onSendVoice: controller.sendVoice,
+                  replyingTo: room.replyingTo,
+                  onCancelReply: controller.cancelReply,
+                ),
               ),
             ),
           ],
