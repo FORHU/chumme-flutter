@@ -5,11 +5,16 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/env.dart';
 import '../../../app/router.dart';
+import '../../../core/auth/auth_session.dart';
+import '../../../ds/dialogs.dart';
 import '../../../ds/widgets/widgets.dart';
+import '../data/circle_drafts.dart';
 import '../data/room_category.dart';
 import '../circles_view/circles_view.dart';
 import '../providers/circle_actions.dart';
 import '../providers/circles_providers.dart';
+import '../widgets/circle_access/circle_code_sheets.dart';
+import '../widgets/circle_access/circle_options.dart';
 import '../widgets/circle_form/create_circle_sheet.dart';
 import '../widgets/circle_list_view.dart';
 import '../widgets/circle_row.dart';
@@ -17,7 +22,7 @@ import 'circle_search_screen.dart';
 
 /// The Circles tab: the living globe when a Mapbox token is
 /// configured, else the list. + starts a Circle, search finds one,
-/// long-press deletes one.
+/// long-press manages one (its code or guests, delete).
 class CirclesScreen extends ConsumerStatefulWidget {
   const CirclesScreen({super.key});
 
@@ -35,9 +40,21 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
 
   bool _entering = false;
 
-  /// Straight into the Circle's chat; there's no rooms list in between.
+  /// Straight into the Circle's chat; there's no rooms list in between. A
+  /// private Circle asks for its code first.
   Future<void> _enter(RoomCategory circle) async {
     if (_entering) return;
+    if (!circle.canEnter(ref.read(currentUserProvider)?.id)) {
+      if (circle.visibility == CircleVisibility.personal) {
+        await showChummeNotice(
+          context,
+          title: 'Personal circle',
+          message: 'Only people its owner lets in can join “${circle.name}”.',
+        );
+        return;
+      }
+      if (!await showCircleCodeEntry(context, circle) || !mounted) return;
+    }
     _entering = true;
     RoomSubCategory? room;
     await runCircleAction(
@@ -83,7 +100,7 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
     }
   }
 
-  void _delete(RoomCategory circle) => confirmDeleteCircle(context, ref, circle);
+  void _manage(RoomCategory circle) => showCircleOptions(context, ref, circle);
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +111,7 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
           onSearch: _search,
           onCreate: _create,
           onEnter: _enter,
-          onDelete: _delete,
+          onManage: _manage,
           focusRequest: _focus,
         ),
       );
@@ -132,10 +149,13 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
             imageUrl: category.imageUrl,
             emojiIcon: category.emojiIcon,
             fallbackEmoji: '🌍',
-            tag: category.tags.firstOrNull,
+            tag: [
+              if (category.visibility != CircleVisibility.public) category.visibility.label,
+              ?category.tags.firstOrNull,
+            ].join(' · '),
             onPressed: () => _enter(category),
-            onLongPress: () => _delete(category),
-            longPressHint: 'Delete',
+            onLongPress: () => _manage(category),
+            longPressHint: 'Options',
           ),
         ),
       ),

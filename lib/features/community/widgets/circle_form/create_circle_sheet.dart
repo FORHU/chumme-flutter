@@ -11,15 +11,18 @@ import '../../data/circle_location.dart';
 import '../../data/room_category.dart';
 import '../../globe/country_centroids.dart';
 import '../../providers/circle_actions.dart';
+import '../circle_access/circle_code_sheets.dart';
+import '../circle_access/circle_options.dart';
 import 'country_picker.dart';
 import 'form_sheet.dart';
 import 'location_pin_screen.dart';
 import 'pickers.dart';
 
-/// Start a Circle: name, type, where it sits on the globe (country, plus an
-/// optional exact pin from the map or the device), icon, colour and
-/// description. Pops with the new Circle so the globe can fly to it. Port of
-/// RN `CreateCategoryModal`.
+/// Start a Circle: name, type, who can join, where it sits on the globe
+/// (country, plus an optional exact pin from the map or the device), icon,
+/// colour and description. A private one shows its new code before closing.
+/// Pops with the new Circle so the globe can fly to it. Port of RN
+/// `CreateCategoryModal`.
 Future<RoomCategory?> showCreateCircleSheet(
   BuildContext context, {
   required Iterable<String> existingNames,
@@ -43,6 +46,7 @@ class _CreateCircleFormState extends ConsumerState<_CreateCircleForm> {
   final _note = TextEditingController();
   String? _nameError;
   CircleTrait _trait = CircleTrait.none;
+  CircleVisibility _visibility = CircleVisibility.public;
   String? _country;
   LngLat? _pin;
   String _emoji = circleEmojis.first;
@@ -105,6 +109,7 @@ class _CreateCircleFormState extends ConsumerState<_CreateCircleForm> {
       return;
     }
     setState(() => _busy = true);
+    final code = _visibility == CircleVisibility.private ? newCircleCode() : null;
     RoomCategory? created;
     final ok = await runCircleAction(
       context,
@@ -114,6 +119,8 @@ class _CreateCircleFormState extends ConsumerState<_CreateCircleForm> {
             NewCircle(
               name: name,
               trait: _trait,
+              visibility: _visibility,
+              code: code,
               emoji: _emoji,
               theme: _theme,
               country: _country!,
@@ -124,6 +131,8 @@ class _CreateCircleFormState extends ConsumerState<_CreateCircleForm> {
       failedTitle: 'Couldn’t create',
       fallbackMessage: 'Failed to create category. Please try again.',
     );
+    if (!mounted) return;
+    if (ok && code != null) await showCircleCode(context, created!, code: code);
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop(created);
@@ -172,6 +181,27 @@ class _CreateCircleFormState extends ConsumerState<_CreateCircleForm> {
               ],
               selected: {_trait},
               onSelectionChanged: (s) => setState(() => _trait = s.single),
+            ),
+          ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const FormLabel('Who can join'),
+            SegmentedButton<CircleVisibility>(
+              segments: [
+                for (final v in CircleVisibility.values)
+                  ButtonSegment(value: v, label: Text(v.label), icon: Icon(visibilityIcon(v))),
+              ],
+              selected: {_visibility},
+              onSelectionChanged: (s) => setState(() => _visibility = s.single),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: ChummeSpace.s2),
+              child: Text(
+                _visibility.description,
+                style: t.bodySmall?.copyWith(color: c.textMuted),
+              ),
             ),
           ],
         ),

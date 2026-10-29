@@ -17,7 +17,7 @@ import 'circles_widgets.dart';
 import 'circles_globe.dart';
 
 /// A Circles design built on [CirclesGlobe]. The screen around it owns
-/// search, create, delete and navigation; the design owns the filter, the
+/// search, create, manage and navigation; the design owns the filter, the
 /// pick and the camera ([CirclesGlobeLogic]).
 abstract class CirclesGlobeView extends ConsumerStatefulWidget {
   const CirclesGlobeView({
@@ -25,14 +25,16 @@ abstract class CirclesGlobeView extends ConsumerStatefulWidget {
     required this.onSearch,
     required this.onCreate,
     required this.onEnter,
-    required this.onDelete,
+    required this.onManage,
     this.focusRequest,
   });
 
   final VoidCallback onSearch;
   final VoidCallback onCreate;
   final ValueChanged<RoomCategory> onEnter;
-  final ValueChanged<RoomCategory> onDelete;
+
+  /// Long-press: the owner's options, else delete.
+  final ValueChanged<RoomCategory> onManage;
 
   /// Pick and fly to this Circle (a search pick, one just created). A new
   /// record asks again.
@@ -249,7 +251,7 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
             idleSpin: idleSpin,
             selectedId: selectedId,
             onSelect: (p) => pick(p),
-            onLongPress: (p) => widget.onDelete(p.category),
+            onLongPress: (p) => widget.onManage(p.category),
             onInViewChanged: _onInViewChanged,
             onZoomedOutChanged: onZoomedOutChanged,
           ),
@@ -380,6 +382,6 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
       pick(point);
     },
     onJoin: () => widget.onEnter(point.category),
-    onLongPress: () => widget.onDelete(point.category),
+    onLongPress: () => widget.onManage(point.category),
   );
 }

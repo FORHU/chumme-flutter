@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../ds/tokens.dart';
 import '../globe/community_geo.dart';
+import '../widgets/circle_access/circle_options.dart';
 import 'circles_palette.dart';
 
 /// "All" plus the busiest tags, each with its colour dot.
@@ -195,6 +196,8 @@ class GlobeCircleCard extends StatelessWidget {
                             )
                           : Icon(circleIcon(circle), size: 19, color: d1.onAccent),
                     ),
+                    const SizedBox(width: 8),
+                    CircleVisibilityIcon(circle.visibility, color: d1.textMuted),
                     const Spacer(),
                     Material(
                       color: d1.accent,

@@ -38,6 +38,23 @@ class CircleActions {
     _refresh();
   }
 
+  /// Unlocks a private Circle with its code; the refreshed list then says the
+  /// user has access.
+  Future<void> joinCircle(String id, String code) async {
+    await _repo.joinCategory(id, code);
+    _refresh();
+  }
+
+  Future<void> grantAccess(String circleId, String username) async {
+    await _repo.grantCategoryAccess(circleId, username);
+    _ref.invalidate(circleGuestsProvider(circleId));
+  }
+
+  Future<void> revokeAccess(String circleId, String userId) async {
+    await _repo.revokeCategoryAccess(circleId, userId);
+    _ref.invalidate(circleGuestsProvider(circleId));
+  }
+
   /// The room that holds a Circle's chat. Circles don't list their rooms, so
   /// this picks one: a live room first, else the busiest. A Circle without
   /// any gets one named after it.
