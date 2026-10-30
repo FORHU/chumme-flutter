@@ -439,8 +439,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // Bottom tabs. Each branch keeps its own navigation stack, so pushing a
       // detail page inside Circles and switching tabs keeps Circles' stack.
-      // Feature screens replace the PlaceholderTab builders; nested detail
-      // pages go in each GoRoute's `routes:`.
+      // Nested detail pages go in each GoRoute's `routes:`.
       StatefulShellRoute.indexedStack(
         // Keyed on the branch, not the path: a page pushed over Circles must
         // not change the shell's layout, or the globe under it is resized.

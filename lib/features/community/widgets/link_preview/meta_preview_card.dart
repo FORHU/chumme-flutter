@@ -115,7 +115,7 @@ class _MetaPreviewCardState extends ConsumerState<MetaPreviewCard> {
     final isInstagram = link.platform == MetaPlatform.instagram;
     final platformName = isInstagram ? 'Instagram' : 'Facebook';
     final logo = isInstagram ? PhosphorIconsFill.instagramLogo : PhosphorIconsFill.facebookLogo;
-    final placeholder = previewMediaSize(context, portrait: false);
+    final placeholder = previewMediaSize(context, portrait: link.isReel);
     final scale = metaScale(placeholder.width);
 
     return VideoCardFrame(

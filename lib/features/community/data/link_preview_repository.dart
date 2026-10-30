@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -33,7 +35,7 @@ class LinkPreviewRepository {
         'https://www.youtube.com/oembed',
         queryParameters: {'format': 'json', 'url': 'https://www.youtube.com/watch?v=$videoId'},
       );
-      final json = res.data;
+      final json = _json(res.data);
       if (res.statusCode != 200 || json is! Map) return const YouTubePreview();
       return YouTubePreview(title: _string(json['title']), author: _string(json['author_name']));
     } catch (_) {
@@ -62,7 +64,7 @@ class LinkPreviewRepository {
         'https://www.tiktok.com/oembed',
         queryParameters: {'url': canonicalUrl},
       );
-      final json = res.data;
+      final json = _json(res.data);
       if (res.statusCode == 200 && json is Map) {
         // A photo post's id isn't something the video player can play.
         if (!isPhoto) {
@@ -111,10 +113,13 @@ class LinkPreviewRepository {
           'url': link.canonicalUrl,
           // The embed script is loaded once by our wrapper page.
           'omitscript': 'true',
+          // The caption makes the card several screens tall; the bubble has
+          // the sender's own text.
+          'hidecaption': 'true',
           'maxwidth': '${clampEmbedWidth(maxWidth)}',
         },
       );
-      final data = res.data;
+      final data = _json(res.data);
       if (res.statusCode == 200) {
         final html = data is Map ? _string(data['html']) : null;
         return html == null
@@ -157,6 +162,17 @@ class LinkPreviewRepository {
     try {
       final res = await _dio.head<void>(url, options: Options(headers: headers));
       return res.realUri.toString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The decoded body. Dio only parses JSON for a JSON content type, and
+  /// Graph answers phones with another, so a string body is decoded here.
+  static Object? _json(Object? data) {
+    if (data is! String) return data;
+    try {
+      return jsonDecode(data);
     } catch (_) {
       return null;
     }
