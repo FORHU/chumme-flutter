@@ -31,9 +31,6 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
   dio: ^5.11.1
   flutter_riverpod: ^3.4.3
   go_router: ^18.0.2
@@ -107,8 +104,9 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # assets/images/icon.png is only the launcher-icon source (see
+  # flutter_launcher_icons above), so it isn't bundled.
   assets:
-    - assets/images/
     - assets/logo/
 
   # Same faces the RN app loads in app/_layout.tsx.

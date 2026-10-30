@@ -6,20 +6,31 @@ import '../data/sport_models.dart';
 import 'team_crest.dart';
 
 /// "Who are you cheering for?" with a card per club. Port of RN
-/// `SidePicker.tsx`, without the crest spin that confirms the choice.
+/// `SidePicker.tsx`.
 ///
 /// It takes the composer's place rather than floating over it: there's
-/// nothing to send until you've picked a side.
+/// nothing to send until you've picked a side. The answer is celebrated by
+/// `CrestSpinOverlay`, so all this does on a tap is dissolve.
 class SidePicker extends StatelessWidget {
-  const SidePicker({super.key, required this.teams, required this.onChoose});
+  const SidePicker({super.key, required this.teams, required this.onChoose, this.picking = false});
+
+  /// Shorter than the spin it hands over to: the question's been answered, so
+  /// the panel should already be leaving while the crest is still turning.
+  static const dismiss = Duration(milliseconds: 220);
 
   final List<({SportTeam team, Color accent})> teams;
+
+  /// Fires on tap, not on commit: the tap starts the spin, and the room only
+  /// writes the side down once that lands.
   final ValueChanged<SportTeam> onChoose;
+
+  /// True once a side has been tapped and its spin is running.
+  final bool picking;
 
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
-    return DecoratedBox(
+    final panel = DecoratedBox(
       decoration: BoxDecoration(
         color: c.bgCanvas,
         border: Border(top: BorderSide(color: c.hairlineLight)),
@@ -63,6 +74,12 @@ class SidePicker extends StatelessWidget {
           ],
         ),
       ),
+    );
+    // A second tap mid-spin would start a second celebration against the
+    // first and land a side nobody chose.
+    return IgnorePointer(
+      ignoring: picking,
+      child: AnimatedOpacity(opacity: picking ? 0 : 1, duration: dismiss, child: panel),
     );
   }
 }

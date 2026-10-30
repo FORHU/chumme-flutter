@@ -12,6 +12,7 @@ import '../data/fixture_format.dart';
 import '../data/match_rows.dart';
 import '../data/sport_models.dart';
 import '../providers/match_room_providers.dart';
+import '../widgets/crest_spin_overlay.dart';
 import '../widgets/match_composer.dart';
 import '../widgets/match_message_row.dart';
 import '../widgets/match_scoreboard.dart';
@@ -22,8 +23,8 @@ import '../widgets/team_crest.dart';
 /// columns (yours on the right), and the sports bot's commentary between
 /// them. Port of RN `app/(tabs)/sports/match.tsx`.
 ///
-/// Not ported yet: stadium ambience, the first-visit tutorial, the crest spin
-/// when picking a side, the club-crest backdrop, auto-playing a column of
+/// Not ported yet: stadium ambience, the first-visit tutorial, the club-crest
+/// backdrop, auto-playing a column of
 /// rival clips, and translation (text messages only, which this room doesn't
 /// send).
 class MatchRoomScreen extends ConsumerWidget {
@@ -67,14 +68,40 @@ class MatchRoomScreen extends ConsumerWidget {
   }
 }
 
-class _Room extends ConsumerWidget {
+class _Room extends ConsumerStatefulWidget {
   const _Room({required this.fixture, required this.preferredTeamId});
 
   final SportFixture fixture;
   final String? preferredTeamId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Room> createState() => _RoomState();
+}
+
+class _RoomState extends ConsumerState<_Room> {
+  /// The side that's been tapped but not yet written down: tapping a crest
+  /// starts the spin, and the side is only chosen when that lands. Held here
+  /// because committing replaces the picker, which would take the spin with it.
+  SportTeam? _picking;
+
+  @override
+  void initState() {
+    super.initState();
+    // Entering by a crest is picking that side, so it gets the same spin. The
+    // side itself is already taken by `matchSideProvider`; landing re-chooses
+    // the same team, which is harmless.
+    final preferred = widget.preferredTeamId;
+    if (preferred == null) return;
+    final fixture = widget.fixture;
+    for (final team in [fixture.homeTeam, fixture.awayTeam]) {
+      if (team.id == preferred) _picking = team;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fixture = widget.fixture;
+    final preferredTeamId = widget.preferredTeamId;
     final c = context.chumme.colors;
     final home = fixture.homeTeam;
     final away = fixture.awayTeam;
@@ -120,7 +147,8 @@ class _Room extends ConsumerWidget {
     final rows = buildMatchRows(room.messages, mySideId);
     final count = fixture.roomParticipantCount;
 
-    return Scaffold(
+    final picking = _picking;
+    final scaffold = Scaffold(
       appBar: AppBar(
         centerTitle: true,
         title: Row(
@@ -187,9 +215,9 @@ class _Room extends ConsumerWidget {
           else if (mine == null)
             SidePicker(
               teams: [(team: home, accent: colors.home), (team: away, accent: colors.away)],
+              picking: picking != null,
               onChoose: (team) {
-                final id = team.id;
-                if (id != null) ref.read(matchSideProvider(sideArgs).notifier).choose(id);
+                if (team.id != null) setState(() => _picking = team);
               },
             )
           else
@@ -201,6 +229,21 @@ class _Room extends ConsumerWidget {
             ),
         ],
       ),
+    );
+
+    // Over the app bar too: this is the whole screen for the second it runs.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        scaffold,
+        if (picking != null)
+          CrestSpinOverlay(
+            team: picking,
+            accent: sideColors[picking.id] ?? c.brandPrimary,
+            onCommit: () => ref.read(matchSideProvider(sideArgs).notifier).choose(picking.id!),
+            onDone: () => setState(() => _picking = null),
+          ),
+      ],
     );
   }
 }
