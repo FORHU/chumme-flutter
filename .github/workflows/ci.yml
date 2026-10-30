@@ -38,6 +38,14 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
+      # The ElevenLabs key would ship inside the app (L4). Nothing here builds a
+      # release yet, so this fails as soon as the key is given to CI as a
+      # secret. A release build must run the same check on its config file.
+      - name: Release keys
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: dart run tool/check_release_env.dart
+
       # Goldens in test/ds/golden were made on Windows and text antialiasing
       # differs on Linux, so they're skipped here (see dart_test.yaml).
       - name: Test

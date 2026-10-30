@@ -224,10 +224,17 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Checkbox(value: _agreed, onChanged: (_) => _toggleAgreed()),
+            Checkbox(
+              value: _agreed,
+              onChanged: (_) => _toggleAgreed(),
+              semanticLabel: 'I agree to the Terms of Service and Privacy Policy',
+            ),
             Expanded(
+              // The checkbox is what a screen reader toggles; the sentence
+              // keeps only its two links.
               child: GestureDetector(
                 onTap: _toggleAgreed,
+                excludeFromSemantics: true,
                 child: Text.rich(
                   TextSpan(
                     style: text.bodyMedium?.copyWith(color: colors.textSecondary),

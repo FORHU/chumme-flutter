@@ -77,7 +77,13 @@ class _SharedSongScreenState extends ConsumerState<SharedSongScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            AspectRatio(aspectRatio: 1, child: ChummeSkeletonBar(radius: 8)),
+                            // Flexible, so the square fits a landscape screen.
+                            Flexible(
+                              child: AspectRatio(
+                                aspectRatio: 1,
+                                child: ChummeSkeletonBar(radius: 8),
+                              ),
+                            ),
                             SizedBox(height: 18),
                             ChummeSkeletonBar(width: 200, height: 22),
                             SizedBox(height: ChummeSpace.s2),

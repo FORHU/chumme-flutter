@@ -1,0 +1,14 @@
+{
+  "API_BASE_URL": "https://dev.mychumme.com",
+  "CDN_URL": "https://d1r17mifoniiby.cloudfront.net/",
+  "SENTRY_DSN": "",
+  "APP_ENV": "development",
+  "ELEVENLABS_API_KEY": "",
+  "GOOGLE_WEB_CLIENT_ID": "",
+  "MAPBOX_TOKEN": "",
+  "OWM_API_KEY": "",
+  "TEST_EMAIL": "",
+  "TEST_PASSWORD": "",
+  "TEST_CIRCLE": "",
+  "TEST_ROOM": ""
+}

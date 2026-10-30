@@ -105,16 +105,20 @@ class _Tab extends StatelessWidget {
                   height: 6,
                   decoration: const BoxDecoration(color: ChummeColors.live, shape: BoxShape.circle),
                 ),
-              AnimatedDefaultTextStyle(
-                duration: ChummeMotion.state,
-                style: TextStyle(
-                  fontFamily: ChummeType.family,
-                  fontSize: ChummeType.bodySm,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                  color: selected ? c.textPrimary : c.textMuted,
+              // Flexible, so large text shortens the label instead of overflowing.
+              Flexible(
+                child: AnimatedDefaultTextStyle(
+                  duration: ChummeMotion.state,
+                  style: TextStyle(
+                    fontFamily: ChummeType.family,
+                    fontSize: ChummeType.bodySm,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    color: selected ? c.textPrimary : c.textMuted,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  child: Text(label),
                 ),
-                maxLines: 1,
-                child: Text(label),
               ),
             ],
           ),
