@@ -19,6 +19,7 @@ class ChatMessageBubble extends StatelessWidget {
     super.key,
     required this.message,
     required this.isOwn,
+    this.startsRun = true,
     this.onLongPress,
     this.onPressQuote,
     this.onOpenThread,
@@ -29,6 +30,10 @@ class ChatMessageBubble extends StatelessWidget {
 
   final RoomMessage message;
   final bool isOwn;
+
+  /// First message of a run by this sender. Only it shows the photo and name,
+  /// at the top of the row; later ones leave that space empty.
+  final bool startsRun;
 
   /// Message options (the list's menu, or straight to reply in a thread).
   /// Never offered on a local message: there's nothing the server could do
@@ -50,6 +55,7 @@ class ChatMessageBubble extends StatelessWidget {
 
   static const _radius = Radius.circular(18);
   static const _tail = Radius.circular(4);
+  static const _avatarSize = 28.0;
 
   @override
   Widget build(BuildContext context) {
@@ -94,116 +100,122 @@ class ChatMessageBubble extends StatelessWidget {
             ),
           );
 
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3, vertical: 3),
-      child: Row(
-        mainAxisAlignment: isOwn ? MainAxisAlignment.end : MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        spacing: ChummeSpace.s2,
-        children: [
-          if (!isOwn)
-            // Decorative for screen readers: the name above the bubble is the
-            // labelled way to the profile.
-            GestureDetector(
-              excludeFromSemantics: true,
+    // Above the row, not in the bubble's column, so the photo lines up with the
+    // first bubble rather than the name.
+    final nameLabel = !isOwn && startsRun && author != null
+        ? Semantics(
+            button: openAuthor != null,
+            hint: openAuthor != null ? 'Opens their profile' : null,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: openAuthor,
-              child: ChummeAvatar(
-                src: author?.avatarUrl,
-                initials: ChummeAvatar.initialsOf(author?.name ?? author?.displayName ?? ''),
-                size: 28,
-              ),
-            ),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.75),
-            child: Column(
-              crossAxisAlignment: isOwn ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-              children: [
-                if (!isOwn && author != null)
-                  Semantics(
-                    button: openAuthor != null,
-                    hint: openAuthor != null ? 'Opens their profile' : null,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: openAuthor,
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: ChummeSpace.s1, bottom: 3),
-                        child: Text(
-                          author.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.labelSmall?.copyWith(
-                            color: c.textSecondary,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (parent != null)
-                  _Quote(
-                    parent: parent,
-                    onTap: onPressQuote == null ? null : () => onPressQuote!(parent.id),
-                  ),
-                body,
-                // Translated only on tap, into the language picked in the header.
-                if (!isOwn && voiceNote == null) MessageTranslationView(message: message),
-                Padding(
-                  padding: const EdgeInsets.only(
-                    top: 3,
-                    left: ChummeSpace.s1,
-                    right: ChummeSpace.s1,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      if (isPinned)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 2,
-                          children: [
-                            Icon(PhosphorIconsFill.pushPin, size: 10, color: c.brandPrimary),
-                            Text(
-                              'Pinned',
-                              style: meta?.copyWith(
-                                color: c.brandPrimary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      Text(formatClock(message.createdAt), style: meta),
-                    ],
+              child: Padding(
+                padding: const EdgeInsets.only(
+                  left: _avatarSize + ChummeSpace.s2 + ChummeSpace.s1,
+                  bottom: 3,
+                ),
+                child: Text(
+                  author.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.labelSmall?.copyWith(
+                    color: c.textSecondary,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
-                if (replies > 0)
-                  Semantics(
-                    button: true,
-                    label: 'View $replies ${replies == 1 ? 'reply' : 'replies'}',
-                    excludeSemantics: true,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onOpenThread == null ? null : () => onOpenThread!(message),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: ChummeSpace.s1,
-                          vertical: ChummeSpace.s1,
-                        ),
-                        child: Text(
-                          '$replies ${replies == 1 ? 'reply' : 'replies'}',
-                          style: meta?.copyWith(
-                            fontSize: ChummeType.caption,
-                            color: c.brandPrimary,
+              ),
+            ),
+          )
+        : null;
+
+    final bubbleRow = Row(
+      mainAxisAlignment: isOwn ? MainAxisAlignment.end : MainAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: ChummeSpace.s2,
+      children: [
+        if (!isOwn && startsRun)
+          // Decorative for screen readers: the name above the bubble is the
+          // labelled way to the profile.
+          GestureDetector(
+            excludeFromSemantics: true,
+            onTap: openAuthor,
+            child: ChummeAvatar(
+              src: author?.avatarUrl,
+              initials: ChummeAvatar.initialsOf(author?.name ?? author?.displayName ?? ''),
+              size: _avatarSize,
+            ),
+          )
+        else if (!isOwn)
+          const SizedBox(width: _avatarSize),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.75),
+          child: Column(
+            crossAxisAlignment: isOwn ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            children: [
+              if (parent != null)
+                _Quote(
+                  parent: parent,
+                  onTap: onPressQuote == null ? null : () => onPressQuote!(parent.id),
+                ),
+              body,
+              // Translated only on tap, into the language picked in the header.
+              if (!isOwn && voiceNote == null) MessageTranslationView(message: message),
+              Padding(
+                padding: const EdgeInsets.only(top: 3, left: ChummeSpace.s1, right: ChummeSpace.s1),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    if (isPinned)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 2,
+                        children: [
+                          Icon(PhosphorIconsFill.pushPin, size: 10, color: c.brandPrimary),
+                          Text(
+                            'Pinned',
+                            style: meta?.copyWith(
+                              color: c.brandPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
+                        ],
+                      ),
+                    Text(formatClock(message.createdAt), style: meta),
+                  ],
+                ),
+              ),
+              if (replies > 0)
+                Semantics(
+                  button: true,
+                  label: 'View $replies ${replies == 1 ? 'reply' : 'replies'}',
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onOpenThread == null ? null : () => onOpenThread!(message),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: ChummeSpace.s1,
+                        vertical: ChummeSpace.s1,
+                      ),
+                      child: Text(
+                        '$replies ${replies == 1 ? 'reply' : 'replies'}',
+                        style: meta?.copyWith(fontSize: ChummeType.caption, color: c.brandPrimary),
                       ),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
+    );
+
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3, vertical: 3),
+      child: nameLabel == null
+          ? bubbleRow
+          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [nameLabel, bubbleRow]),
     );
 
     return Semantics(

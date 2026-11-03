@@ -146,6 +146,19 @@ class RoomMessage {
   /// RN `isOwnMessage` in ChatMessageList.
   bool isFrom(String userId) => authorId == userId || author?.id == userId;
 
+  /// Messages from one sender within this gap read as a single run.
+  static const groupGap = Duration(minutes: 5);
+
+  /// Whether this message carries on [previous]'s run: same sender, close in
+  /// time. Only the first message of a run shows the sender's photo and name.
+  bool continues(RoomMessage? previous) {
+    if (previous == null) return false;
+    final sender = authorId ?? author?.id;
+    final before = previous.authorId ?? previous.author?.id;
+    if (sender == null || sender.isEmpty || sender != before) return false;
+    return createdAt.difference(previous.createdAt).abs() <= groupGap;
+  }
+
   /// One-line text for quotes and previews.
   String get preview => content.isNotEmpty ? content : (voiceNote != null ? 'Voice message' : '');
 

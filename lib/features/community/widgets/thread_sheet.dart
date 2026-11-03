@@ -116,6 +116,7 @@ class _ThreadSheet extends ConsumerWidget {
                 key: ValueKey(items[i].id),
                 message: items[i],
                 isOwn: items[i].isFrom(currentUserId),
+                startsRun: !items[i].continues(i > 0 ? items[i - 1] : null),
                 onLongPress: onReply,
               ),
             ),
