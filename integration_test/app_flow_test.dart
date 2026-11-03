@@ -2,7 +2,7 @@
 /// room, send a message, visit Collab, log out.
 ///
 /// Copy `env/integration.example.json` to `env/integration.json`, fill in a
-/// dev account that has finished onboarding and a Circle / room it can post
+/// dev account that has finished onboarding and a Circle it can post
 /// in, start an emulator, then:
 ///
 ///     flutter test integration_test --dart-define-from-file=env/integration.json
@@ -16,7 +16,6 @@ import 'package:chumme/features/auth/screens/onboarding_intro_screen.dart';
 import 'package:chumme/features/collab/screens/collab_screen.dart';
 import 'package:chumme/features/community/screens/chat_room_screen.dart';
 import 'package:chumme/features/community/screens/circles_screen.dart';
-import 'package:chumme/features/community/screens/subcategory_screen.dart';
 import 'package:chumme/features/profile/screens/profile_screen.dart';
 import 'package:chumme/features/shell/home_shell.dart';
 import 'package:chumme/main.dart' as app;
@@ -27,7 +26,6 @@ import 'package:integration_test/integration_test.dart';
 const _email = String.fromEnvironment('TEST_EMAIL');
 const _password = String.fromEnvironment('TEST_PASSWORD');
 const _circle = String.fromEnvironment('TEST_CIRCLE');
-const _room = String.fromEnvironment('TEST_ROOM');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -67,10 +65,9 @@ void main() {
 
   testWidgets('sign in, chat in a Circle, open Collab, log out', (tester) async {
     expect(
-      [_email, _password, _circle, _room].every((v) => v.isNotEmpty),
+      [_email, _password, _circle].every((v) => v.isNotEmpty),
       isTrue,
-      reason:
-          'Set TEST_EMAIL, TEST_PASSWORD, TEST_CIRCLE and TEST_ROOM (see the top of this file).',
+      reason: 'Set TEST_EMAIL, TEST_PASSWORD and TEST_CIRCLE (see the top of this file).',
     );
     expect(
       Env.mapboxToken,
@@ -95,12 +92,9 @@ void main() {
     await tester.tap(find.text('Login'));
     await waitFor(tester, find.byType(CirclesScreen));
 
-    // A Circle, then one of its rooms.
+    // A Circle opens straight into its chat.
     await waitFor(tester, find.text(_circle));
     await tester.tap(find.text(_circle));
-    await waitFor(tester, find.byType(SubcategoryScreen));
-    await waitFor(tester, find.text(_room));
-    await tester.tap(find.text(_room));
     await waitFor(tester, find.byType(ChatRoomScreen));
 
     // Send once the room is joined: the box says so in its hint.
@@ -112,8 +106,6 @@ void main() {
     expect(field('Message...'), findsOneWidget);
 
     // Back out to the tabs and over to Collab.
-    await tester.pageBack();
-    await waitFor(tester, find.byType(SubcategoryScreen));
     await tester.pageBack();
     await waitFor(tester, find.byType(HomeShell));
     await tester.tap(tab('Collab'));
