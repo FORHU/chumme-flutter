@@ -206,7 +206,7 @@ void main() {
             .descendant(of: find.byType(RefreshIndicator), matching: find.byType(Scrollable))
             .first,
       );
-      expect(find.text('Playlist • 2 songs'), findsOneWidget);
+      expect(find.text('2 songs'), findsOneWidget);
       expect(find.text('Faves'), findsOneWidget);
     });
 
@@ -341,12 +341,18 @@ void main() {
       await openSheet(tester);
     }
 
+    // The library behind has a New playlist card too.
+    final sheetTitle = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text('New playlist'),
+    );
+
     screenTest('asks for a name on submit only; the description is optional', (tester) async {
       setUpFakes();
       await pump(tester, const PlaylistScreen());
       await openCreate(tester);
 
-      expect(find.text('New playlist'), findsOneWidget);
+      expect(sheetTitle, findsOneWidget);
       expect(find.text('Please enter a playlist name.'), findsNothing);
 
       await tester.tap(find.text('Create playlist'));
@@ -400,9 +406,9 @@ void main() {
           'add new1 1',
         ]),
       );
-      expect(find.text('New playlist'), findsNothing);
+      expect(sheetTitle, findsNothing);
       expect(find.text('Road trip'), findsOneWidget);
-      expect(find.text('Playlist • 2 songs'), findsOneWidget);
+      expect(find.text('2 songs'), findsOneWidget);
     });
 
     screenTest('a server error stays on the sheet and says why', (tester) async {
@@ -420,7 +426,7 @@ void main() {
       await settle(tester);
 
       expect(find.text('Name already taken'), findsOneWidget);
-      expect(find.text('New playlist'), findsOneWidget);
+      expect(sheetTitle, findsOneWidget);
     });
 
     screenTest('a picked cover is framed, and the framed square goes up', (tester) async {

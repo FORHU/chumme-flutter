@@ -97,90 +97,8 @@ class SongRow extends StatelessWidget {
   }
 }
 
-/// A playlist (or Liked Songs) in a list. RN `PlaylistRowItem`.
-class PlaylistRow extends StatelessWidget {
-  const PlaylistRow({
-    super.key,
-    required this.title,
-    required this.meta,
-    required this.onPressed,
-    this.imageUrl,
-    this.isLiked = false,
-    this.onOptions,
-  });
-
-  final String title;
-  final String meta;
-  final String? imageUrl;
-
-  /// The Liked Songs row: a heart on the brand colour instead of artwork.
-  final bool isLiked;
-  final VoidCallback onPressed;
-  final VoidCallback? onOptions;
-
-  @override
-  Widget build(BuildContext context) {
-    final chumme = context.chumme;
-    final c = chumme.colors;
-    final t = Theme.of(context).textTheme;
-    return Semantics(
-      button: true,
-      label: title,
-      hint: 'Open playlist',
-      onLongPress: onOptions,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onPressed,
-        onLongPress: onOptions,
-        borderRadius: BorderRadius.circular(10),
-        child: Row(
-          spacing: 12,
-          children: [
-            if (isLiked)
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: chumme.fills.brandBtn,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(PhosphorIconsFill.heart, size: 18, color: c.textOnBrand),
-              )
-            else
-              Artwork(imageUrl: imageUrl, size: 64, radius: 10, fallbackKey: title),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleSmall),
-                  const SizedBox(height: 4),
-                  Text(
-                    meta,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
-                  ),
-                ],
-              ),
-            ),
-            if (onOptions != null)
-              IconButton(
-                tooltip: 'Playlist options',
-                visualDensity: VisualDensity.compact,
-                iconSize: 18,
-                color: c.textMuted,
-                onPressed: onOptions,
-                icon: const Icon(PhosphorIconsBold.dotsThree),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// A square card: cover with a title and subtitle under it. Recently played,
-/// albums.
+/// albums, playlists.
 class ShelfCard extends StatelessWidget {
   const ShelfCard({
     super.key,
@@ -190,6 +108,7 @@ class ShelfCard extends StatelessWidget {
     required this.semanticLabel,
     required this.cover,
     this.width = 140,
+    this.onLongPress,
   });
 
   final String title;
@@ -198,6 +117,7 @@ class ShelfCard extends StatelessWidget {
   final String semanticLabel;
   final Widget cover;
   final double width;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -206,9 +126,11 @@ class ShelfCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: semanticLabel,
+      onLongPress: onLongPress,
       excludeSemantics: true,
       child: InkWell(
         onTap: onPressed,
+        onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(10),
         child: SizedBox(
           width: width,
