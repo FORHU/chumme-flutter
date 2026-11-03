@@ -19,9 +19,8 @@ import '../../../ds/widgets/widgets.dart';
 import '../../../ds/dialogs.dart';
 import '../../collab/providers/library_providers.dart';
 import '../../collab/providers/liked_songs.dart';
-import '../../collab/widgets/artwork.dart';
-import '../../collab/widgets/library_widgets.dart';
 import '../../collab/widgets/playlist_sheets.dart';
+import '../../collab/widgets/playlist_shelf.dart';
 import '../../moderation/providers/blocked_users_provider.dart';
 import '../providers/user_level_provider.dart';
 import '../widgets/edit_profile_sheet.dart';
@@ -251,9 +250,12 @@ class ProfileScreen extends ConsumerWidget {
                     ],
                   ),
                   const _SectionLabel('Playlists'),
-                  _PlaylistShelf(onNew: () => _newPlaylist(context)),
+                  PlaylistShelf(
+                    onNew: () => _newPlaylist(context),
+                    onOpen: (p) => context.push(Routes.profilePlaylistLocation(p.id)),
+                  ),
                 ])
-                  if (item is _PlaylistShelf)
+                  if (item is PlaylistShelf)
                     item
                   else
                     Padding(
@@ -265,104 +267,6 @@ class ProfileScreen extends ConsumerWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Your playlists as a sideways shelf of covers, New playlist first so it's
-/// always in reach. Cards are sized so the last one on screen shows 30%,
-/// which says there's more to swipe to.
-///
-/// Before the playlists first load only New playlist shows, which already
-/// sets the shelf's height; a failed load adds a card that retries on tap. A
-/// refresh keeps the old cards up until the new ones arrive.
-class _PlaylistShelf extends ConsumerWidget {
-  const _PlaylistShelf({required this.onNew});
-
-  final VoidCallback onNew;
-
-  static const _gap = ChummeSpace.s3;
-  static const _gutter = ChummeSpace.s4;
-
-  /// How much of the card at the screen edge shows.
-  static const _peek = 0.3;
-
-  /// Roughly how wide a card wants to be; wider screens fit more of them.
-  static const _idealWidth = 150.0;
-
-  /// Width for a card so [_peek] of one is left at the trailing edge, with
-  /// at least two whole cards before it.
-  static double cardWidth(double viewport) {
-    final room = viewport - _gutter;
-    final whole = ((room - _peek * _idealWidth) / (_idealWidth + _gap)).floor().clamp(2, 8);
-    return (room - whole * _gap) / (whole + _peek);
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final playlists = ref.watch(playlistsProvider);
-    final c = context.chumme.colors;
-    final error = Theme.of(context).colorScheme.error;
-
-    return LayoutBuilder(
-      builder: (context, box) {
-        final width = cardWidth(box.maxWidth);
-
-        /// A square face for the action cards: an icon on a faint outline.
-        Widget actionFace(IconData icon, Color color) => SizedBox.square(
-          dimension: width,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(ChummeRadius.sm),
-              border: Border.all(color: c.borderStrong),
-            ),
-            child: Center(child: Icon(icon, size: 32, color: color)),
-          ),
-        );
-
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: _gutter),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: _gap,
-            children: [
-              ShelfCard(
-                width: width,
-                title: 'New playlist',
-                subtitle: ' ',
-                semanticLabel: 'New playlist',
-                onPressed: onNew,
-                cover: actionFace(PhosphorIconsRegular.plus, c.brandPrimary),
-              ),
-              if (playlists.value case final items?)
-                for (final p in items)
-                  ShelfCard(
-                    width: width,
-                    title: p.name,
-                    subtitle: p.trackCount == 1 ? '1 song' : '${p.trackCount} songs',
-                    semanticLabel: '${p.name}, ${p.trackCount} songs',
-                    onPressed: () => context.push(Routes.profilePlaylistLocation(p.id)),
-                    cover: Artwork(
-                      imageUrl: p.artworkUrl,
-                      size: width,
-                      radius: ChummeRadius.sm,
-                      fallbackKey: p.id,
-                    ),
-                  )
-              else if (playlists.hasError)
-                ShelfCard(
-                  width: width,
-                  title: 'Couldn’t load',
-                  subtitle: 'Tap to retry',
-                  semanticLabel: 'Couldn’t load your playlists. Retry',
-                  onPressed: () => ref.invalidate(playlistsProvider),
-                  cover: actionFace(PhosphorIconsRegular.arrowClockwise, error),
-                ),
-            ],
-          ),
-        );
-      },
     );
   }
 }

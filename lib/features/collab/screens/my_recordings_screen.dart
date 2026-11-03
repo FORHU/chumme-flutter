@@ -242,7 +242,9 @@ class _MyRecordingsScreenState extends ConsumerState<MyRecordingsScreen> {
         title: 'No Recordings Yet',
         subtitle: 'Start recording your favorite songs!',
         actionLabel: 'Find a room',
-        onRetry: () => context.push(Routes.collabRoomBrowser),
+        // This screen sits over the tabs and the room browser lives inside the
+        // Collab branch, so `push` would stack a second shell and render blank.
+        onRetry: () => context.go(Routes.collabRoomBrowser),
       );
     } else {
       list = ListView.builder(

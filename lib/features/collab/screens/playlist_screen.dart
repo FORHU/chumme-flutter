@@ -17,11 +17,12 @@ import '../providers/library_providers.dart';
 import '../providers/liked_songs.dart';
 import '../providers/player_controller.dart';
 import '../widgets/artwork.dart';
+import '../widgets/library_items.dart';
 import '../widgets/library_widgets.dart';
 import '../widgets/mini_player_bar.dart';
 import '../widgets/options_sheet.dart';
 import '../widgets/playlist_sheets.dart';
-import '../widgets/track_options.dart';
+import '../widgets/playlist_shelf.dart';
 
 enum LibraryTab { all, songs, artists, albums, playlists }
 
@@ -55,6 +56,10 @@ enum SongSort {
 /// Not ported: library search (RN `SearchOverlay`) and the coach-mark
 /// tutorial. Detail views are routes here, not overlays
 /// (see `router.dart`).
+///
+/// Playlists are cards with their covers, as on Profile, rather than RN's
+/// list: a shelf under All, rows of cards under Playlists. A long press on
+/// one opens its options, as the list's ⋯ did.
 class PlaylistScreen extends ConsumerStatefulWidget {
   const PlaylistScreen({super.key, this.initialTab = LibraryTab.all});
 
@@ -214,11 +219,15 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
     final history = ref.watch(playerProvider.select((s) => s.history));
     final recent = _recentlyPlayed(history);
 
-    final playlistList = _PlaylistList(
-      playlists: playlists,
-      likedCount: likedCount,
+    // The banner above says why a load failed and retries, so no retry card.
+    PlaylistShelf playlistCards({bool wrap = false}) => PlaylistShelf(
+      onNew: _create,
+      onOpen: (p) => context.push(Routes.collabPlaylistLocation(p.id)),
       onOptions: _playlistOptions,
-      onCreate: _create,
+      onLiked: () => context.push(Routes.collabLiked),
+      likedCount: likedCount,
+      retryCard: false,
+      wrap: wrap,
     );
 
     Widget scrolling(List<Widget> children) => RefreshIndicator(
@@ -269,7 +278,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         const SectionTitleRow(title: 'Songs'),
         // Trending is empty until songs get plays; RN then shows nothing here.
         // Fall back to the library so the section isn't blank.
-        _TrackList(
+        LibraryTrackList(
           tracks: switch (trending) {
             AsyncData(value: []) => library,
             _ => trending,
@@ -281,20 +290,18 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         artists.maybeWhen(
           data: (items) => Shelf(
             height: 184,
-            children: [for (final a in items) _ArtistCard(artist: a, size: 120)],
+            children: [for (final a in items) ArtistCard(artist: a, size: 120)],
           ),
           orElse: () => const SizedBox(height: 184),
         ),
         const SectionTitleRow(title: 'Albums'),
         albums.maybeWhen(
-          data: (items) => Shelf(
-            height: 200,
-            children: [for (final a in items) _AlbumCard(album: a, size: 140)],
-          ),
+          data: (items) =>
+              Shelf(height: 200, children: [for (final a in items) AlbumCard(album: a, size: 140)]),
           orElse: () => const SizedBox(height: 200),
         ),
         const SectionTitleRow(title: 'Playlists'),
-        playlistList,
+        playlistCards(),
       ]),
       LibraryTab.songs => Column(
         children: [
@@ -339,7 +346,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                   return ListView.builder(
                     padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
                     itemCount: sorted.length,
-                    itemBuilder: (context, i) => _LibrarySong(track: sorted[i], queue: sorted),
+                    itemBuilder: (context, i) => LibrarySong(track: sorted[i], queue: sorted),
                   );
                 },
               ),
@@ -355,7 +362,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
             crossAxisCount: 2,
             childAspectRatio: 0.9,
             padding: const EdgeInsets.all(ChummeSpace.s4),
-            children: [for (final a in items) Center(child: _ArtistCard(artist: a, size: 100))],
+            children: [for (final a in items) Center(child: ArtistCard(artist: a, size: 100))],
           ),
           orElse: () => const ShelfGridSkeleton(
             label: 'Loading artists',
@@ -373,13 +380,16 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
             crossAxisCount: 2,
             childAspectRatio: 0.8,
             padding: const EdgeInsets.all(ChummeSpace.s4),
-            children: [for (final a in items) Center(child: _AlbumCard(album: a, size: 110))],
+            children: [for (final a in items) Center(child: AlbumCard(album: a, size: 110))],
           ),
           orElse: () =>
               const ShelfGridSkeleton(label: 'Loading albums', size: 110, aspectRatio: 0.8),
         ),
       ),
-      LibraryTab.playlists => scrolling([const SizedBox(height: ChummeSpace.s2), playlistList]),
+      LibraryTab.playlists => scrolling([
+        const SizedBox(height: ChummeSpace.s2),
+        playlistCards(wrap: true),
+      ]),
     };
 
     return Scaffold(
@@ -471,169 +481,4 @@ Future<void> confirmDeletePlaylist(
   } on ApiException catch (e) {
     messenger.toast(errorMessage(e));
   }
-}
-
-class _PlaylistList extends StatelessWidget {
-  const _PlaylistList({
-    required this.playlists,
-    required this.likedCount,
-    required this.onOptions,
-    required this.onCreate,
-  });
-
-  final AsyncValue<List<Playlist>> playlists;
-  final int likedCount;
-  final ValueChanged<Playlist> onOptions;
-  final VoidCallback onCreate;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
-      child: Column(
-        spacing: 14,
-        children: [
-          PlaylistRow(
-            title: 'Liked Songs',
-            meta: '$likedCount songs',
-            isLiked: true,
-            onPressed: () => context.push(Routes.collabLiked),
-          ),
-          ...playlists.when(
-            loading: () => [
-              for (var i = 0; i < 4; i++)
-                Container(
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: ChummePalette.grey870,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-            ],
-            // The banner above says why; no rows is honest.
-            error: (_, _) => const <Widget>[],
-            data: (items) => [
-              for (final p in items)
-                PlaylistRow(
-                  title: p.name,
-                  meta: 'Playlist • ${p.trackCount} songs',
-                  imageUrl: p.artworkUrl,
-                  onPressed: () => context.push(Routes.collabPlaylistLocation(p.id)),
-                  onOptions: () => onOptions(p),
-                ),
-              if (items.isEmpty)
-                ChummeStateView(
-                  icon: PhosphorIconsRegular.playlist,
-                  title: 'No playlists yet',
-                  subtitle: 'Gather songs you love in one place.',
-                  actionLabel: 'Create playlist',
-                  onRetry: onCreate,
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The first [take] of an async song list, as rows.
-class _TrackList extends ConsumerWidget {
-  const _TrackList({required this.tracks, required this.onPlay, this.take});
-
-  final AsyncValue<List<Track>> tracks;
-  final int? take;
-  final void Function(Track track, List<Track> queue) onPlay;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
-    child: Column(
-      children: tracks.maybeWhen(
-        data: (items) => [
-          for (final track in take == null ? items : items.take(take!))
-            _LibrarySong(track: track, queue: items, onPlay: onPlay),
-        ],
-        orElse: () => const <Widget>[],
-      ),
-    ),
-  );
-}
-
-class _LibrarySong extends ConsumerWidget {
-  const _LibrarySong({required this.track, required this.queue, this.onPlay});
-
-  final Track track;
-  final List<Track> queue;
-  final void Function(Track track, List<Track> queue)? onPlay;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => SongRow(
-    track: track,
-    onPressed: () => onPlay != null
-        ? onPlay!(track, queue)
-        : ref.read(playerProvider.notifier).setTrack(track, queue: queue),
-    onOptions: () => showTrackOptions(context, ref, track, queue: queue),
-  );
-}
-
-class _ArtistCard extends StatelessWidget {
-  const _ArtistCard({required this.artist, required this.size});
-
-  final ArtistGroup artist;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.chumme.colors;
-    final t = Theme.of(context).textTheme;
-    return Semantics(
-      button: true,
-      label: 'Open artist ${artist.name}',
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: () => context.push(Routes.collabArtistLocation(artist.id, artist.name)),
-        borderRadius: BorderRadius.circular(size / 2),
-        child: SizedBox(
-          width: size,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ArtworkCircle(imageUrl: artist.imageUrl, size: size, fallbackKey: artist.name),
-              const SizedBox(height: 10),
-              Text(
-                artist.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: t.labelLarge?.copyWith(fontSize: ChummeType.body),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Artist',
-                style: t.bodySmall?.copyWith(color: c.textMuted, fontSize: ChummeType.bodySm),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AlbumCard extends StatelessWidget {
-  const _AlbumCard({required this.album, required this.size});
-
-  final AlbumGroup album;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => ShelfCard(
-    width: size,
-    title: album.name,
-    subtitle: album.artistName ?? '',
-    semanticLabel: 'Open album ${album.name}',
-    onPressed: () => context.push(Routes.collabAlbumLocation(album.id)),
-    cover: Artwork(imageUrl: album.imageUrl, size: size, radius: 10, fallbackKey: album.name),
-  );
 }
