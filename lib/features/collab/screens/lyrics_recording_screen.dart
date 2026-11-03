@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -73,8 +72,6 @@ class _LyricsRecordingScreenState extends ConsumerState<LyricsRecordingScreen> {
   @override
   void initState() {
     super.initState();
-    // The layout has no landscape variant.
-    unawaited(SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]));
     _events = _controller.events.listen(_onEvent);
   }
 
@@ -82,7 +79,6 @@ class _LyricsRecordingScreenState extends ConsumerState<LyricsRecordingScreen> {
   void dispose() {
     _hideTimer?.cancel();
     _events?.cancel();
-    unawaited(SystemChrome.setPreferredOrientations(const []));
     super.dispose();
   }
 
