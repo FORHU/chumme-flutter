@@ -233,7 +233,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
                 itemCount: messages.length,
                 itemBuilder: (context, i) {
                   final message = messages[messages.length - 1 - i];
-                  final previous = i + 1 < messages.length ? messages[messages.length - 2 - i] : null;
+                  final previous = i + 1 < messages.length
+                      ? messages[messages.length - 2 - i]
+                      : null;
                   return ChummeAppear(
                     key: ValueKey(message.id),
                     id: message.id,

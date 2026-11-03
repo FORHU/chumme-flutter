@@ -32,7 +32,6 @@ import 'package:chumme/features/collab/screens/upload_song_screen.dart';
 import 'package:chumme/features/community/providers/chat_language_provider.dart';
 import 'package:chumme/features/community/screens/chat_room_screen.dart';
 import 'package:chumme/features/community/screens/circles_screen.dart';
-import 'package:chumme/features/community/screens/subcategory_screen.dart';
 import 'package:chumme/features/dev/api_check_screen.dart';
 import 'package:chumme/features/dev/design_system_screen.dart';
 import 'package:chumme/features/dev/large_text_screen.dart';
@@ -100,7 +99,6 @@ class _NoPrompt implements NotificationPermission {
 /// its error or empty state, which is enough to prove it builds.
 final _signedIn = <String, Type>{
   Routes.community: CirclesScreen,
-  Routes.subcategoryLocation(categoryId: 'c1', categoryName: 'Music'): SubcategoryScreen,
   Routes.chatRoomLocation(roomId: 'r1', roomName: 'Lobby'): ChatRoomScreen,
   Routes.sports: SportsScreen,
   Routes.matchRoomLocation('e1'): MatchRoomScreen,
