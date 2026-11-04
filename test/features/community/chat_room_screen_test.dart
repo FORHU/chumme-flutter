@@ -1,11 +1,15 @@
+import 'dart:io';
+
 import 'package:chumme/ds/debouncer.dart';
 import 'package:chumme/app/router.dart';
 import 'package:chumme/core/api/api_exception.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
+import 'package:chumme/core/files/device_files.dart';
 import 'package:chumme/core/files/file_upload_repository.dart';
 import 'package:chumme/core/network/connectivity.dart';
 import 'package:chumme/ds/chumme_theme.dart';
+import 'package:chumme/features/community/data/chat_limits.dart';
 import 'package:chumme/features/community/data/community_repository.dart';
 import 'package:chumme/features/community/data/community_socket.dart';
 import 'package:chumme/features/community/data/room_message.dart';
@@ -14,6 +18,7 @@ import 'package:chumme/features/community/providers/voice_playback.dart';
 import 'package:chumme/features/community/providers/voice_recording.dart';
 import 'package:chumme/features/community/screens/chat_room_screen.dart';
 import 'package:chumme/features/community/widgets/chat_message_list_skeleton.dart';
+import 'package:chumme/features/community/widgets/video_message_bubble.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +27,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import 'fake_repository.dart';
 import 'fake_room_socket.dart';
+import 'fake_video_picker.dart';
 import 'fake_voice_player.dart';
 import 'fake_voice_recorder.dart';
 
@@ -49,10 +55,13 @@ void main() {
     InMemoryChatLanguageStorage? languages,
     FakeVoiceRecorder? recorder,
     FakeFileUploadRepository? uploads,
+    FakeVideoPicker? videoPicker,
+    String communityAdminId = '',
   }) => ProviderScope(
     overrides: [
       voiceRecorderFactoryProvider.overrideWithValue(() => recorder ?? FakeVoiceRecorder()),
       fileUploadRepositoryProvider.overrideWithValue(uploads ?? FakeFileUploadRepository()),
+      videoPickerDeviceProvider.overrideWithValue(videoPicker ?? FakeVideoPicker()),
       communityRepositoryProvider.overrideWithValue(repo),
       ensureRoomSocketProvider.overrideWithValue(() async => socket),
       currentUserProvider.overrideWithValue(me),
@@ -67,7 +76,11 @@ void main() {
         routes: [
           GoRoute(
             path: '/',
-            builder: (_, _) => ChatRoomScreen(roomId: 'r1', roomName: roomName),
+            builder: (_, _) => ChatRoomScreen(
+              roomId: 'r1',
+              roomName: roomName,
+              communityAdminId: communityAdminId,
+            ),
           ),
           GoRoute(path: Routes.user, builder: (_, s) => Text('opened ${s.uri}')),
           GoRoute(path: Routes.report, builder: (_, s) => Text('opened ${s.uri}')),
@@ -84,6 +97,8 @@ void main() {
     InMemoryChatLanguageStorage? languages,
     FakeVoiceRecorder? recorder,
     FakeFileUploadRepository? uploads,
+    FakeVideoPicker? videoPicker,
+    String communityAdminId = '',
   }) async {
     final repo = FakeRepository()..history.complete(history);
     final socket = FakeRoomSocket(connected: true);
@@ -95,6 +110,8 @@ void main() {
         languages: languages,
         recorder: recorder,
         uploads: uploads,
+        videoPicker: videoPicker,
+        communityAdminId: communityAdminId,
       ),
     );
     await tester.pumpAndSettle();
@@ -362,7 +379,7 @@ void main() {
       expect(sendButton(), findsNothing);
       await tester.tap(mic());
       await tester.pump();
-      expect(find.text('Recording... 5s'), findsOneWidget);
+      expect(find.text('Recording... 7s'), findsOneWidget);
       expect(stop(), findsOneWidget);
       expect(
         tester.widget<TextField>(find.byType(TextField)).readOnly,
@@ -372,7 +389,7 @@ void main() {
 
       recorder.level(-30);
       await tester.pump(const Duration(seconds: 2));
-      expect(find.text('Recording... 3s'), findsOneWidget);
+      expect(find.text('Recording... 5s'), findsOneWidget);
 
       await tester.tap(stop());
       await tester.pump(voiceNoteMinDuration);
@@ -386,7 +403,7 @@ void main() {
       // The bubble shows, and the composer is back to normal.
       expect(find.byIcon(PhosphorIconsFill.play), findsOneWidget);
       expect(mic(), findsOneWidget);
-      expect(find.text('Recording... 3s'), findsNothing);
+      expect(find.text('Recording... 5s'), findsNothing);
     });
 
     testWidgets('the time limit sends the take on its own', (tester) async {
@@ -394,11 +411,11 @@ void main() {
 
       await tester.tap(mic());
       await tester.pump();
-      await tester.pump(voiceNoteMaxDuration + const Duration(milliseconds: 300));
+      await tester.pump(communityMemberVoiceMaxDuration + const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
 
       final sent = socket.emitted.where((e) => e.$1 == 'send_message_to_room').single.$2! as Map;
-      expect(sent['duration'], 5);
+      expect(sent['duration'], communityMemberVoiceMaxDuration.inSeconds);
     });
 
     testWidgets('a refused microphone says so and records nothing', (tester) async {
@@ -494,6 +511,102 @@ void main() {
       // The time limit must not post a take for a room nobody is looking at.
       await tester.pump(const Duration(seconds: 10));
       expect(socket.emitted.where((e) => e.$1 == 'send_message_to_room'), isEmpty);
+    });
+  });
+
+  group('community admin tools', () {
+    Finder videoButton() => find.byTooltip('Upload video');
+    Finder mic() => find.byTooltip('Record voice message');
+    Finder stop() => find.byTooltip('Stop recording');
+
+    testWidgets('only the Circle creator gets the badge and video button', (tester) async {
+      await openRoom(tester, const []);
+      expect(find.text('Admin'), findsNothing);
+      expect(videoButton(), findsNothing);
+
+      await openRoom(tester, const [], communityAdminId: 'me');
+      expect(find.text('Admin'), findsOneWidget);
+      expect(videoButton(), findsOneWidget);
+    });
+
+    testWidgets('the creator records voice for 30 seconds', (tester) async {
+      await openRoom(tester, const [], recorder: FakeVoiceRecorder(), communityAdminId: 'me');
+
+      await tester.tap(mic());
+      await tester.pump();
+      expect(find.text('Recording... 30s'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 23));
+      expect(find.text('Recording... 7s'), findsOneWidget);
+
+      await tester.tap(stop());
+      await tester.pump(voiceNoteMinDuration);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('other members record voice for 7 seconds', (tester) async {
+      await openRoom(tester, const [], recorder: FakeVoiceRecorder());
+
+      await tester.tap(mic());
+      await tester.pump();
+      expect(find.text('Recording... 7s'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text('Recording... 1s'), findsOneWidget);
+
+      await tester.tap(stop());
+      await tester.pump(voiceNoteMinDuration);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the creator picks and sends a video', (tester) async {
+      final picker = FakeVideoPicker(
+        result: PickedVideo(
+          file: File('/tmp/clip.mp4'),
+          contentType: 'video/mp4',
+          duration: const Duration(seconds: 12),
+        ),
+      );
+      final uploads = FakeFileUploadRepository()
+        ..answer = () async =>
+            const UploadedFile(id: 'video-1', fileUrl: 'https://cdn.test/videos/clip.mp4');
+      final (_, socket) = await openRoom(
+        tester,
+        const [],
+        videoPicker: picker,
+        uploads: uploads,
+        communityAdminId: 'me',
+      );
+
+      await tester.tap(videoButton());
+      await tester.pumpAndSettle();
+
+      expect(picker.calls, 1);
+      expect(uploads.uploads.single.category, 'videos');
+      final sent = socket.emitted.where((e) => e.$1 == 'send_message_to_room').single.$2! as Map;
+      expect(sent['videoMessageId'], 'video-1');
+      expect(sent['duration'], 12);
+      expect(sent['message'], 'Video Message');
+      expect(find.byType(VideoMessageBubble), findsOneWidget);
+      expect(find.text('0:12'), findsOneWidget);
+    });
+
+    testWidgets('a refused video is reported and nothing is uploaded', (tester) async {
+      final picker = FakeVideoPicker(error: const FormatException('Choose an MP4 video.'));
+      final uploads = FakeFileUploadRepository();
+      await openRoom(
+        tester,
+        const [],
+        videoPicker: picker,
+        uploads: uploads,
+        communityAdminId: 'me',
+      );
+
+      await tester.tap(videoButton());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Choose an MP4 video.'), findsOneWidget);
+      expect(uploads.uploads, isEmpty);
     });
   });
 

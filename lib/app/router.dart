@@ -124,6 +124,7 @@ abstract final class Routes {
     required String roomId,
     required String roomName,
     String? liveVideoId,
+    String? communityAdminId,
   }) => withQuery(chatRoom, {
     'roomId': roomId,
     'roomName': roomName,
@@ -131,6 +132,8 @@ abstract final class Routes {
       'activeVideoId': liveVideoId,
       'isLive': 'true',
     },
+    if (communityAdminId != null && communityAdminId.isNotEmpty)
+      'communityAdminId': communityAdminId,
   });
 
   static String collabPlaylistLocation(String playlistId) =>
@@ -426,6 +429,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             roomId: q['roomId'] ?? '',
             roomName: q['roomName'] ?? '',
             liveVideoId: q['isLive'] == 'true' ? q['activeVideoId'] : null,
+            communityAdminId: q['communityAdminId'] ?? '',
           );
         },
       ),

@@ -113,6 +113,20 @@ void main() {
       expect(state().isActive, isFalse);
     });
 
+    testWidgets('a longer limit counts down and stops the take', (tester) async {
+      final taken = <VoiceTake>[];
+      await notifier().start(onAutoStop: taken.add, maxDuration: const Duration(seconds: 30));
+      expect(state().remaining, const Duration(seconds: 30));
+
+      await tester.pump(const Duration(seconds: 23));
+      expect(state().remaining, const Duration(seconds: 7));
+
+      await tester.pump(const Duration(seconds: 7) + const Duration(milliseconds: 300));
+      expect(taken, hasLength(1));
+      expect(taken.single.duration, 30);
+      expect(state().isActive, isFalse);
+    });
+
     testWidgets('finish just before the limit does not also auto-stop', (tester) async {
       final taken = <VoiceTake>[];
       await notifier().start(onAutoStop: taken.add);

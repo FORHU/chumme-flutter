@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../core/files/device_files.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
+import '../data/chat_limits.dart';
 import '../data/room_message.dart';
 import '../providers/voice_playback.dart';
 import '../providers/voice_recording.dart';
@@ -25,6 +27,8 @@ class ChatInput extends ConsumerStatefulWidget {
     required this.isJoined,
     required this.onSend,
     required this.onSendVoice,
+    required this.onSendVideo,
+    this.isCommunityAdmin = false,
     this.isConnected = false,
     this.joinError,
     this.replyingTo,
@@ -32,6 +36,9 @@ class ChatInput extends ConsumerStatefulWidget {
   });
 
   final bool isJoined;
+
+  /// The Circle's creator: video uploads and longer voice notes.
+  final bool isCommunityAdmin;
 
   /// With [joinError], picks what the not-joined notice says.
   final bool isConnected;
@@ -42,6 +49,9 @@ class ChatInput extends ConsumerStatefulWidget {
 
   /// Uploads and sends a recorded take. Returns null once sent, or why not.
   final Future<String?> Function(VoiceTake take) onSendVoice;
+
+  /// Uploads and sends a picked video. Returns null once sent, or why not.
+  final Future<String?> Function(PickedVideo video) onSendVideo;
 
   /// The message the next send replies to, shown above the box.
   final RoomMessage? replyingTo;
@@ -55,8 +65,9 @@ class _ChatInputState extends ConsumerState<ChatInput> {
   final _text = TextEditingController();
   final _focus = FocusNode();
 
-  /// A take is being uploaded and sent.
+  /// A take or video is being uploaded and sent.
   bool _isUploading = false;
+  bool _uploadingVideo = false;
 
   @override
   void didUpdateWidget(ChatInput old) {
@@ -98,10 +109,59 @@ class _ChatInputState extends ConsumerState<ChatInput> {
     }
     // A clip playing over the take would be recorded into it.
     if (ref.exists(voicePlaybackProvider)) await ref.read(voicePlaybackProvider.notifier).pause();
-    final started = await recording.start(onAutoStop: _sendTake);
+    final maxDuration = widget.isCommunityAdmin
+        ? communityAdminVoiceMaxDuration
+        : communityMemberVoiceMaxDuration;
+    final started = await recording.start(onAutoStop: _sendTake, maxDuration: maxDuration);
     if (!started && mounted && !ref.read(voiceRecordingProvider).isActive) {
       _showMessage('Microphone access is needed to record a voice message.');
     }
+  }
+
+  Future<void> _onVideoPressed() async {
+    if (!widget.isJoined || _isUploading || ref.read(voiceRecordingProvider).isActive) return;
+    if (ref.exists(voicePlaybackProvider)) await ref.read(voicePlaybackProvider.notifier).pause();
+    setState(() {
+      _isUploading = true;
+      _uploadingVideo = true;
+    });
+
+    PickedVideo? video;
+    try {
+      video = await ref.read(videoPickerDeviceProvider).pick();
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isUploading = false;
+        _uploadingVideo = false;
+      });
+      _showMessage(e.message);
+      return;
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _isUploading = false;
+        _uploadingVideo = false;
+      });
+      _showMessage('Could not add video.');
+      return;
+    }
+    if (!mounted) return;
+    if (video == null) {
+      setState(() {
+        _isUploading = false;
+        _uploadingVideo = false;
+      });
+      return;
+    }
+
+    final error = await widget.onSendVideo(video);
+    if (!mounted) return;
+    setState(() {
+      _isUploading = false;
+      _uploadingVideo = false;
+    });
+    if (error != null) _showMessage(error);
   }
 
   Future<void> _sendTake(VoiceTake take) async {
@@ -109,7 +169,10 @@ class _ChatInputState extends ConsumerState<ChatInput> {
       take.discard();
       return;
     }
-    setState(() => _isUploading = true);
+    setState(() {
+      _isUploading = true;
+      _uploadingVideo = false;
+    });
     final error = await widget.onSendVoice(take);
     if (!mounted) return;
     setState(() => _isUploading = false);
@@ -173,6 +236,19 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
+                    if (widget.isCommunityAdmin)
+                      SizedBox.square(
+                        dimension: 48,
+                        child: IconButton(
+                          tooltip: 'Upload video',
+                          onPressed: widget.isJoined && !_isUploading && !recording.isActive
+                              ? _onVideoPressed
+                              : null,
+                          color: c.textPrimary.withValues(alpha: 0.5),
+                          disabledColor: c.textPrimary.withValues(alpha: 0.2),
+                          icon: const Icon(PhosphorIconsRegular.videoCamera, size: 22),
+                        ),
+                      ),
                     Expanded(
                       child: TextField(
                         controller: _text,
@@ -203,17 +279,11 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                     ),
                     SizedBox.square(
                       dimension: 48,
-                      child: hasText
-                          ? IconButton(
-                              tooltip: 'Send message',
-                              onPressed: canSend ? _send : null,
-                              color: c.brandPrimary,
-                              disabledColor: c.textPrimary.withValues(alpha: 0.2),
-                              icon: const Icon(PhosphorIconsFill.paperPlaneRight, size: 20),
-                            )
-                          : _isUploading
+                      child: _isUploading
                           ? Semantics(
-                              label: 'Sending voice message',
+                              label: _uploadingVideo
+                                  ? 'Sending video message'
+                                  : 'Sending voice message',
                               child: Center(
                                 child: SizedBox.square(
                                   dimension: 20,
@@ -223,6 +293,14 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                                   ),
                                 ),
                               ),
+                            )
+                          : hasText
+                          ? IconButton(
+                              tooltip: 'Send message',
+                              onPressed: canSend ? _send : null,
+                              color: c.brandPrimary,
+                              disabledColor: c.textPrimary.withValues(alpha: 0.2),
+                              icon: const Icon(PhosphorIconsFill.paperPlaneRight, size: 20),
                             )
                           : IconButton(
                               tooltip: recording.isActive

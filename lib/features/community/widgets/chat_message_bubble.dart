@@ -8,6 +8,7 @@ import '../../../ds/widgets/widgets.dart';
 import '../data/room_message.dart';
 import 'link_preview/message_body.dart';
 import 'message_translation_view.dart';
+import 'video_message_bubble.dart';
 import 'voice_message_bubble.dart';
 
 /// One message row. Port of RN `modules/community/components/ChatMessageBubble.tsx`;
@@ -65,6 +66,7 @@ class ChatMessageBubble extends StatelessWidget {
     final parent = message.parentMessage;
     final textColor = isOwn ? c.textOnBrand : c.textPrimary;
     final voiceNote = message.voiceNote;
+    final videoNote = message.videoNote;
     final replies = message.replyCount;
     final meta = t.labelSmall?.copyWith(
       fontSize: ChummeType.caption,
@@ -76,7 +78,9 @@ class ChatMessageBubble extends StatelessWidget {
         ? null
         : () => onPressAuthor!(author);
 
-    final Widget body = voiceNote != null
+    final Widget body = videoNote != null
+        ? VideoMessageBubble(messageId: message.id, note: videoNote, isOwn: isOwn)
+        : voiceNote != null
         ? VoiceMessageBubble(messageId: message.id, note: voiceNote, isOwn: isOwn)
         : DecoratedBox(
             decoration: BoxDecoration(
@@ -159,7 +163,8 @@ class ChatMessageBubble extends StatelessWidget {
                 ),
               body,
               // Translated only on tap, into the language picked in the header.
-              if (!isOwn && voiceNote == null) MessageTranslationView(message: message),
+              if (!isOwn && voiceNote == null && videoNote == null)
+                MessageTranslationView(message: message),
               Padding(
                 padding: const EdgeInsets.only(top: 3, left: ChummeSpace.s1, right: ChummeSpace.s1),
                 child: Row(

@@ -40,6 +40,7 @@ void main() {
         description: 'All things idols',
         membersCount: 1200,
         tags: ['Music'],
+        ownerId: 'me',
       ),
       RoomCategory(id: soccerId, name: 'Soccer', membersCount: 1),
     ];
@@ -70,6 +71,7 @@ void main() {
               builder: (_, s) => ChatRoomScreen(
                 roomId: s.uri.queryParameters['roomId'] ?? '',
                 roomName: s.uri.queryParameters['roomName'] ?? '',
+                communityAdminId: s.uri.queryParameters['communityAdminId'] ?? '',
               ),
             ),
           ],
@@ -108,6 +110,11 @@ void main() {
     await tester.tap(find.text('K-pop'));
     await transition();
     expect(find.byType(ChatRoomScreen), findsOneWidget);
+    expect(
+      tester.widget<ChatRoomScreen>(find.byType(ChatRoomScreen)).communityAdminId,
+      'me',
+      reason: 'the Circle creator keeps admin tools in its rooms',
+    );
     expect(
       repo.calls,
       containsAllInOrder(['subcategories $kpopId', 'join room1', 'messages room1']),
