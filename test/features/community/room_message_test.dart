@@ -59,6 +59,31 @@ void main() {
       expect(m.voiceNote?.audioUrl, 'https://cdn/v.m4a');
     });
 
+    test('maps the raw videoMessage shape onto videoNote', () {
+      final m = RoomMessage.fromJson({
+        'id': 'v2',
+        'content': 'Video Message',
+        'videoMessage': {
+          'fileUrl': 'https://cdn/v.mp4',
+          'metaData': {'duration': 12},
+        },
+      });
+      expect(m.videoNote?.duration, 12);
+      expect(m.videoNote?.videoUrl, 'https://cdn/v.mp4');
+      expect(m.preview, 'Video Message');
+    });
+
+    test('reads the frontend videoNote shape', () {
+      final m = RoomMessage.fromJson({
+        'id': 'v3',
+        'content': '',
+        'videoNote': {'videoUrl': 'https://cdn/front.mp4', 'duration': 8.5},
+      });
+      expect(m.videoNote?.duration, 8.5);
+      expect(m.videoNote?.videoUrl, 'https://cdn/front.mp4');
+      expect(m.preview, 'Video message');
+    });
+
     test('reads a nested parent message', () {
       final m = RoomMessage.fromJson({
         'id': 'm2',

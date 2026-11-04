@@ -177,11 +177,13 @@ class CommunityRoomSocket {
   }
 
   /// A voice note is a message whose [voiceMessageId] is the uploaded file's
-  /// id, with its [duration] (seconds) and [waveform] alongside.
+  /// id, with its [duration] (seconds) and [waveform] alongside. A video note
+  /// uses [videoMessageId] the same way.
   void sendMessage({
     required String message,
     String? parentMessageId,
     String? voiceMessageId,
+    String? videoMessageId,
     int? duration,
     List<double>? waveform,
   }) {
@@ -190,6 +192,7 @@ class CommunityRoomSocket {
       'message': message,
       'roomName': roomName,
       'voiceMessageId': ?voiceMessageId,
+      'videoMessageId': ?videoMessageId,
       'parentMessageId': ?parentMessageId,
       'duration': ?duration,
       'waveform': ?waveform,

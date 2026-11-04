@@ -4,6 +4,9 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:video_player/video_player.dart';
+
+import '../logging/logger.dart';
 
 /// [picked] on local disk: its own path, or a copy in the temp folder when the
 /// picker only gave a `content://` URI.
@@ -72,3 +75,53 @@ class ImagePickerDevice {
 }
 
 final imagePickerDeviceProvider = Provider((ref) => const ImagePickerDevice());
+
+/// A video from the device, with the length the composer enforces.
+class PickedVideo {
+  const PickedVideo({required this.file, required this.contentType, required this.duration});
+
+  final File file;
+  final String contentType;
+  final Duration duration;
+}
+
+/// Picks a video from the gallery and reads its length. Swapped in tests.
+class VideoPickerDevice {
+  const VideoPickerDevice();
+
+  /// Null when the user backs out. Throws [FormatException] for a type the
+  /// upload won't take, or a file the player can't read.
+  Future<PickedVideo?> pick() async {
+    final picked = (await FilePicker.pickFiles(type: FileType.video)).firstOrNull;
+    if (picked == null) return null;
+
+    final file = await localCopyOf(picked);
+    final contentType = videoContentType(file.path) ?? videoContentType(picked.name);
+    if (contentType == null) throw const FormatException('Choose an MP4, MOV or M4V video.');
+
+    final controller = VideoPlayerController.file(file);
+    try {
+      await controller.initialize();
+      final duration = controller.value.duration;
+      if (duration <= Duration.zero) throw const FormatException('Could not read that video.');
+      return PickedVideo(file: file, contentType: contentType, duration: duration);
+    } on FormatException {
+      rethrow;
+    } on Object catch (e) {
+      Log.warn('[VideoPicker] Could not read ${file.path}: $e');
+      throw const FormatException('Could not read that video.');
+    } finally {
+      await controller.dispose();
+    }
+  }
+}
+
+final videoPickerDeviceProvider = Provider((ref) => const VideoPickerDevice());
+
+/// The upload type for a video path, or null for a type the upload won't take.
+String? videoContentType(String path) => switch (path.split('.').last.toLowerCase()) {
+  'mp4' => 'video/mp4',
+  'mov' => 'video/quicktime',
+  'm4v' => 'video/x-m4v',
+  _ => null,
+};

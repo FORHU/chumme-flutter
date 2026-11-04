@@ -71,6 +71,7 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
         roomId: r.id,
         roomName: circle.name,
         liveVideoId: r.isLive ? r.activeVideoId : null,
+        communityAdminId: circle.ownerId,
       ),
     );
   }

@@ -173,6 +173,25 @@ void main() {
     });
   });
 
+  test('a video note carries the file id and duration', () async {
+    socket.connected = true;
+    await room.attach(() async => socket);
+    room.sendMessage(
+      message: 'Video Message',
+      videoMessageId: 'f2',
+      duration: 12,
+      parentMessageId: 'p1',
+    );
+    expect(socket.emitted.last.$2, {
+      'room_id': 'r1',
+      'message': 'Video Message',
+      'roomName': 'BTS Army',
+      'videoMessageId': 'f2',
+      'parentMessageId': 'p1',
+      'duration': 12,
+    });
+  });
+
   test('a failed ensureSocket is logged, not thrown', () async {
     await room.attach(() async => throw StateError('no server'));
     expect(room.connected, isFalse);
