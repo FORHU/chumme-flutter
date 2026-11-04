@@ -6,8 +6,10 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/api/error_message.dart';
 import '../../../core/api/json.dart';
 import '../../../core/auth/auth_session.dart';
+import '../../../core/files/device_files.dart';
 import '../../../core/files/file_upload_repository.dart';
 import '../../../core/logging/logger.dart';
+import '../data/chat_limits.dart';
 import '../data/community_repository.dart';
 import '../data/community_socket.dart';
 import '../data/room_message.dart';
@@ -194,9 +196,61 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     return null;
   }
 
+  /// Uploads a picked [video] and sends it as a video note, as a reply if one
+  /// is pending. Returns null once it's sent, or why it wasn't.
+  Future<String?> sendVideo(PickedVideo video) async {
+    if (video.duration <= Duration.zero) return 'Could not read that video.';
+    if (video.duration > communityAdminVideoMaxDuration) {
+      return 'Videos can be up to ${communityAdminVideoMaxDuration.inSeconds} seconds.';
+    }
+
+    final duration = voiceDurationSeconds(video.duration);
+    final String fileId;
+    final String fileUrl;
+    try {
+      final uploaded = await ref
+          .read(fileUploadRepositoryProvider)
+          .upload(
+            video.file,
+            category: 'videos',
+            contentType: video.contentType,
+            filename: video.file.path.split(RegExp(r'[/\\]')).last,
+          );
+      fileId = uploaded.id;
+      fileUrl = uploaded.fileUrl;
+    } on ApiException catch (e) {
+      Log.warn('[ChatRoom] Video upload failed: ${e.message}');
+      return 'Could not send video: ${errorMessage(e)}';
+    } catch (e, st) {
+      Log.error('[ChatRoom] Video upload failed', e, st);
+      return 'Could not send video.';
+    }
+
+    if (!ref.mounted) return null;
+    if (!state.isJoined) {
+      return 'You went offline before the video message could send. Please try again.';
+    }
+    final parent = state.replyingTo;
+    final optimistic = RoomMessage.optimistic(
+      content: _videoContent,
+      me: ref.read(currentUserProvider),
+      parent: parent,
+      videoNote: VideoNote(duration: duration.toDouble(), videoUrl: fileUrl),
+    );
+    state = state.copyWith(messages: [...state.messages, optimistic], replyingTo: null);
+    _socket.sendMessage(
+      message: _videoContent,
+      parentMessageId: parent?.id,
+      videoMessageId: fileId,
+      duration: duration,
+    );
+    return null;
+  }
+
   /// The text RN puts on a voice message, which the server stores as content.
   static const _voiceContent = 'Voice Message';
   static const _voiceContentType = 'audio/mp4';
+  static const _videoContent = 'Video Message';
 
   Future<void> _loadHistory() async {
     state = state.copyWith(isLoadingHistory: true, historyError: null);

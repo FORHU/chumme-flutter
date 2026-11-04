@@ -124,6 +124,7 @@ class VoiceRecording extends Notifier<VoiceRecordingState> {
   Stopwatch _clock = Stopwatch();
   final _levels = <double>[];
   void Function(VoiceTake take)? _onAutoStop;
+  Duration _maxDuration = voiceNoteMaxDuration;
 
   /// Bumped by every start and end, so a start still waiting on the
   /// permission prompt doesn't begin a take nobody wants any more.
@@ -145,7 +146,11 @@ class VoiceRecording extends Notifier<VoiceRecordingState> {
 
   /// Starts a take. Returns false if the microphone is refused or a take is
   /// already going. [onAutoStop] gets the take if the time limit ends it.
-  Future<bool> start({required void Function(VoiceTake take) onAutoStop}) async {
+  /// [maxDuration] defaults to the sports-room limit.
+  Future<bool> start({
+    required void Function(VoiceTake take) onAutoStop,
+    Duration maxDuration = voiceNoteMaxDuration,
+  }) async {
     if (state.isActive) return false;
     final generation = ++_generation;
     state = const VoiceRecordingState(status: VoiceRecordingStatus.starting);
@@ -167,14 +172,12 @@ class VoiceRecording extends Notifier<VoiceRecordingState> {
     }
 
     _onAutoStop = onAutoStop;
+    _maxDuration = maxDuration;
     _levels.clear();
     _clock = clock.stopwatch()..start();
     _levelSub = recorder.levels.listen(_levels.add);
     _limit = Timer.periodic(const Duration(milliseconds: 200), (_) => _tick());
-    state = const VoiceRecordingState(
-      status: VoiceRecordingStatus.recording,
-      remaining: voiceNoteMaxDuration,
-    );
+    state = VoiceRecordingState(status: VoiceRecordingStatus.recording, remaining: _maxDuration);
     return true;
   }
 
@@ -209,7 +212,7 @@ class VoiceRecording extends Notifier<VoiceRecordingState> {
 
   void _tick() {
     if (!state.isRecording) return;
-    final remaining = voiceNoteMaxDuration - _clock.elapsed;
+    final remaining = _maxDuration - _clock.elapsed;
     if (remaining <= Duration.zero) {
       _autoStop();
       return;

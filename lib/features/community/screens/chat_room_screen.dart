@@ -14,6 +14,7 @@ import '../data/chat_languages.dart';
 import '../providers/chat_language_provider.dart';
 import '../providers/chat_room_controller.dart';
 import '../providers/circle_actions.dart';
+import '../providers/inline_video.dart';
 import '../providers/pinned_messages.dart';
 import '../providers/voice_playback.dart';
 import '../providers/voice_recording.dart';
@@ -30,13 +31,22 @@ import '../widgets/thread_sheet.dart';
 ///
 /// Also: the room's YouTube live stream on top when it's live, and Leave.
 class ChatRoomScreen extends ConsumerWidget {
-  const ChatRoomScreen({super.key, required this.roomId, required this.roomName, this.liveVideoId});
+  const ChatRoomScreen({
+    super.key,
+    required this.roomId,
+    required this.roomName,
+    this.liveVideoId,
+    this.communityAdminId = '',
+  });
 
   final String roomId;
   final String roomName;
 
   /// The YouTube video streaming in the room, when it's live.
   final String? liveVideoId;
+
+  /// The Circle creator, who gets admin-only media tools.
+  final String communityAdminId;
 
   /// Leave asks first; on success the Circle lists refresh and the room closes.
   Future<void> _leave(BuildContext context, WidgetRef ref, String title) async {
@@ -77,6 +87,7 @@ class ChatRoomScreen extends ConsumerWidget {
     final room = ref.watch(provider);
     final controller = ref.read(provider.notifier);
     final me = ref.watch(currentUserProvider)?.id ?? '';
+    final isCommunityAdmin = communityAdminId.isNotEmpty && me == communityAdminId;
     final online = room.onlineCount;
     final pins = ref.watch(roomPinsProvider(roomId));
 
@@ -141,7 +152,20 @@ class ChatRoomScreen extends ConsumerWidget {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleMedium),
+            Row(
+              spacing: ChummeSpace.s2,
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.titleMedium,
+                  ),
+                ),
+                if (isCommunityAdmin) const _AdminBadge(),
+              ],
+            ),
             Text(
               online > 0 ? '$online member${online == 1 ? '' : 's'} online' : 'Connecting...',
               style: t.bodySmall?.copyWith(fontSize: ChummeType.bodySm, color: c.textMuted),
@@ -176,14 +200,47 @@ class ChatRoomScreen extends ConsumerWidget {
                   isJoined: room.isJoined,
                   isConnected: room.isConnected,
                   joinError: room.joinError,
+                  isCommunityAdmin: isCommunityAdmin,
                   onSend: controller.send,
                   onSendVoice: controller.sendVoice,
+                  onSendVideo: controller.sendVideo,
                   replyingTo: room.replyingTo,
                   onCancelReply: controller.cancelReply,
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Marks the Circle creator in the room header.
+class _AdminBadge extends StatelessWidget {
+  const _AdminBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.chumme.colors;
+    return Semantics(
+      label: 'Community admin',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: c.brandPrimary.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          'Admin',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            fontSize: ChummeType.caption,
+            height: 1.2,
+            letterSpacing: 0,
+            fontWeight: FontWeight.w600,
+            color: c.brandPrimary,
+          ),
         ),
       ),
     );
@@ -279,6 +336,10 @@ class _PauseVoiceWhenHiddenState extends ConsumerState<_PauseVoiceWhenHidden> {
   void _pause() {
     if (!mounted) return;
     if (ref.exists(voicePlaybackProvider)) ref.read(voicePlaybackProvider.notifier).pause();
+    if (ref.exists(inlineVideoProvider)) {
+      final open = ref.read(inlineVideoProvider);
+      if (open != null) ref.read(inlineVideoProvider.notifier).stop(open);
+    }
     // Leaving mid-take abandons it: the mic mustn't stay open for a room
     // that's out of sight, and the time limit would post the clip there.
     if (ref.exists(voiceRecordingProvider)) ref.read(voiceRecordingProvider.notifier).cancel();

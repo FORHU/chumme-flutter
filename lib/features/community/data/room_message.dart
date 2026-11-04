@@ -33,6 +33,37 @@ class MessageAuthor {
   }
 }
 
+/// An uploaded video attached to a message.
+class VideoNote {
+  const VideoNote({required this.duration, this.videoUrl});
+
+  /// Seconds.
+  final double duration;
+  final String? videoUrl;
+
+  /// Takes the frontend shape (`videoNote`) or the raw DB shape
+  /// (`videoMessage: { fileUrl, metaData: { duration } }`), mirroring
+  /// [VoiceNote.fromMessageJson].
+  static VideoNote? fromMessageJson(Json json) {
+    final note = json['videoNote'];
+    if (note is Map) {
+      return VideoNote(
+        duration: VoiceNote._number(note['duration']),
+        videoUrl: note['videoUrl'] as String?,
+      );
+    }
+    final raw = json['videoMessage'];
+    if (raw is Map) {
+      final meta = raw['metaData'] is Map ? raw['metaData'] as Map : const {};
+      return VideoNote(
+        duration: VoiceNote._number(meta['duration']),
+        videoUrl: raw['fileUrl'] as String?,
+      );
+    }
+    return null;
+  }
+}
+
 /// A voice note attached to a message.
 class VoiceNote {
   const VoiceNote({required this.duration, this.waveform = const [], this.audioUrl});
@@ -88,6 +119,7 @@ class RoomMessage {
     this.parentMessage,
     this.replyCount = 0,
     this.voiceNote,
+    this.videoNote,
     this.isOptimistic = false,
   });
 
@@ -108,6 +140,7 @@ class RoomMessage {
       parentMessage: parent is Json ? RoomMessage.fromJson(parent) : null,
       replyCount: count is Map && count['replies'] is num ? (count['replies'] as num).toInt() : 0,
       voiceNote: VoiceNote.fromMessageJson(json),
+      videoNote: VideoNote.fromMessageJson(json),
     );
   }
 
@@ -118,6 +151,7 @@ class RoomMessage {
     AppUser? me,
     RoomMessage? parent,
     VoiceNote? voiceNote,
+    VideoNote? videoNote,
   }) => RoomMessage(
     id: _localId(),
     content: content,
@@ -127,6 +161,7 @@ class RoomMessage {
     parentMessageId: parent?.id,
     parentMessage: parent,
     voiceNote: voiceNote,
+    videoNote: videoNote,
     isOptimistic: true,
   );
 
@@ -139,6 +174,7 @@ class RoomMessage {
   final RoomMessage? parentMessage;
   final int replyCount;
   final VoiceNote? voiceNote;
+  final VideoNote? videoNote;
 
   /// Sent from this device and not yet echoed back by the server.
   final bool isOptimistic;
@@ -160,7 +196,13 @@ class RoomMessage {
   }
 
   /// One-line text for quotes and previews.
-  String get preview => content.isNotEmpty ? content : (voiceNote != null ? 'Voice message' : '');
+  String get preview => content.isNotEmpty
+      ? content
+      : videoNote != null
+      ? 'Video message'
+      : voiceNote != null
+      ? 'Voice message'
+      : '';
 
   /// Only a message the server has seen can be replied to, pinned or
   /// translated: the server doesn't know an optimistic bubble's local id.
@@ -180,6 +222,7 @@ class RoomMessage {
         : parentMessage as RoomMessage?,
     replyCount: replyCount ?? this.replyCount,
     voiceNote: voiceNote,
+    videoNote: videoNote,
     isOptimistic: isOptimistic,
   );
 
