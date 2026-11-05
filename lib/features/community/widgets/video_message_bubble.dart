@@ -30,8 +30,7 @@ class VideoMessageBubble extends ConsumerStatefulWidget {
   ConsumerState<VideoMessageBubble> createState() => _VideoMessageBubbleState();
 }
 
-class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble>
-    with AutoHideControls {
+class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with AutoHideControls {
   static const _maxWidth = 260.0;
   static const _maxHeight = 360.0;
 
@@ -307,16 +306,11 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble>
           mainAxisSize: MainAxisSize.min,
           spacing: ChummeSpace.s1,
           children: [
-            const Icon(
-              PhosphorIconsRegular.warningCircle,
-              size: 24,
-              color: ChummePalette.white,
-            ),
+            const Icon(PhosphorIconsRegular.warningCircle, size: 24, color: ChummePalette.white),
             Text(
               'Video unavailable',
-              style: Theme.of(
-                context,
-              ).textTheme.labelSmall?.copyWith(color: ChummePalette.white, letterSpacing: 0),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: ChummePalette.white, letterSpacing: 0),
             ),
           ],
         ),

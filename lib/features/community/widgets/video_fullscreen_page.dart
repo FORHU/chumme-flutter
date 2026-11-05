@@ -33,8 +33,7 @@ class VideoFullscreenPage extends ConsumerStatefulWidget {
   ConsumerState<VideoFullscreenPage> createState() => _VideoFullscreenPageState();
 }
 
-class _VideoFullscreenPageState extends ConsumerState<VideoFullscreenPage>
-    with AutoHideControls {
+class _VideoFullscreenPageState extends ConsumerState<VideoFullscreenPage> with AutoHideControls {
   late bool _playing = widget.controller.value.isPlaying;
 
   @override
