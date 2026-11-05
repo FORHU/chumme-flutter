@@ -20,8 +20,8 @@ import 'pinned_messages_banner.dart';
 /// bottom. Otherwise it counts towards the "N new messages" jump bar.
 ///
 /// Long-pressing a message opens its options (reply, pin, and on someone
-/// else's: view profile, report). Tapping a quote or a pin scrolls to that
-/// message and flashes it.
+/// else's: view profile, report; on your own: delete). Tapping a quote or a
+/// pin scrolls to that message and flashes it.
 class ChatMessageList extends StatefulWidget {
   const ChatMessageList({
     super.key,
@@ -34,6 +34,7 @@ class ChatMessageList extends StatefulWidget {
     this.onUnpin,
     this.onViewProfile,
     this.onReport,
+    this.onDelete,
   });
 
   /// Oldest first.
@@ -54,6 +55,9 @@ class ChatMessageList extends StatefulWidget {
 
   /// "Report" on someone else's message.
   final ValueChanged<RoomMessage>? onReport;
+
+  /// "Delete" on your own message. The list asks for confirmation first.
+  final Future<void> Function(RoomMessage)? onDelete;
 
   @override
   State<ChatMessageList> createState() => _ChatMessageListState();
@@ -180,6 +184,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
       isPinned: isPinned,
       canViewProfile: !isOwn && widget.onViewProfile != null && _hasProfile(author),
       canReport: !isOwn && widget.onReport != null,
+      canDelete: isOwn && !message.isLocal && widget.onDelete != null,
     );
     if (!mounted) return;
     switch (action) {
@@ -194,9 +199,16 @@ class _ChatMessageListState extends State<ChatMessageList> {
         widget.onViewProfile?.call(author!);
       case MessageAction.report:
         widget.onReport?.call(message);
+      case MessageAction.delete:
+        await _confirmDelete(message);
       case null:
         break;
     }
+  }
+
+  Future<void> _confirmDelete(RoomMessage message) async {
+    if (!await confirmDeleteMessage(context) || !mounted) return;
+    await widget.onDelete?.call(message);
   }
 
   static bool _hasProfile(MessageAuthor? author) => author != null && author.id.isNotEmpty;

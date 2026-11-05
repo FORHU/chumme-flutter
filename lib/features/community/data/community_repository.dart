@@ -54,6 +54,21 @@ class CommunityRepository {
     await guardApi(() => _dio.delete<Object?>('/api/v1/chumme-categories/$id'));
   }
 
+  /// `POST /api/v1/chumme-categories/:categoryId/subcategories/bulk-delete`:
+  /// soft-deletes every room in [roomIds].
+  ///
+  /// This is the only way to empty a Circle whose rooms still have members.
+  /// The API does not check the caller owns the Circle, so only call it for an
+  /// owned Circle, after the destructive confirmation.
+  Future<void> bulkDeleteSubcategories(String categoryId, List<String> roomIds) async {
+    await guardApi(
+      () => _dio.post<Object?>(
+        '/api/v1/chumme-categories/$categoryId/subcategories/bulk-delete',
+        data: {'ids': roomIds},
+      ),
+    );
+  }
+
   /// `POST /api/v1/chumme-categories/:id/join`: unlocks a private Circle with
   /// its code. The server refuses a wrong one (403) with a message that says
   /// so.
@@ -144,6 +159,13 @@ class CommunityRepository {
   /// API's paging is checked against both.
   Future<List<RoomMessage>> threadReplies(String roomId, String parentMessageId) =>
       roomMessages(roomId, page: 1, parentMessageId: parentMessageId);
+
+  /// `DELETE /api/v1/room-messages/:id`: removes one message. The server lets
+  /// only its author do this. Replies aren't deleted with it: their parent id
+  /// is set null, so they reappear as top-level messages on the next load.
+  Future<void> deleteMessage(String messageId) async {
+    await guardApi(() => _dio.delete<Object?>('/api/v1/room-messages/$messageId'));
+  }
 
   /// `POST /api/v1/room-messages/:id/translate`: [messageId] in
   /// [targetLanguage] (a `chatLanguages` code). Text messages only; the server

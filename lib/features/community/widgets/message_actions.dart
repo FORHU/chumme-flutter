@@ -7,7 +7,7 @@ import '../../../ds/sheets.dart';
 import '../data/room_message.dart';
 import '../providers/pinned_messages.dart';
 
-enum MessageAction { reply, pin, unpin, viewProfile, report }
+enum MessageAction { reply, pin, unpin, viewProfile, report, delete }
 
 /// The long-press menu on a message (RN `handleLongPress` in
 /// `ChatMessageList.tsx`). Someone else's message also offers their profile
@@ -19,6 +19,7 @@ Future<MessageAction?> showMessageActions(
   required bool isPinned,
   bool canViewProfile = false,
   bool canReport = false,
+  bool canDelete = false,
 }) {
   return showChummeSheet<MessageAction>(
     context,
@@ -54,12 +55,24 @@ Future<MessageAction?> showMessageActions(
             item(MessageAction.viewProfile, PhosphorIconsRegular.userCircle, 'View profile'),
           if (canReport)
             item(MessageAction.report, PhosphorIconsRegular.flag, 'Report', destructive: true),
+          if (canDelete)
+            item(MessageAction.delete, PhosphorIconsRegular.trash, 'Delete', destructive: true),
           const SizedBox(height: 8),
         ],
       );
     },
   );
 }
+
+/// Deleting is permanent. The server has no message-deleted event, so other
+/// members keep seeing it until their next history load.
+Future<bool> confirmDeleteMessage(BuildContext context) => showChummeConfirm(
+  context,
+  title: 'Delete message?',
+  message: 'This will remove it for everyone. This action cannot be undone.',
+  confirmLabel: 'Delete',
+  destructive: true,
+);
 
 /// A stray tap on the banner's close button would take an announcement away
 /// from the whole Circle, so it asks first.

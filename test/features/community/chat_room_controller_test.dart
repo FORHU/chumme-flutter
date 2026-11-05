@@ -7,6 +7,7 @@ import 'package:chumme/features/community/data/community_repository.dart';
 import 'package:chumme/features/community/data/community_socket.dart';
 import 'package:chumme/features/community/data/room_message.dart';
 import 'package:chumme/features/community/providers/chat_room_controller.dart';
+import 'package:chumme/features/community/providers/pinned_messages.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -172,6 +173,41 @@ void main() {
     });
     expect(state().messages.map((m) => m.id), ['a', 'b', 'c']);
     expect(state().messages.first.replyCount, 2);
+  });
+
+  test('deleting our message removes it, clears the reply, and unpins it', () async {
+    await joined(history: [msg('a', author: 'me')]);
+    final message = state().messages.single;
+    container.read(pinnedMessagesProvider.notifier).pin('r1', message);
+    controller().startReply(message);
+
+    await controller().deleteMessage(message);
+
+    expect(repo.calls, contains('delete message a'));
+    expect(state().messages, isEmpty);
+    expect(state().replyingTo, isNull);
+    expect(container.read(roomPinsProvider('r1')), isEmpty);
+  });
+
+  test('a refused delete keeps the message', () async {
+    await joined(history: [msg('a', author: 'me')]);
+    repo.onDeleteMessage = (_) async => throw ApiException(
+      message: 'You can only delete your own messages',
+      kind: ApiErrorKind.server,
+    );
+
+    await expectLater(
+      controller().deleteMessage(state().messages.single),
+      throwsA(isA<ApiException>()),
+    );
+    expect(state().messages.single.id, 'a');
+  });
+
+  test('a message the server has not seen cannot be deleted', () async {
+    await joined();
+    await controller().deleteMessage(RoomMessage.optimistic(content: 'mine'));
+
+    expect(repo.calls.where((c) => c.startsWith('delete message')), isEmpty);
   });
 
   test('presence for this room sets the online count', () async {

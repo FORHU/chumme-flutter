@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/api/api_exception.dart';
 import '../../../core/api/error_message.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/dialogs.dart';
@@ -33,10 +34,30 @@ class CircleActions {
     return created;
   }
 
-  Future<void> deleteCircle(String id) async {
-    await _repo.deleteCategory(id);
+  /// Deletes an owned Circle, first removing its rooms when needed.
+  ///
+  /// The server refuses a Circle that has any room at all, including the room
+  /// [chatRoomFor] creates the first time the Circle is opened. The API's bulk
+  /// room delete is the only way through rooms that still have members, and it
+  /// does not check ownership, so this never uses it for someone else's Circle.
+  Future<void> deleteCircle(RoomCategory circle) async {
+    try {
+      await _repo.deleteCategory(circle.id);
+    } on ApiException catch (error) {
+      if (!_blockedByRooms(error) || !_isOwnedByMe(circle)) rethrow;
+      final rooms = await _repo.subcategories(circle.id);
+      if (rooms.isNotEmpty) {
+        await _repo.bulkDeleteSubcategories(circle.id, [for (final room in rooms) room.id]);
+      }
+      await _repo.deleteCategory(circle.id);
+    }
     _refresh();
   }
+
+  bool _isOwnedByMe(RoomCategory circle) => circle.isOwnedBy(_ref.read(currentUserProvider)?.id);
+
+  static bool _blockedByRooms(ApiException error) =>
+      error.statusCode == 400 && error.message.toLowerCase().contains('subcategor');
 
   /// Unlocks a private Circle with its code; the refreshed list then says the
   /// user has access.
@@ -120,14 +141,16 @@ Future<void> confirmDeleteCircle(BuildContext context, WidgetRef ref, RoomCatego
   final ok = await showChummeConfirm(
     context,
     title: 'Delete Category?',
-    message: 'Are you sure you want to delete "${circle.name}"? This action cannot be undone.',
+    message:
+        'Are you sure you want to delete "${circle.name}"? Its chat rooms will also be '
+        'removed for everyone. This action cannot be undone.',
     confirmLabel: 'Delete',
     destructive: true,
   );
   if (!ok || !context.mounted) return;
   await runCircleAction(
     context,
-    () => ref.read(circleActionsProvider).deleteCircle(circle.id),
+    () => ref.read(circleActionsProvider).deleteCircle(circle),
     failedTitle: 'Couldn’t delete',
     fallbackMessage: 'Please try again.',
   );
