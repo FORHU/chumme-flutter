@@ -207,12 +207,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Report'), findsNothing);
     expect(find.text('View profile'), findsNothing);
+    expect(find.text('Delete'), findsOneWidget);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
     await tester.longPress(find.text('buy followers'));
     await tester.pumpAndSettle();
     expect(find.text('View profile'), findsOneWidget);
+    expect(find.text('Delete'), findsNothing);
     await tester.tap(find.text('Report'));
     await tester.pumpAndSettle();
     expect(
@@ -222,6 +224,53 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('deleting your own message asks first, then removes it', (tester) async {
+    final (repo, _) = await openRoom(tester, [
+      RoomMessage(id: 'a', content: 'my own words', createdAt: DateTime(2026), authorId: 'me'),
+    ]);
+
+    await tester.longPress(find.text('my own words'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete message?'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('my own words'), findsOneWidget);
+    expect(repo.calls.where((c) => c.startsWith('delete message')), isEmpty);
+
+    await tester.longPress(find.text('my own words'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('delete message a'));
+    expect(find.text('my own words'), findsNothing);
+  });
+
+  testWidgets('a delete the server refuses is shown and leaves the message', (tester) async {
+    final (repo, _) = await openRoom(tester, [
+      RoomMessage(id: 'a', content: 'my own words', createdAt: DateTime(2026), authorId: 'me'),
+    ]);
+    repo.onDeleteMessage = (_) async => throw ApiException(
+      message: 'You can only delete your own messages',
+      kind: ApiErrorKind.server,
+    );
+
+    await tester.longPress(find.text('my own words'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('You can only delete your own messages'), findsOneWidget);
+    expect(find.text('my own words'), findsOneWidget);
   });
 
   testWidgets('tapping the sender’s name opens their profile', (tester) async {

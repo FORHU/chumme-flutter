@@ -24,6 +24,11 @@ class FakeRepository extends CommunityRepository {
   Future<MessageTranslation> Function(String messageId, String language) onTranslate =
       (id, language) async =>
           MessageTranslation(messageId: id, targetLanguage: language, translation: '[$language]');
+  Future<void> Function(String messageId) onDeleteMessage = (_) async {};
+  Future<void> Function(String categoryId, List<String> roomIds) onBulkDeleteSubcategories = (
+    _,
+    _,
+  ) async {};
 
   @override
   Future<List<RoomCategory>> categories() {
@@ -63,6 +68,12 @@ class FakeRepository extends CommunityRepository {
     return onTranslate(messageId, targetLanguage);
   }
 
+  @override
+  Future<void> deleteMessage(String messageId) async {
+    calls.add('delete message $messageId');
+    await onDeleteMessage(messageId);
+  }
+
   /// Answers the create/delete/leave calls; throw from it to refuse.
   Future<void> Function(String call) onChange = (_) async {};
 
@@ -77,6 +88,12 @@ class FakeRepository extends CommunityRepository {
   Future<void> deleteCategory(String id) async {
     calls.add('delete circle $id');
     await onChange('delete circle');
+  }
+
+  @override
+  Future<void> bulkDeleteSubcategories(String categoryId, List<String> roomIds) async {
+    calls.add('bulk delete rooms $categoryId ${roomIds.join(',')}');
+    await onBulkDeleteSubcategories(categoryId, roomIds);
   }
 
   @override

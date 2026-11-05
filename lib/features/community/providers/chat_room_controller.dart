@@ -13,6 +13,7 @@ import '../data/chat_limits.dart';
 import '../data/community_repository.dart';
 import '../data/community_socket.dart';
 import '../data/room_message.dart';
+import 'pinned_messages.dart';
 import 'voice_recording.dart';
 
 /// The route params a chat room opens with, like RN `chat-room.tsx`.
@@ -245,6 +246,26 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       duration: duration,
     );
     return null;
+  }
+
+  /// Removes one of our own messages from the room.
+  ///
+  /// The server deletes the row but sends no socket event, so other members
+  /// keep seeing it until their next history load. Replies aren't removed:
+  /// the API sets their parent id null, and they show as top-level messages
+  /// the next time history loads.
+  Future<void> deleteMessage(RoomMessage message) async {
+    // Optimistic bubbles have a local id the server has never seen.
+    if (message.isLocal) return;
+    await ref.read(communityRepositoryProvider).deleteMessage(message.id);
+    if (!ref.mounted) return;
+
+    final replyingTo = state.replyingTo;
+    state = state.copyWith(
+      messages: state.messages.where((m) => m.id != message.id).toList(),
+      replyingTo: replyingTo?.id == message.id ? null : replyingTo,
+    );
+    ref.read(pinnedMessagesProvider.notifier).unpin(args.roomId, message.id);
   }
 
   /// The text RN puts on a voice message, which the server stores as content.
