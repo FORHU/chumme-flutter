@@ -14,11 +14,6 @@ abstract final class Env {
   /// matched by package name + SHA-1 in the Google Cloud console.
   static const String googleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
 
-  /// ElevenLabs key for timing an uploaded song's lyrics (RN
-  /// `EXPO_PUBLIC_ELEVENLABS_API_KEY`). Empty leaves those lyrics spread evenly
-  /// over the song.
-  static const String elevenLabsApiKey = String.fromEnvironment('ELEVENLABS_API_KEY');
-
   /// Mapbox public token (`pk.…`) for the Circles globe (RN
   /// `EXPO_PUBLIC_MAPBOX_TOKEN`). Empty shows the Circles list instead.
   static const String mapboxToken = String.fromEnvironment('MAPBOX_TOKEN');
