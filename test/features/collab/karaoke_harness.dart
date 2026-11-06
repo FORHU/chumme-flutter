@@ -17,6 +17,19 @@ import '../community/fake_room_socket.dart';
 import '../community/fake_voice_recorder.dart';
 import 'fakes.dart';
 
+/// Never times the lyrics, so a song keeps the lines it loaded with.
+class NoTimingsAligner extends LyricsAligner {
+  NoTimingsAligner() : super(Dio());
+
+  @override
+  Future<List<AlignedSegment>?> syncedSegments({
+    required String songId,
+    required String lyricText,
+    double? durationSec,
+    String? languageCode,
+  }) async => null;
+}
+
 class FakeKaraokeStudioRepository extends StudioRepository {
   FakeKaraokeStudioRepository() : super(Dio());
 
@@ -101,7 +114,7 @@ class KaraokeFakes {
     fileUploadRepositoryProvider.overrideWithValue(uploads),
     studioRepositoryProvider.overrideWithValue(studio),
     musicRepositoryProvider.overrideWithValue(music),
-    lyricsAlignerProvider.overrideWithValue(null),
+    lyricsAlignerProvider.overrideWithValue(NoTimingsAligner()),
     takeFileSizeProvider.overrideWithValue((_) async => takeBytes),
     currentUserProvider.overrideWithValue(karaokeMe),
   ];

@@ -38,9 +38,9 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
-      # The ElevenLabs key would ship inside the app (L4). Nothing here builds a
-      # release yet, so this fails as soon as the key is given to CI as a
-      # secret. A release build must run the same check on its config file.
+      # The ElevenLabs key belongs on the API server, never in the app. Nothing
+      # here builds a release yet, so this fails as soon as the key is given to
+      # CI as a secret. A release build must run the same check on its config.
       - name: Release keys
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
