@@ -8,6 +8,7 @@ import '../../../ds/tokens.dart';
 import '../data/chat_limits.dart';
 import '../data/room_message.dart';
 import '../providers/pinned_messages.dart';
+import 'emoji_reaction_picker.dart';
 
 enum MessageAction { reply, pin, unpin, viewProfile, report }
 
@@ -28,6 +29,8 @@ Future<MessageAction?> showMessageActions(
   ValueChanged<String>? onReact,
   Set<String> myReactions = const {},
 }) {
+  // The sheet's own context is gone once it closes; the picker opens from this.
+  final outer = context;
   return showChummeSheet<MessageAction>(
     context,
     builder: (context) {
@@ -59,15 +62,28 @@ Future<MessageAction?> showMessageActions(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
+                  // Flexible: seven 44px targets don't fit the narrowest phones.
                   for (final emoji in quickReactions)
-                    _QuickReaction(
-                      emoji: emoji,
-                      selected: myReactions.contains(emoji),
-                      onTap: () {
+                    Flexible(
+                      child: _QuickReaction(
+                        emoji: emoji,
+                        selected: myReactions.contains(emoji),
+                        onTap: () {
+                          Navigator.pop(context);
+                          onReact(emoji);
+                        },
+                      ),
+                    ),
+                  Flexible(
+                    child: MoreReactionsButton(
+                      onTap: () async {
                         Navigator.pop(context);
-                        onReact(emoji);
+                        if (!outer.mounted) return;
+                        final emoji = await showEmojiReactionPicker(outer);
+                        if (emoji != null) onReact(emoji);
                       },
                     ),
+                  ),
                 ],
               ),
             ),

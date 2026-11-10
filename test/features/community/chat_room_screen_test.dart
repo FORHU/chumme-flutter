@@ -18,11 +18,13 @@ import 'package:chumme/features/community/providers/voice_playback.dart';
 import 'package:chumme/features/community/providers/voice_recording.dart';
 import 'package:chumme/features/community/screens/chat_room_screen.dart';
 import 'package:chumme/features/community/widgets/chat_message_list_skeleton.dart';
+import 'package:chumme/features/community/widgets/emoji_reaction_picker.dart';
 import 'package:chumme/features/community/widgets/video_message_bubble.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import 'fake_repository.dart';
@@ -195,6 +197,70 @@ void main() {
     expect((socket.emitted.last.$2! as Map)['parentMessageId'], 'a');
     // The new bubble quotes the original.
     expect(find.text('annyeong'), findsNWidgets(2));
+  });
+
+  group('reactions', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    Map<Object?, Object?> lastReaction(FakeRoomSocket socket) =>
+        socket.emitted.lastWhere((e) => e.$1 == 'toggle_message_reaction').$2! as Map;
+
+    testWidgets('a quick reaction shows as a chip, and tapping the chip takes it off', (
+      tester,
+    ) async {
+      final (_, socket) = await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
+
+      await tester.longPress(find.text('annyeong'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('React with 🔥'));
+      await tester.pumpAndSettle();
+
+      expect(lastReaction(socket), {'room_id': 'r1', 'messageId': 'a', 'emoji': '🔥'});
+      final chip = find.bySemanticsLabel(RegExp(r'^🔥 1 person, including you'));
+      expect(chip, findsOneWidget);
+
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(chip, findsNothing);
+      expect(socket.emitted.where((e) => e.$1 == 'toggle_message_reaction'), hasLength(2));
+    });
+
+    testWidgets('+ opens the full picker; the emoji picked becomes the reaction', (tester) async {
+      final (_, socket) = await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
+
+      await tester.longPress(find.text('annyeong'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('More reactions'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EmojiReactionPicker), findsOneWidget);
+      expect(find.text('Reply'), findsNothing, reason: 'the menu closes first');
+      // Opens on recents, which are empty on a fresh install.
+      expect(find.text('Emojis you react with show up here'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.tag_faces));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('😀').first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EmojiReactionPicker), findsNothing);
+      expect(lastReaction(socket)['emoji'], '😀');
+      expect(find.bySemanticsLabel(RegExp(r'^😀 1 person, including you')), findsOneWidget);
+    });
+
+    testWidgets('closing the picker reacts with nothing', (tester) async {
+      final (_, socket) = await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
+
+      await tester.longPress(find.text('annyeong'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('More reactions'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EmojiReactionPicker), findsNothing);
+      expect(socket.emitted.where((e) => e.$1 == 'toggle_message_reaction'), isEmpty);
+    });
   });
 
   testWidgets('someone else’s message offers Report; yours doesn’t', (tester) async {
