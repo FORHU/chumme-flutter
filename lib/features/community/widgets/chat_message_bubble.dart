@@ -7,6 +7,7 @@ import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/room_message.dart';
 import 'link_preview/message_body.dart';
+import 'message_reactions.dart';
 import 'message_translation_view.dart';
 import 'video_message_bubble.dart';
 import 'voice_message_bubble.dart';
@@ -27,6 +28,8 @@ class ChatMessageBubble extends StatelessWidget {
     this.onPressAuthor,
     this.highlighted = false,
     this.isPinned = false,
+    this.currentUserId = '',
+    this.onToggleReaction,
   });
 
   final RoomMessage message;
@@ -53,6 +56,12 @@ class ChatMessageBubble extends StatelessWidget {
   /// Flashed after a jump to this message, so the eye finds it.
   final bool highlighted;
   final bool isPinned;
+
+  /// Marks which reactions are yours.
+  final String currentUserId;
+
+  /// Tapping a reaction chip, with its emoji. Null shows the chips read-only.
+  final void Function(RoomMessage message, String emoji)? onToggleReaction;
 
   static const _radius = Radius.circular(18);
   static const _tail = Radius.circular(4);
@@ -165,6 +174,14 @@ class ChatMessageBubble extends StatelessWidget {
               // Translated only on tap, into the language picked in the header.
               if (!isOwn && voiceNote == null && videoNote == null)
                 MessageTranslationView(message: message),
+              MessageReactions(
+                reactions: message.reactions,
+                currentUserId: currentUserId,
+                alignEnd: isOwn,
+                onToggle: onToggleReaction == null || message.isLocal
+                    ? null
+                    : (emoji) => onToggleReaction!(message, emoji),
+              ),
               Padding(
                 padding: const EdgeInsets.only(top: 3, left: ChummeSpace.s1, right: ChummeSpace.s1),
                 child: Row(

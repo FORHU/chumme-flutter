@@ -4,6 +4,8 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/dialogs.dart';
 import '../../../ds/sheets.dart';
+import '../../../ds/tokens.dart';
+import '../data/chat_limits.dart';
 import '../data/room_message.dart';
 import '../providers/pinned_messages.dart';
 
@@ -12,6 +14,10 @@ enum MessageAction { reply, pin, unpin, viewProfile, report }
 /// The long-press menu on a message (RN `handleLongPress` in
 /// `ChatMessageList.tsx`). Someone else's message also offers their profile
 /// (not in RN) and Report, which is set apart in the error colour.
+///
+/// With [onReact], a row of quick reactions sits on top; picking one closes
+/// the menu (returning null) and calls [onReact]. The ones [myReactions]
+/// already holds show as selected, and picking one takes it off.
 Future<MessageAction?> showMessageActions(
   BuildContext context, {
   required RoomMessage message,
@@ -19,6 +25,8 @@ Future<MessageAction?> showMessageActions(
   required bool isPinned,
   bool canViewProfile = false,
   bool canReport = false,
+  ValueChanged<String>? onReact,
+  Set<String> myReactions = const {},
 }) {
   return showChummeSheet<MessageAction>(
     context,
@@ -45,6 +53,24 @@ Future<MessageAction?> showMessageActions(
               style: t.bodySmall?.copyWith(color: c.textMuted),
             ),
           ),
+          if (onReact != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  for (final emoji in quickReactions)
+                    _QuickReaction(
+                      emoji: emoji,
+                      selected: myReactions.contains(emoji),
+                      onTap: () {
+                        Navigator.pop(context);
+                        onReact(emoji);
+                      },
+                    ),
+                ],
+              ),
+            ),
           item(MessageAction.reply, PhosphorIconsRegular.arrowBendUpLeft, 'Reply'),
           if (canPin)
             isPinned
@@ -59,6 +85,43 @@ Future<MessageAction?> showMessageActions(
       );
     },
   );
+}
+
+class _QuickReaction extends StatelessWidget {
+  const _QuickReaction({required this.emoji, required this.selected, required this.onTap});
+
+  final String emoji;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.chumme.colors;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: selected ? 'Remove $emoji reaction' : 'React with $emoji',
+      excludeSemantics: true,
+      child: InkResponse(
+        onTap: onTap,
+        radius: 26,
+        child: Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: c.brandPrimary.withValues(alpha: selected ? 0.18 : 0),
+            border: Border.all(
+              color: c.brandPrimary.withValues(alpha: selected ? 1 : 0),
+              width: 1.5,
+            ),
+          ),
+          child: Text(emoji, style: const TextStyle(fontSize: ChummeType.displayMd - 4)),
+        ),
+      ),
+    );
+  }
 }
 
 /// A stray tap on the banner's close button would take an announcement away

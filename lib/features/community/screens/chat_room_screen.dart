@@ -7,6 +7,7 @@ import '../../../app/router.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/dialogs.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../moderation/data/moderation_models.dart';
@@ -129,6 +130,16 @@ class ChatRoomScreen extends ConsumerWidget {
               onUnpin: (id) => ref.read(pinnedMessagesProvider.notifier).unpin(roomId, id),
               onViewProfile: (author) =>
                   context.push(Routes.userLocation(author.id, username: author.username)),
+              onToggleReaction: (m, emoji) {
+                final problem = controller.toggleReaction(
+                  m,
+                  emoji,
+                  onRefused: (reason) {
+                    if (context.mounted) showChummeToast(context, reason);
+                  },
+                );
+                if (problem != null) showChummeToast(context, problem);
+              },
               onReport: (m) => context.push(
                 Routes.reportLocation(
                   targetType: ReportTargetType.message,

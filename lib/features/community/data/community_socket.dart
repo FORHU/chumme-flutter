@@ -59,7 +59,13 @@ abstract final class CommunityEvents {
   /// Emitted to send, and received as the broadcast of every room message.
   static const sendMessageToRoom = 'send_message_to_room';
 
+  /// `{room_id, messageId, emoji}`, acked with `{ok, reactions | message}`.
+  static const toggleMessageReaction = 'toggle_message_reaction';
+
   // Received
+  /// `{room_id, messageId, reactions: [{emoji, count, userIds}]}`, to the
+  /// whole room after anyone's toggle.
+  static const messageReactionUpdated = 'message_reaction_updated';
   static const joinRoomSuccess = 'join_room_success';
   static const joinRoomFailed = 'join_room_failed';
   static const notAllowed = 'not_allowed';
@@ -94,12 +100,16 @@ class CommunityRoomSocket {
     required this.onMessage,
     required this.onPresence,
     required this.onStatusChanged,
+    this.onReactions,
   });
 
   final String roomId;
   final String roomName;
   final void Function(RoomMessage message) onMessage;
   final void Function(Json data) onPresence;
+
+  /// A message's reactions changed: the full list, as the server has it.
+  final void Function(String messageId, List<MessageReaction> reactions)? onReactions;
 
   /// Called whenever [connected] or [joined] changes. Never called from
   /// [detach].
@@ -129,6 +139,7 @@ class CommunityRoomSocket {
     CommunityEvents.joinRoomFailed: _onJoinFailed,
     CommunityEvents.notAllowed: _onNotAllowed,
     CommunityEvents.sendMessageToRoom: _onRoomMessage,
+    CommunityEvents.messageReactionUpdated: _onReactionUpdated,
     CommunityEvents.circlePresenceUpdate: _onPresence,
     CommunityEvents.connect: _onConnect,
     CommunityEvents.disconnect: _onDisconnect,
@@ -199,6 +210,29 @@ class CommunityRoomSocket {
     });
   }
 
+  /// Adds or removes the user's [emoji] on [messageId]. [onRefused] gets the
+  /// server's reason if it said no. Returns false, sending nothing, if there's
+  /// no socket.
+  bool toggleReaction({
+    required String messageId,
+    required String emoji,
+    void Function(String reason)? onRefused,
+  }) {
+    final socket = _socket;
+    if (socket == null) return false;
+    socket.emitWithAck(
+      CommunityEvents.toggleMessageReaction,
+      {'room_id': roomId, 'messageId': messageId, 'emoji': emoji},
+      (response) {
+        if (!_active) return;
+        final json = _json(response is List && response.isNotEmpty ? response.first : response);
+        if (json == null || json['ok'] == true) return;
+        onRefused?.call(json['message']?.toString() ?? 'Could not add that reaction.');
+      },
+    );
+    return true;
+  }
+
   void _join() =>
       _socket?.emit(CommunityEvents.joinRoom, {'room_id': roomId, 'roomName': roomName});
 
@@ -257,6 +291,15 @@ class CommunityRoomSocket {
     // The broadcast goes to every room this socket is in.
     if (json == null || json['room_id']?.toString() != roomId) return;
     onMessage(RoomMessage.fromJson(json));
+  }
+
+  void _onReactionUpdated(dynamic data) {
+    if (!_active) return;
+    final json = _json(data);
+    if (json == null || json['room_id']?.toString() != roomId) return;
+    final messageId = json['messageId']?.toString();
+    if (messageId == null) return;
+    onReactions?.call(messageId, MessageReaction.listFromJson(json['reactions']));
   }
 
   void _onPresence(dynamic data) {

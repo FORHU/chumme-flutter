@@ -34,6 +34,7 @@ class ChatMessageList extends StatefulWidget {
     this.onUnpin,
     this.onViewProfile,
     this.onReport,
+    this.onToggleReaction,
   });
 
   /// Oldest first.
@@ -54,6 +55,10 @@ class ChatMessageList extends StatefulWidget {
 
   /// "Report" on someone else's message.
   final ValueChanged<RoomMessage>? onReport;
+
+  /// Adding or removing your emoji on a message, from the menu's quick
+  /// reactions or a chip under the bubble. Null hides reacting.
+  final void Function(RoomMessage message, String emoji)? onToggleReaction;
 
   @override
   State<ChatMessageList> createState() => _ChatMessageListState();
@@ -180,6 +185,13 @@ class _ChatMessageListState extends State<ChatMessageList> {
       isPinned: isPinned,
       canViewProfile: !isOwn && widget.onViewProfile != null && _hasProfile(author),
       canReport: !isOwn && widget.onReport != null,
+      onReact: widget.onToggleReaction == null
+          ? null
+          : (emoji) => widget.onToggleReaction!(message, emoji),
+      myReactions: {
+        for (final r in message.reactions)
+          if (r.by(widget.currentUserId)) r.emoji,
+      },
     );
     if (!mounted) return;
     switch (action) {
@@ -253,6 +265,8 @@ class _ChatMessageListState extends State<ChatMessageList> {
                       onOpenThread: widget.onOpenThread,
                       highlighted: message.id == _highlightedId,
                       isPinned: pinnedIds.contains(message.id),
+                      currentUserId: widget.currentUserId,
+                      onToggleReaction: widget.onToggleReaction,
                     ),
                   );
                 },
