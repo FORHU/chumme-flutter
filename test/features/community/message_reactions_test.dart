@@ -1,9 +1,11 @@
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/features/community/data/community_repository.dart';
+import 'package:chumme/features/community/data/chat_limits.dart';
 import 'package:chumme/features/community/data/community_socket.dart';
 import 'package:chumme/features/community/data/room_message.dart';
 import 'package:chumme/features/community/providers/chat_room_controller.dart';
+import 'package:chumme/features/community/widgets/reaction_emoji.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -56,6 +58,14 @@ void main() {
         '👏': ['u1'],
       });
     });
+  });
+
+  test('every quick reaction has an animation, with or without VS-16', () {
+    for (final emoji in quickReactions) {
+      expect(ReactionEmoji.animationFor(emoji), isNotNull, reason: emoji);
+    }
+    expect(ReactionEmoji.animationFor('❤'), isNotNull);
+    expect(ReactionEmoji.animationFor('x'), isNull);
   });
 
   group('MessageReaction.toggled', () {

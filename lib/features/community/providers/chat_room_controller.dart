@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,7 @@ import '../../../core/logging/logger.dart';
 import '../data/chat_limits.dart';
 import '../data/community_repository.dart';
 import '../data/community_socket.dart';
+import '../data/klipy_repository.dart';
 import '../data/room_message.dart';
 import 'voice_recording.dart';
 
@@ -138,6 +140,29 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     );
     state = state.copyWith(messages: [...state.messages, optimistic], replyingTo: null);
     _socket.sendMessage(message: trimmed, parentMessageId: parent?.id);
+    return true;
+  }
+
+  /// Sends a GIF or sticker picked from KLIPY, as a reply if one is pending.
+  /// [query] is what the user searched for, passed on to KLIPY's share
+  /// tracking. Returns false, sending nothing, if the room isn't joined.
+  bool sendKlipy(KlipyItem item, {String query = ''}) {
+    if (!state.isJoined) return false;
+    final parent = state.replyingTo;
+    final label = item.kind.label;
+    final optimistic = RoomMessage.optimistic(
+      content: label,
+      me: ref.read(currentUserProvider),
+      parent: parent,
+      attachment: item,
+    );
+    state = state.copyWith(messages: [...state.messages, optimistic], replyingTo: null);
+    _socket.sendMessage(
+      message: label,
+      parentMessageId: parent?.id,
+      attachment: item.toAttachment(),
+    );
+    unawaited(ref.read(klipyRepositoryProvider).registerShare(item, query: query));
     return true;
   }
 

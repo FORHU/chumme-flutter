@@ -53,7 +53,9 @@ connection. Both should say OK.
 lib/
   main.dart            entry: env check, Sentry, ProviderScope
   app/
-    env.dart           build-time config (API_BASE_URL, CDN_URL, SENTRY_DSN, APP_ENV, ELEVENLABS_API_KEY)
+    env.dart           build-time config (API_BASE_URL, CDN_URL, SENTRY_DSN, APP_ENV, ELEVENLABS_API_KEY,
+                       KLIPY_APP_KEY: GIFs/stickers in chat, client key by KLIPY's rules; empty hides the GIF button)
+    licenses.dart      credits for bundled art (Noto animated emoji, CC BY 4.0)
     router.dart        all routes + the auth guard + bottom tabs
     app.dart           MaterialApp.router
   core/                shared plumbing; features use it, never the other way round

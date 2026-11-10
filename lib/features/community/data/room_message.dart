@@ -1,6 +1,7 @@
 import '../../../core/api/avatar_url.dart';
 import '../../../core/api/json.dart';
 import '../../../core/auth/app_user.dart';
+import 'klipy_item.dart';
 
 /// Who wrote a message. RN `FeedUser` in `types/api.types.ts`.
 class MessageAuthor {
@@ -183,6 +184,7 @@ class RoomMessage {
     this.replyCount = 0,
     this.voiceNote,
     this.videoNote,
+    this.attachment,
     this.reactions = const [],
     this.isOptimistic = false,
   });
@@ -205,6 +207,7 @@ class RoomMessage {
       replyCount: count is Map && count['replies'] is num ? (count['replies'] as num).toInt() : 0,
       voiceNote: VoiceNote.fromMessageJson(json),
       videoNote: VideoNote.fromMessageJson(json),
+      attachment: KlipyItem.fromAttachment(json['attachment']),
       reactions: MessageReaction.listFromJson(json['reactions']),
     );
   }
@@ -217,6 +220,7 @@ class RoomMessage {
     RoomMessage? parent,
     VoiceNote? voiceNote,
     VideoNote? videoNote,
+    KlipyItem? attachment,
   }) => RoomMessage(
     id: _localId(),
     content: content,
@@ -227,6 +231,7 @@ class RoomMessage {
     parentMessage: parent,
     voiceNote: voiceNote,
     videoNote: videoNote,
+    attachment: attachment,
     isOptimistic: true,
   );
 
@@ -240,6 +245,9 @@ class RoomMessage {
   final int replyCount;
   final VoiceNote? voiceNote;
   final VideoNote? videoNote;
+
+  /// A GIF or sticker from KLIPY. [content] is then just "GIF" / "Sticker".
+  final KlipyItem? attachment;
 
   /// In the order each emoji was first used.
   final List<MessageReaction> reactions;
@@ -264,7 +272,9 @@ class RoomMessage {
   }
 
   /// One-line text for quotes and previews.
-  String get preview => content.isNotEmpty
+  String get preview => attachment != null
+      ? attachment!.kind.label
+      : content.isNotEmpty
       ? content
       : videoNote != null
       ? 'Video message'
@@ -295,6 +305,7 @@ class RoomMessage {
     replyCount: replyCount ?? this.replyCount,
     voiceNote: voiceNote,
     videoNote: videoNote,
+    attachment: attachment,
     reactions: reactions ?? this.reactions,
     isOptimistic: isOptimistic,
   );

@@ -197,6 +197,7 @@ class CommunityRoomSocket {
     String? videoMessageId,
     int? duration,
     List<double>? waveform,
+    Json? attachment,
   }) {
     _socket?.emit(CommunityEvents.sendMessageToRoom, {
       'room_id': roomId,
@@ -207,6 +208,7 @@ class CommunityRoomSocket {
       'parentMessageId': ?parentMessageId,
       'duration': ?duration,
       'waveform': ?waveform,
+      'attachment': ?attachment,
     });
   }
 

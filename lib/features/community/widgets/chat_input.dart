@@ -11,6 +11,7 @@ import '../data/chat_limits.dart';
 import '../data/room_message.dart';
 import '../providers/voice_playback.dart';
 import '../providers/voice_recording.dart';
+import 'klipy_picker_sheet.dart';
 
 /// RN `INPUT_LIMITS.chatMessage.max`.
 const chatMessageMaxLength = 2000;
@@ -33,9 +34,14 @@ class ChatInput extends ConsumerStatefulWidget {
     this.joinError,
     this.replyingTo,
     this.onCancelReply,
+    this.onSendKlipy,
   });
 
   final bool isJoined;
+
+  /// Sends a GIF or sticker picked from KLIPY. Returns whether it went out.
+  /// Null hides the GIF button (no KLIPY key in this build).
+  final bool Function(KlipyPick pick)? onSendKlipy;
 
   /// The Circle's creator: video uploads and longer voice notes.
   final bool isCommunityAdmin;
@@ -164,6 +170,15 @@ class _ChatInputState extends ConsumerState<ChatInput> {
     if (error != null) _showMessage(error);
   }
 
+  Future<void> _onGifPressed() async {
+    final send = widget.onSendKlipy;
+    if (send == null || !widget.isJoined) return;
+    _focus.unfocus();
+    final pick = await showKlipyPicker(context);
+    if (pick == null || !mounted) return;
+    if (!send(pick)) _showMessage('You’re offline. Try again once you reconnect.');
+  }
+
   Future<void> _sendTake(VoiceTake take) async {
     if (!mounted) {
       take.discard();
@@ -247,6 +262,19 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                           color: c.textPrimary.withValues(alpha: 0.5),
                           disabledColor: c.textPrimary.withValues(alpha: 0.2),
                           icon: const Icon(PhosphorIconsRegular.videoCamera, size: 22),
+                        ),
+                      ),
+                    if (widget.onSendKlipy != null)
+                      SizedBox.square(
+                        dimension: 48,
+                        child: IconButton(
+                          tooltip: 'Send a GIF or sticker',
+                          onPressed: widget.isJoined && !_isUploading && !recording.isActive
+                              ? _onGifPressed
+                              : null,
+                          color: c.textPrimary.withValues(alpha: 0.5),
+                          disabledColor: c.textPrimary.withValues(alpha: 0.2),
+                          icon: const Icon(PhosphorIconsRegular.gif, size: 24),
                         ),
                       ),
                     Expanded(

@@ -12,6 +12,7 @@ import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../moderation/data/moderation_models.dart';
 import '../data/chat_languages.dart';
+import '../data/klipy_repository.dart';
 import '../providers/chat_language_provider.dart';
 import '../providers/chat_room_controller.dart';
 import '../providers/circle_actions.dart';
@@ -217,6 +218,9 @@ class ChatRoomScreen extends ConsumerWidget {
                   onSendVideo: controller.sendVideo,
                   replyingTo: room.replyingTo,
                   onCancelReply: controller.cancelReply,
+                  onSendKlipy: ref.watch(klipyRepositoryProvider).isEnabled
+                      ? (pick) => controller.sendKlipy(pick.item, query: pick.query)
+                      : null,
                 ),
               ),
             ),

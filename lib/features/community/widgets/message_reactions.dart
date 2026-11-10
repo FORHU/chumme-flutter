@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../data/room_message.dart';
+import 'reaction_emoji.dart';
 
 /// The emoji chips under a message: each emoji with how many left it. Yours
 /// are outlined in the brand colour, and tapping a chip adds or removes yours.
@@ -83,7 +84,7 @@ class _ReactionChip extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 4,
             children: [
-              Text(reaction.emoji, style: const TextStyle(fontSize: ChummeType.bodySm)),
+              ReactionEmoji(reaction.emoji, size: ChummeType.body + 3),
               Text(
                 '$count',
                 style: t.labelSmall?.copyWith(

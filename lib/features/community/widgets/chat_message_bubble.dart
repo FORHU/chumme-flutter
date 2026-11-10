@@ -7,6 +7,7 @@ import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/room_message.dart';
 import 'link_preview/message_body.dart';
+import 'klipy_message_bubble.dart';
 import 'message_reactions.dart';
 import 'message_translation_view.dart';
 import 'video_message_bubble.dart';
@@ -87,7 +88,10 @@ class ChatMessageBubble extends StatelessWidget {
         ? null
         : () => onPressAuthor!(author);
 
-    final Widget body = videoNote != null
+    final attachment = message.attachment;
+    final Widget body = attachment != null
+        ? KlipyMessageBubble(item: attachment, onLongPress: longPress)
+        : videoNote != null
         ? VideoMessageBubble(messageId: message.id, note: videoNote, isOwn: isOwn)
         : voiceNote != null
         ? VoiceMessageBubble(messageId: message.id, note: voiceNote, isOwn: isOwn)
@@ -172,7 +176,7 @@ class ChatMessageBubble extends StatelessWidget {
                 ),
               body,
               // Translated only on tap, into the language picked in the header.
-              if (!isOwn && voiceNote == null && videoNote == null)
+              if (!isOwn && voiceNote == null && videoNote == null && attachment == null)
                 MessageTranslationView(message: message),
               MessageReactions(
                 reactions: message.reactions,

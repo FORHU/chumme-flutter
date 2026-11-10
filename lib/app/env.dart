@@ -27,6 +27,11 @@ abstract final class Env {
   /// `EXPO_PUBLIC_OWM_API_KEY`). Empty skips the clouds.
   static const String owmApiKey = String.fromEnvironment('OWM_API_KEY');
 
+  /// KLIPY app key for GIFs and stickers in chat (partner.klipy.com). It is a
+  /// client key by design: KLIPY requires searches and media loads to come
+  /// from the user's device, not our server. Empty hides the GIF button.
+  static const String klipyAppKey = String.fromEnvironment('KLIPY_APP_KEY');
+
   /// `development` or `production`; used to tag Sentry events.
   static const String appEnv = String.fromEnvironment('APP_ENV', defaultValue: 'development');
 

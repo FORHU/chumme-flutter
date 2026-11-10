@@ -9,6 +9,7 @@ import '../data/chat_limits.dart';
 import '../data/room_message.dart';
 import '../providers/pinned_messages.dart';
 import 'emoji_reaction_picker.dart';
+import 'reaction_emoji.dart';
 
 enum MessageAction { reply, pin, unpin, viewProfile, report }
 
@@ -133,7 +134,7 @@ class _QuickReaction extends StatelessWidget {
               width: 1.5,
             ),
           ),
-          child: Text(emoji, style: const TextStyle(fontSize: ChummeType.displayMd - 4)),
+          child: ReactionEmoji(emoji, size: ChummeType.displayMd),
         ),
       ),
     );
