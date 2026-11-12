@@ -73,6 +73,9 @@ dependencies:
   # credited in lib/app/licenses.dart) for the chips and quick picks.
   emoji_picker_flutter: ^4.5.4
   animated_emoji: ^3.3.0
+  firebase_core: ^5.1.0
+  firebase_messaging: ^17.0.1
+  flutter_local_notifications: ^23.0.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

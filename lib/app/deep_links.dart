@@ -106,6 +106,12 @@ class DeepLinks {
       Log.info('[DeepLinks] Nothing opens $uri');
       return;
     }
+    openLocation(location);
+  }
+
+  /// Opens an in-app [location], e.g. from a tapped push notification, with
+  /// the same waiting as a link: until the user is in the app, and out of a room.
+  void openLocation(String location) {
     if (!_canEnterApp()) {
       _pending.hold(location);
       return;
