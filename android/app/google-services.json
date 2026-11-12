@@ -33,6 +33,35 @@
           ]
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:938586627242:android:e44cf0905f9feadf7d04d3",
+        "android_client_info": {
+          "package_name": "com.chumme.app.dev"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "938586627242-39likhcr8c6n0e6ic66801ovcvncb6qu.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDz0-K1DgTbhUIJW7HJXSIyyoa2AtS5EbA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "938586627242-39likhcr8c6n0e6ic66801ovcvncb6qu.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
     }
   ],
   "configuration_version": "1"
