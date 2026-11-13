@@ -1,12 +1,11 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../app/env.dart';
+import '../../../core/api/api_client.dart';
+import '../../../core/api/json.dart';
 import '../../../core/logging/logger.dart';
 import 'lyrics_models.dart';
 
@@ -94,32 +93,33 @@ List<AlignedSegment> alignLyricsToWords(
   return segments;
 }
 
-/// Present only when `ELEVENLABS_API_KEY` is set, so a build without it keeps
-/// the evenly spread lyrics.
-final lyricsAlignerProvider = Provider<LyricsAligner?>(
-  (ref) => Env.elevenLabsApiKey.isEmpty ? null : LyricsAligner(apiKey: Env.elevenLabsApiKey),
+final lyricsAlignerProvider = Provider<LyricsAligner>(
+  (ref) => LyricsAligner(ref.watch(dioProvider)),
 );
 
-/// Works out when each line of an uploaded song's plain lyrics is sung, by
-/// transcribing the audio with ElevenLabs Scribe (which times every word) and
-/// aligning the lyrics to that. Port of RN `services/api/lyricsAlignment.ts`.
+/// Works out when each line of an uploaded song's plain lyrics is sung. The
+/// API transcribes the song's audio with ElevenLabs Scribe, which times every
+/// word, and the lyrics are aligned to those words here. Port of RN
+/// `services/api/lyricsAlignment.ts`, which called ElevenLabs from the app
+/// with a key anyone could read back out of it.
 ///
 /// Uploaded songs hold only `transcription.text`, so without this the lines
-/// are spread evenly across the song and never match the singing. Results are
-/// cached per song on the device.
+/// are spread evenly across the song and never match the singing. The words
+/// depend only on the audio, so an edit to the lyrics re-aligns without paying
+/// for another transcription. Results are cached per song on the device.
 class LyricsAligner {
-  LyricsAligner({required this.apiKey, Dio? dio, this.baseUrl = 'https://api.elevenlabs.io/v1'})
-    : _dio = dio ?? Dio();
+  LyricsAligner(this._dio);
 
-  final String apiKey;
-  final String baseUrl;
   final Dio _dio;
+
+  /// Transcribing a whole song takes far longer than an ordinary request, the
+  /// first time the API sees it.
+  static const _transcribeTimeout = Duration(minutes: 3);
 
   static const _cachePrefix = '@lyric_timings:v1:';
 
   /// Drops the timings worked out for [songId], once its lyrics change or it
-  /// is deleted: they were aligned from the old text. Static, as a build
-  /// without the key may still hold timings from one that had it.
+  /// is deleted: they were aligned from the old text.
   static Future<void> forget(String songId) async {
     try {
       await (await SharedPreferences.getInstance()).remove('$_cachePrefix$songId');
@@ -149,15 +149,14 @@ class LyricsAligner {
         jsonEncode({'segments': segments.map((s) => s.toJson()).toList()}),
       );
     } on Object {
-      // Only costs transcribing again next time.
+      // Only costs asking the API again next time.
     }
   }
 
-  /// Timed lines for a song, from the cache if there, else by transcribing and
-  /// aligning. Null on any failure, so the caller keeps what it has.
+  /// Timed lines for a song, from the cache if there, else from the API's
+  /// word timings. Null on any failure, so the caller keeps what it has.
   Future<List<AlignedSegment>?> syncedSegments({
     required String songId,
-    required String audioUrl,
     required String lyricText,
     double? durationSec,
     String? languageCode,
@@ -169,9 +168,9 @@ class LyricsAligner {
     if (lines.isEmpty) return null;
 
     try {
-      final words = await _transcribeWords(audioUrl, languageCode);
+      final words = await _wordTimings(songId, languageCode);
       if (words.isEmpty) {
-        Log.warn('[lyricsAlignment] Scribe returned no word timings');
+        Log.warn('[lyricsAlignment] The API returned no word timings');
         return null;
       }
       final segments = alignLyricsToWords(lines.toList(), words, durationSec: durationSec);
@@ -184,37 +183,21 @@ class LyricsAligner {
     }
   }
 
-  Future<List<TimedWord>> _transcribeWords(String audioUrl, String? languageCode) async {
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/align-src-${DateTime.now().millisecondsSinceEpoch}.audio');
-    try {
-      await _dio.download(audioUrl, file.path);
-      final res = await _dio.post<Object?>(
-        '$baseUrl/speech-to-text',
-        options: Options(headers: {'xi-api-key': apiKey}),
-        data: FormData.fromMap({
-          'file': await MultipartFile.fromFile(
-            file.path,
-            filename: 'song.mp3',
-            contentType: DioMediaType('audio', 'mpeg'),
-          ),
-          'model_id': 'scribe_v2',
-          'language_code': ?languageCode,
-        }),
-      );
-      return parseScribeWords(res.data);
-    } finally {
-      try {
-        await file.delete();
-      } on FileSystemException {
-        // Already gone.
-      }
-    }
+  Future<List<TimedWord>> _wordTimings(String songId, String? languageCode) async {
+    final res = await guardApi(
+      () => _dio.get<Object?>(
+        '/api/v1/music/$songId/word-timings',
+        queryParameters: {'languageCode': ?languageCode},
+        options: Options(receiveTimeout: _transcribeTimeout),
+      ),
+    );
+    return parseScribeWords(unwrapData(res.data));
   }
 }
 
 /// Scribe's `words` array holds `{text, start, end, type}`; `type` is `word`
-/// for speech and `spacing` for gaps, and only words are wanted.
+/// for speech and `spacing` for gaps, and only words are wanted. The API
+/// passes the array on as Scribe sent it.
 List<TimedWord> parseScribeWords(Object? body) {
   final words = body is Map ? body['words'] : null;
   if (words is! List) return const [];

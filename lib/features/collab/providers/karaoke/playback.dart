@@ -67,13 +67,12 @@ mixin _Playback on _KaraokeBase {
     // An uploaded song has only plain lyrics, spread evenly, which won't match
     // the vocal. Time them from the audio in the background; the screen keeps
     // working meanwhile.
-    final aligner = ref.read(lyricsAlignerProvider);
-    if (song.needsTiming && aligner != null) {
+    if (song.needsTiming) {
       unawaited(
-        aligner
+        ref
+            .read(lyricsAlignerProvider)
             .syncedSegments(
               songId: song.id,
-              audioUrl: song.trackUrl,
               lyricText: song.lyricsText!,
               durationSec: song.durationSeconds,
               languageCode: song.language,

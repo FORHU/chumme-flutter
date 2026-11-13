@@ -8,9 +8,12 @@ import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../data/room_message.dart';
 import '../providers/inline_video.dart';
+import 'video_controls.dart';
+import 'video_fullscreen_page.dart';
 
-/// An uploaded video in a chat bubble. Tap to play or pause; it doesn't
-/// autoplay, and only one video in the room plays at a time.
+/// An uploaded video in a chat bubble, sized to the video's own shape. Tap to
+/// play or pause; it doesn't autoplay, and only one video in the room plays at
+/// a time. While it plays the controls fade out until the video is tapped.
 class VideoMessageBubble extends ConsumerStatefulWidget {
   const VideoMessageBubble({
     super.key,
@@ -27,21 +30,48 @@ class VideoMessageBubble extends ConsumerStatefulWidget {
   ConsumerState<VideoMessageBubble> createState() => _VideoMessageBubbleState();
 }
 
-class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> {
+class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with AutoHideControls {
+  static const _maxWidth = 260.0;
+  static const _maxHeight = 360.0;
+
+  /// Shape of each video already loaded, by URL, so a bubble scrolled back
+  /// into view starts at its real size instead of jumping from 16:9.
+  static final _aspectRatios = <String, double>{};
+
   VideoPlayerController? _controller;
   bool _loading = false;
   bool _failed = false;
   bool _playing = false;
+  bool _inFullscreen = false;
+  Future<void>? _preload;
+
+  @override
+  void initState() {
+    super.initState();
+    // Load up front (without playing) to learn the video's shape and show its
+    // first frame. A failure here stays quiet; tapping retries.
+    if ((widget.note.videoUrl ?? '').isNotEmpty) _preload = _load(play: false);
+  }
 
   @override
   void dispose() {
     _controller?.removeListener(_onValue);
-    _controller?.dispose();
+    // The fullscreen page still holds it; it's disposed when that closes.
+    if (!_inFullscreen) _controller?.dispose();
     super.dispose();
   }
 
   Future<void> _toggle() async {
     if (_loading) return;
+    final preload = _preload;
+    if (_controller == null && preload != null) {
+      // Tapped while the first frame was still loading: finish that first.
+      _preload = null;
+      setState(() => _loading = true);
+      await preload;
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
     final controller = _controller;
     if (controller == null) {
       await _load(play: true);
@@ -58,6 +88,14 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> {
     await controller.play();
   }
 
+  void _onTap() {
+    if (_playing && !controlsVisible) {
+      showControls(playing: true);
+    } else {
+      _toggle();
+    }
+  }
+
   Future<void> _load({required bool play}) async {
     final url = widget.note.videoUrl;
     if (url == null || url.isEmpty) {
@@ -65,7 +103,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> {
       return;
     }
     setState(() {
-      _loading = true;
+      _loading = play;
       _failed = false;
     });
 
@@ -78,16 +116,17 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _failed = true;
+          _failed = play;
         });
       }
       return;
     }
-    if (!mounted) {
+    if (!mounted || _controller != null) {
       await controller.dispose();
       return;
     }
 
+    if (controller.value.aspectRatio > 0) _aspectRatios[url] = controller.value.aspectRatio;
     controller.addListener(_onValue);
     setState(() {
       _controller = controller;
@@ -109,6 +148,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> {
     }
     if (value.isPlaying != _playing) {
       setState(() => _playing = value.isPlaying);
+      showControls(playing: value.isPlaying);
       if (!value.isPlaying) ref.read(inlineVideoProvider.notifier).stop(widget.messageId);
     }
   }
@@ -127,6 +167,26 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> {
     if (controller == null) return;
     await controller.pause();
     ref.read(inlineVideoProvider.notifier).stop(widget.messageId);
+  }
+
+  Future<void> _openFullscreen() async {
+    final controller = _controller;
+    if (controller == null) return;
+    _inFullscreen = true;
+    await VideoFullscreenPage.open(context, messageId: widget.messageId, controller: controller);
+    _inFullscreen = false;
+    if (!mounted) {
+      await controller.pause();
+      await controller.dispose();
+      return;
+    }
+    showControls(playing: _playing);
+  }
+
+  double get _aspectRatio {
+    final loaded = _controller?.value.aspectRatio;
+    if (loaded != null && loaded > 0) return loaded;
+    return _aspectRatios[widget.note.videoUrl] ?? 16 / 9;
   }
 
   @override
@@ -154,109 +214,126 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> {
         ? 'Replay video message, ${_format(duration)}'
         : 'Play video message, ${_format(duration)}';
 
-    return Semantics(
-      button: canPlay,
-      label: label,
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: canPlay ? _toggle : null,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 260),
-          child: AspectRatio(
-            aspectRatio: 16 / 9,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: ChummePalette.black,
-                borderRadius: BorderRadius.circular(ChummeRadius.md),
-                border: Border.all(
-                  color: (widget.isOwn ? c.brandPrimary : c.hairlineLight).withValues(alpha: 0.5),
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(ChummeRadius.md),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (_controller case final controller?)
-                      Center(
-                        child: AspectRatio(
-                          aspectRatio: controller.value.aspectRatio,
-                          child: VideoPlayer(controller),
-                        ),
-                      ),
-                    if (_loading)
-                      const Center(
-                        child: SizedBox.square(
-                          dimension: 24,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: ChummePalette.white,
-                          ),
-                        ),
-                      )
-                    else if (_failed)
-                      Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: ChummeSpace.s1,
-                          children: [
-                            const Icon(
-                              PhosphorIconsRegular.warningCircle,
-                              size: 24,
-                              color: ChummePalette.white,
-                            ),
-                            Text(
-                              'Video unavailable',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(color: ChummePalette.white, letterSpacing: 0),
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      Center(
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: ChummePalette.black.withValues(alpha: 0.55),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            _playing
-                                ? PhosphorIconsFill.pause
-                                : atEnd
-                                ? PhosphorIconsFill.arrowClockwise
-                                : PhosphorIconsFill.play,
-                            size: 20,
-                            color: ChummePalette.white,
-                          ),
-                        ),
-                      ),
-                    if (!_loading && !_failed)
-                      Positioned(
-                        right: 8,
-                        bottom: 8,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: ChummePalette.black.withValues(alpha: 0.65),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            _format(duration),
-                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: ChummePalette.white,
-                              letterSpacing: 0,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+    // Wide videos take the full width; tall ones are capped in height and
+    // narrow to keep their shape.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: _maxWidth, maxHeight: _maxHeight),
+      child: AspectRatio(
+        aspectRatio: _aspectRatio,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: ChummePalette.black,
+            borderRadius: BorderRadius.circular(ChummeRadius.md),
+            border: Border.all(
+              color: (widget.isOwn ? c.brandPrimary : c.hairlineLight).withValues(alpha: 0.5),
             ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(ChummeRadius.md),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Semantics(
+                  button: canPlay,
+                  label: label,
+                  excludeSemantics: true,
+                  onTap: canPlay ? _toggle : null,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: canPlay ? _onTap : null,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (_controller case final controller?) VideoPlayer(controller),
+                        _centerOverlay(context, atEnd: atEnd),
+                        if (!_loading && !_failed)
+                          Positioned(
+                            right: 8,
+                            bottom: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: ChummePalette.black.withValues(alpha: 0.65),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                _format(duration),
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  color: ChummePalette.white,
+                                  letterSpacing: 0,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_controller != null && !_failed)
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: FadingControls(
+                      visible: controlsVisible,
+                      child: VideoOverlayButton(
+                        icon: PhosphorIconsBold.cornersOut,
+                        label: 'Full screen',
+                        onPressed: _openFullscreen,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _centerOverlay(BuildContext context, {required bool atEnd}) {
+    if (_loading) {
+      return const Center(
+        child: SizedBox.square(
+          dimension: 24,
+          child: CircularProgressIndicator(strokeWidth: 2, color: ChummePalette.white),
+        ),
+      );
+    }
+    if (_failed) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: ChummeSpace.s1,
+          children: [
+            const Icon(PhosphorIconsRegular.warningCircle, size: 24, color: ChummePalette.white),
+            Text(
+              'Video unavailable',
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: ChummePalette.white, letterSpacing: 0),
+            ),
+          ],
+        ),
+      );
+    }
+    return FadingControls(
+      visible: controlsVisible,
+      child: Center(
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: ChummePalette.black.withValues(alpha: 0.55),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            _playing
+                ? PhosphorIconsFill.pause
+                : atEnd
+                ? PhosphorIconsFill.arrowClockwise
+                : PhosphorIconsFill.play,
+            size: 20,
+            color: ChummePalette.white,
           ),
         ),
       ),

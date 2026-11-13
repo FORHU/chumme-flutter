@@ -151,6 +151,14 @@ class ChatRoomScreen extends ConsumerWidget {
                   preview: m.preview,
                 ),
               ),
+              onDelete: (m) async {
+                await runCircleAction(
+                  context,
+                  () => controller.deleteMessage(m),
+                  failedTitle: 'Couldn’t delete message',
+                  fallbackMessage: 'Please try again.',
+                );
+              },
             ),
           ),
         ],

@@ -11,7 +11,7 @@ import '../providers/pinned_messages.dart';
 import 'emoji_reaction_picker.dart';
 import 'reaction_emoji.dart';
 
-enum MessageAction { reply, pin, unpin, viewProfile, report }
+enum MessageAction { reply, pin, unpin, viewProfile, report, delete }
 
 /// The long-press menu on a message (RN `handleLongPress` in
 /// `ChatMessageList.tsx`). Someone else's message also offers their profile
@@ -97,6 +97,8 @@ Future<MessageAction?> showMessageActions(
             item(MessageAction.viewProfile, PhosphorIconsRegular.userCircle, 'View profile'),
           if (canReport)
             item(MessageAction.report, PhosphorIconsRegular.flag, 'Report', destructive: true),
+          if (canDelete)
+            item(MessageAction.delete, PhosphorIconsRegular.trash, 'Delete', destructive: true),
           const SizedBox(height: 8),
         ],
       );

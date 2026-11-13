@@ -97,6 +97,35 @@ void main() {
         ),
       );
     });
+
+    test('rooms are bulk-deleted through the Circle endpoint', () async {
+      final http = FakeHttp({
+        'POST /api/v1/chumme-categories/c1/subcategories/bulk-delete': reply({
+          'message': '2 subcategories deleted successfully',
+        }),
+      });
+      final repo = CommunityRepository(http.dio(throwOnStatus: true));
+
+      await repo.bulkDeleteSubcategories('c1', ['r1', 'r2']);
+
+      expect(http.requests.single.method, 'POST');
+      expect(http.requests.single.path, '/api/v1/chumme-categories/c1/subcategories/bulk-delete');
+      expect(http.requests.single.data, {
+        'ids': ['r1', 'r2'],
+      });
+    });
+
+    test('a message is deleted through the room-message endpoint', () async {
+      final http = FakeHttp({
+        'DELETE /api/v1/room-messages/m1': reply({'message': 'Message deleted'}),
+      });
+      final repo = CommunityRepository(http.dio(throwOnStatus: true));
+
+      await repo.deleteMessage('m1');
+
+      expect(http.requests.single.method, 'DELETE');
+      expect(http.requests.single.path, '/api/v1/room-messages/m1');
+    });
   });
 
   group('search', () {

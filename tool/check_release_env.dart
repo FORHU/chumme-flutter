@@ -11,8 +11,8 @@ import 'dart:convert';
 import 'dart:io';
 
 /// Keys anyone can read back out of an installed app. ElevenLabs bills per
-/// call, so its key stays out of release builds until lyric timing moves to
-/// the API (L4).
+/// call, so its key lives only on the API server; the app no longer reads it,
+/// and this keeps it from creeping back into a release config.
 const releaseForbiddenKeys = ['ELEVENLABS_API_KEY'];
 
 /// The forbidden keys [config] sets to something other than blank.

@@ -176,6 +176,57 @@ void main() {
     expect(repo.calls.where((c) => c.startsWith('delete')), isEmpty);
   });
 
+  testWidgets('deleting an owned Circle bulk-deletes its rooms first', (tester) async {
+    setUpFakes();
+    var deleteAttempts = 0;
+    repo.onChange = (call) async {
+      if (call != 'delete circle') return;
+      deleteAttempts++;
+      if (deleteAttempts == 1) {
+        throw ApiException(
+          message:
+              'Cannot delete category with active subcategories. '
+              'Please delete all subcategories first.',
+          kind: ApiErrorKind.server,
+          statusCode: 400,
+        );
+      }
+    };
+
+    await pumpCircles(tester);
+    await tester.longPress(find.text('K-pop'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Category?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('bulk delete rooms $kpopId room2,room1'));
+    expect(repo.calls.where((c) => c == 'delete circle $kpopId'), hasLength(2));
+    expect(find.textContaining('Couldn’t delete'), findsNothing);
+  });
+
+  testWidgets('a non-owner never bulk-deletes a Circle’s rooms', (tester) async {
+    setUpFakes();
+    repo.onChange = (call) async {
+      if (call == 'delete circle') {
+        throw ApiException(
+          message: 'Only the Circle’s owner can do that',
+          kind: ApiErrorKind.server,
+          statusCode: 403,
+        );
+      }
+    };
+
+    await pumpCircles(tester);
+    await tester.longPress(find.text('Soccer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls.where((c) => c.startsWith('bulk delete rooms')), isEmpty);
+    expect(find.text('Only the Circle’s owner can do that'), findsOneWidget);
+  });
+
   testWidgets('a Circle without rooms gets one, named after it, and opens it', (tester) async {
     setUpFakes();
     await pumpCircles(tester);

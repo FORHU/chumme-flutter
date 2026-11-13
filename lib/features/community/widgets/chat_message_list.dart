@@ -20,8 +20,8 @@ import 'pinned_messages_banner.dart';
 /// bottom. Otherwise it counts towards the "N new messages" jump bar.
 ///
 /// Long-pressing a message opens its options (reply, pin, and on someone
-/// else's: view profile, report). Tapping a quote or a pin scrolls to that
-/// message and flashes it.
+/// else's: view profile, report; on your own: delete). Tapping a quote or a
+/// pin scrolls to that message and flashes it.
 class ChatMessageList extends StatefulWidget {
   const ChatMessageList({
     super.key,
@@ -206,9 +206,16 @@ class _ChatMessageListState extends State<ChatMessageList> {
         widget.onViewProfile?.call(author!);
       case MessageAction.report:
         widget.onReport?.call(message);
+      case MessageAction.delete:
+        await _confirmDelete(message);
       case null:
         break;
     }
+  }
+
+  Future<void> _confirmDelete(RoomMessage message) async {
+    if (!await confirmDeleteMessage(context) || !mounted) return;
+    await widget.onDelete?.call(message);
   }
 
   static bool _hasProfile(MessageAuthor? author) => author != null && author.id.isNotEmpty;
