@@ -69,6 +69,13 @@ dependencies:
   audio_session: ^0.2.4
   cached_network_image: ^4.0.5
   package_info_plus: ^10.2.2
+  # Chat reactions: the full emoji picker, and Noto animated emoji (CC BY 4.0,
+  # credited in lib/app/licenses.dart) for the chips and quick picks.
+  emoji_picker_flutter: ^4.5.4
+  animated_emoji: ^3.3.0
+  firebase_core: ^5.1.0
+  firebase_messaging: ^17.0.1
+  flutter_local_notifications: ^23.0.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -110,6 +117,15 @@ flutter:
   # flutter_launcher_icons above), so it isn't bundled.
   assets:
     - assets/logo/
+    # The quick reactions (chat_limits.dart quickReactions), bundled so the
+    # menu animates at once and offline. Any other emoji streams from
+    # fonts.gstatic.com and falls back to the plain glyph if that fails.
+    - packages/animated_emoji/lottie/redHeart.json
+    - packages/animated_emoji/lottie/joy.json
+    - packages/animated_emoji/lottie/fire.json
+    - packages/animated_emoji/lottie/clap.json
+    - packages/animated_emoji/lottie/mouthOpen.json
+    - packages/animated_emoji/lottie/cry.json
 
   # Same faces the RN app loads in app/_layout.tsx.
   fonts:

@@ -138,6 +138,15 @@ mixin _RoomEvents on _KaraokeBase, _Playback, _Uploads, _Microphone, _Takes, _Re
       return;
     }
 
+    if (args.startedHere) {
+      // We arrived with the song. Room Overview emits select_song just before
+      // this screen joins, and the server can answer the join before playNow
+      // has stored it, so a null here is a race, not a missing song. Send it
+      // again so the room catches up instead of telling the host to go back.
+      _emit(StudioEvents.selectSong, {'studioId': args.studioId, 'musicId': args.songId});
+      return;
+    }
+
     if (isOwner) {
       state = state.copyWith(isLoading: false);
       _emitEvent(

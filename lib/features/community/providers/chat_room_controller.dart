@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,7 @@ import '../../../core/logging/logger.dart';
 import '../data/chat_limits.dart';
 import '../data/community_repository.dart';
 import '../data/community_socket.dart';
+import '../data/klipy_repository.dart';
 import '../data/room_message.dart';
 import 'pinned_messages.dart';
 import 'voice_recording.dart';
@@ -99,6 +101,7 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       onMessage: _onIncoming,
       onPresence: _onPresence,
       onStatusChanged: _onSocketStatus,
+      onReactions: _onReactions,
     );
     _socket = socket;
     ref.onDispose(socket.detach);
@@ -140,6 +143,78 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     _socket.sendMessage(message: trimmed, parentMessageId: parent?.id);
     return true;
   }
+
+  /// Sends a GIF or sticker picked from KLIPY, as a reply if one is pending.
+  /// [query] is what the user searched for, passed on to KLIPY's share
+  /// tracking. Returns false, sending nothing, if the room isn't joined.
+  bool sendKlipy(KlipyItem item, {String query = ''}) {
+    if (!state.isJoined) return false;
+    final parent = state.replyingTo;
+    final label = item.kind.label;
+    final optimistic = RoomMessage.optimistic(
+      content: label,
+      me: ref.read(currentUserProvider),
+      parent: parent,
+      attachment: item,
+    );
+    state = state.copyWith(messages: [...state.messages, optimistic], replyingTo: null);
+    _socket.sendMessage(
+      message: label,
+      parentMessageId: parent?.id,
+      attachment: item.toAttachment(),
+    );
+    unawaited(ref.read(klipyRepositoryProvider).registerShare(item, query: query));
+    return true;
+  }
+
+  /// Adds the user's [emoji] to [message], or takes it off if it's there.
+  /// Shown straight away; the server's broadcast then settles the real list.
+  /// Returns why nothing happened, or null. [onRefused] gets the server's
+  /// reason if it says no, after the change has been rolled back.
+  String? toggleReaction(
+    RoomMessage message,
+    String emoji, {
+    void Function(String reason)? onRefused,
+  }) {
+    final me = ref.read(currentUserProvider)?.id;
+    if (me == null || message.isLocal) return null;
+    if (!state.isJoined) return 'You are offline. Try again once you reconnect.';
+
+    final current = _find(message.id)?.reactions ?? message.reactions;
+    final adding = !current.any((r) => r.emoji == emoji && r.by(me));
+    if (adding && current.where((r) => r.by(me)).length >= maxReactionsPerUser) {
+      return 'You can add up to $maxReactionsPerUser reactions to a message.';
+    }
+
+    _setReactions(message.id, MessageReaction.toggled(current, emoji, me));
+    _socket.toggleReaction(
+      messageId: message.id,
+      emoji: emoji,
+      onRefused: (reason) {
+        if (!ref.mounted) return;
+        // Undo only our own change; anything the room did meanwhile stays.
+        final now = _find(message.id)?.reactions;
+        if (now != null && now.any((r) => r.emoji == emoji && r.by(me)) == adding) {
+          _setReactions(message.id, MessageReaction.toggled(now, emoji, me));
+        }
+        onRefused?.call(reason);
+      },
+    );
+    return null;
+  }
+
+  RoomMessage? _find(String id) => state.messages.where((m) => m.id == id).firstOrNull;
+
+  void _setReactions(String messageId, List<MessageReaction> reactions) {
+    final i = state.messages.indexWhere((m) => m.id == messageId);
+    if (i == -1) return;
+    state = state.copyWith(
+      messages: [...state.messages]..[i] = state.messages[i].copyWith(reactions: reactions),
+    );
+  }
+
+  void _onReactions(String messageId, List<MessageReaction> reactions) =>
+      _setReactions(messageId, reactions);
 
   /// Uploads a recorded [take] and sends it as a voice note, as a reply if one
   /// is pending. Returns null once it's sent, or why it wasn't.

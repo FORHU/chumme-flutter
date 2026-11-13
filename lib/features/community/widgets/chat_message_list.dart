@@ -34,7 +34,7 @@ class ChatMessageList extends StatefulWidget {
     this.onUnpin,
     this.onViewProfile,
     this.onReport,
-    this.onDelete,
+    this.onToggleReaction,
   });
 
   /// Oldest first.
@@ -56,8 +56,9 @@ class ChatMessageList extends StatefulWidget {
   /// "Report" on someone else's message.
   final ValueChanged<RoomMessage>? onReport;
 
-  /// "Delete" on your own message. The list asks for confirmation first.
-  final Future<void> Function(RoomMessage)? onDelete;
+  /// Adding or removing your emoji on a message, from the menu's quick
+  /// reactions or a chip under the bubble. Null hides reacting.
+  final void Function(RoomMessage message, String emoji)? onToggleReaction;
 
   @override
   State<ChatMessageList> createState() => _ChatMessageListState();
@@ -184,7 +185,13 @@ class _ChatMessageListState extends State<ChatMessageList> {
       isPinned: isPinned,
       canViewProfile: !isOwn && widget.onViewProfile != null && _hasProfile(author),
       canReport: !isOwn && widget.onReport != null,
-      canDelete: isOwn && !message.isLocal && widget.onDelete != null,
+      onReact: widget.onToggleReaction == null
+          ? null
+          : (emoji) => widget.onToggleReaction!(message, emoji),
+      myReactions: {
+        for (final r in message.reactions)
+          if (r.by(widget.currentUserId)) r.emoji,
+      },
     );
     if (!mounted) return;
     switch (action) {
@@ -265,6 +272,8 @@ class _ChatMessageListState extends State<ChatMessageList> {
                       onOpenThread: widget.onOpenThread,
                       highlighted: message.id == _highlightedId,
                       isPinned: pinnedIds.contains(message.id),
+                      currentUserId: widget.currentUserId,
+                      onToggleReaction: widget.onToggleReaction,
                     ),
                   );
                 },

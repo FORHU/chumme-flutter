@@ -26,12 +26,13 @@ void main() {
     );
   });
 
-  // The order RN useCommunitySocket registers in.
+  // The order RN useCommunitySocket registers in, plus reactions (not in RN).
   const listeners = [
     'on join_room_success',
     'on join_room_failed',
     'on not_allowed',
     'on send_message_to_room',
+    'on message_reaction_updated',
     'on circle_presence_update',
     'on connect',
     'on disconnect',

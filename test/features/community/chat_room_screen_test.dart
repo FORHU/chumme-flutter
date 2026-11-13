@@ -12,19 +12,24 @@ import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/features/community/data/chat_limits.dart';
 import 'package:chumme/features/community/data/community_repository.dart';
 import 'package:chumme/features/community/data/community_socket.dart';
+import 'package:chumme/features/community/data/klipy_repository.dart';
 import 'package:chumme/features/community/data/room_message.dart';
 import 'package:chumme/features/community/providers/chat_language_provider.dart';
 import 'package:chumme/features/community/providers/voice_playback.dart';
 import 'package:chumme/features/community/providers/voice_recording.dart';
 import 'package:chumme/features/community/screens/chat_room_screen.dart';
 import 'package:chumme/features/community/widgets/chat_message_list_skeleton.dart';
+import 'package:chumme/features/community/widgets/emoji_reaction_picker.dart';
+import 'package:chumme/features/community/widgets/klipy_message_bubble.dart';
 import 'package:chumme/features/community/widgets/video_message_bubble.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../support/fake_http.dart';
 import 'fake_repository.dart';
 import 'fake_room_socket.dart';
 import 'fake_video_picker.dart';
@@ -57,8 +62,10 @@ void main() {
     FakeFileUploadRepository? uploads,
     FakeVideoPicker? videoPicker,
     String communityAdminId = '',
+    KlipyRepository? klipy,
   }) => ProviderScope(
     overrides: [
+      if (klipy != null) klipyRepositoryProvider.overrideWithValue(klipy),
       voiceRecorderFactoryProvider.overrideWithValue(() => recorder ?? FakeVoiceRecorder()),
       fileUploadRepositoryProvider.overrideWithValue(uploads ?? FakeFileUploadRepository()),
       videoPickerDeviceProvider.overrideWithValue(videoPicker ?? FakeVideoPicker()),
@@ -99,6 +106,7 @@ void main() {
     FakeFileUploadRepository? uploads,
     FakeVideoPicker? videoPicker,
     String communityAdminId = '',
+    KlipyRepository? klipy,
   }) async {
     final repo = FakeRepository()..history.complete(history);
     final socket = FakeRoomSocket(connected: true);
@@ -112,6 +120,7 @@ void main() {
         uploads: uploads,
         videoPicker: videoPicker,
         communityAdminId: communityAdminId,
+        klipy: klipy,
       ),
     );
     await tester.pumpAndSettle();
@@ -195,6 +204,170 @@ void main() {
     expect((socket.emitted.last.$2! as Map)['parentMessageId'], 'a');
     // The new bubble quotes the original.
     expect(find.text('annyeong'), findsNWidgets(2));
+  });
+
+  group('reactions', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    Map<Object?, Object?> lastReaction(FakeRoomSocket socket) =>
+        socket.emitted.lastWhere((e) => e.$1 == 'toggle_message_reaction').$2! as Map;
+
+    testWidgets('a quick reaction shows as a chip, and tapping the chip takes it off', (
+      tester,
+    ) async {
+      final (_, socket) = await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
+
+      await tester.longPress(find.text('annyeong'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('React with 🔥'));
+      await tester.pumpAndSettle();
+
+      expect(lastReaction(socket), {'room_id': 'r1', 'messageId': 'a', 'emoji': '🔥'});
+      final chip = find.bySemanticsLabel(RegExp(r'^🔥 1 person, including you'));
+      expect(chip, findsOneWidget);
+
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(chip, findsNothing);
+      expect(socket.emitted.where((e) => e.$1 == 'toggle_message_reaction'), hasLength(2));
+    });
+
+    testWidgets('+ opens the full picker; the emoji picked becomes the reaction', (tester) async {
+      final (_, socket) = await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
+
+      await tester.longPress(find.text('annyeong'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('More reactions'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EmojiReactionPicker), findsOneWidget);
+      expect(find.text('Reply'), findsNothing, reason: 'the menu closes first');
+      // Opens on recents, which are empty on a fresh install.
+      expect(find.text('Emojis you react with show up here'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.tag_faces));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('😀').first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EmojiReactionPicker), findsNothing);
+      expect(lastReaction(socket)['emoji'], '😀');
+      expect(find.bySemanticsLabel(RegExp(r'^😀 1 person, including you')), findsOneWidget);
+    });
+
+    testWidgets('closing the picker reacts with nothing', (tester) async {
+      final (_, socket) = await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
+
+      await tester.longPress(find.text('annyeong'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('More reactions'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EmojiReactionPicker), findsNothing);
+      expect(socket.emitted.where((e) => e.$1 == 'toggle_message_reaction'), isEmpty);
+    });
+  });
+
+  group('GIFs and stickers', () {
+    KlipyRepository klipy(FakeHttp http) =>
+        KlipyRepository(http.dio(), appKey: 'k', customerId: () => 'me');
+
+    Map<String, Object?> page(List<String> slugs) => {
+      'result': true,
+      'data': {
+        'data': [
+          for (final s in slugs)
+            {
+              'slug': s,
+              'title': s,
+              'file': {
+                'md': {
+                  'webp': {'url': 'https://static.klipy.com/$s/md.webp', 'width': 320, 'height': 180},
+                },
+              },
+            },
+        ],
+        'has_next': false,
+      },
+    };
+
+    testWidgets('no KLIPY key in the build: no GIF button', (tester) async {
+      await openRoom(tester, const []);
+      expect(find.byTooltip('Send a GIF or sticker'), findsNothing);
+    });
+
+    testWidgets('pick a trending GIF, search stickers, send one', (tester) async {
+      final http = FakeHttp({
+        'GET api.klipy.com/api/v1/k/gifs/trending': reply(page(['wave'])),
+        'GET api.klipy.com/api/v1/k/stickers/search': reply(page(['fighting'])),
+        'POST api.klipy.com/api/v1/k/stickers/share/fighting': reply({'result': true}),
+      });
+      final (_, socket) = await openRoom(tester, const [], klipy: klipy(http));
+
+      await tester.tap(find.byTooltip('Send a GIF or sticker'));
+      await tester.pumpAndSettle();
+      expect(find.text('Search KLIPY'), findsOneWidget, reason: 'KLIPY requires this placeholder');
+      expect(find.text('Powered by KLIPY'), findsOneWidget);
+      expect(find.bySemanticsLabel('Send gif: wave'), findsOneWidget);
+
+      await tester.tap(find.text('Stickers'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'fighting');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(http.requests.last.uri.queryParameters['q'], 'fighting');
+
+      await tester.tap(find.bySemanticsLabel('Send sticker: fighting'));
+      await tester.pumpAndSettle();
+
+      final sent = socket.emitted.lastWhere((e) => e.$1 == 'send_message_to_room').$2! as Map;
+      expect(sent['message'], 'Sticker');
+      expect((sent['attachment'] as Map)['slug'], 'fighting');
+      // The bubble is the sticker, not the word "Sticker".
+      expect(find.bySemanticsLabel(RegExp('Sticker: fighting')), findsOneWidget);
+      expect(http.requests.any((r) => r.method == 'POST'), isTrue);
+    });
+
+    testWidgets('KLIPY down: the picker says so and offers a retry', (tester) async {
+      final http = FakeHttp({});
+      await openRoom(tester, const [], klipy: klipy(http));
+
+      await tester.tap(find.byTooltip('Send a GIF or sticker'));
+      await tester.pumpAndSettle();
+      expect(find.text('Couldn’t reach KLIPY. Check your connection.'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+    });
+
+    testWidgets('a GIF from history shows as the image, and quotes say "GIF"', (tester) async {
+      await openRoom(tester, [
+        RoomMessage.fromJson({
+          'id': 'g1',
+          'content': 'GIF',
+          'createdAt': '2026-10-14T09:05:00Z',
+          'author': {'id': 'u2', 'username': 'jiwoo'},
+          'attachment': {
+            'provider': 'klipy',
+            'kind': 'gif',
+            'slug': 'wave',
+            'url': 'https://static.klipy.com/wave/md.webp',
+            'width': 320,
+            'height': 180,
+            'title': 'wave',
+          },
+        }),
+      ]);
+      expect(find.bySemanticsLabel(RegExp('GIF: wave')), findsOneWidget);
+      expect(find.text('Translate'), findsNothing);
+
+      await tester.longPress(find.byType(KlipyMessageBubble));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reply'));
+      await tester.pumpAndSettle();
+      expect(find.text('Replying to jiwoo'), findsOneWidget);
+      expect(find.text('GIF'), findsOneWidget);
+    });
   });
 
   testWidgets('someone else’s message offers Report; yours doesn’t', (tester) async {

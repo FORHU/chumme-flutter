@@ -1,6 +1,7 @@
 import '../../../core/api/avatar_url.dart';
 import '../../../core/api/json.dart';
 import '../../../core/auth/app_user.dart';
+import 'klipy_item.dart';
 
 /// Who wrote a message. RN `FeedUser` in `types/api.types.ts`.
 class MessageAuthor {
@@ -103,6 +104,69 @@ class VoiceNote {
       value is List ? value.whereType<num>().map((n) => n.toDouble()).toList() : const [];
 }
 
+/// One emoji on a message: how many people left it, and who.
+class MessageReaction {
+  const MessageReaction({required this.emoji, required this.userIds});
+
+  final String emoji;
+  final List<String> userIds;
+
+  int get count => userIds.length;
+
+  bool by(String userId) => userIds.contains(userId);
+
+  /// Reads both server shapes, keeping the order emojis first appeared in:
+  /// - socket `message_reaction_updated`: `[{emoji, count, userIds}]`
+  /// - REST history: one row per reaction, `[{emoji, userId, user}]`
+  static List<MessageReaction> listFromJson(Object? value) {
+    if (value is! List) return const [];
+    final byEmoji = <String, List<String>>{};
+    for (final item in value.whereType<Map<Object?, Object?>>()) {
+      final emoji = item['emoji'];
+      if (emoji is! String || emoji.isEmpty) continue;
+      final users = byEmoji.putIfAbsent(emoji, () => []);
+      final ids = item['userIds'];
+      final user = item['user'];
+      final single = item['userId'] ?? (user is Map ? user['id'] : null);
+      for (final id in [if (ids is List) ...ids, ?single]) {
+        final s = id.toString();
+        if (!users.contains(s)) users.add(s);
+      }
+    }
+    return [
+      for (final MapEntry(:key, :value) in byEmoji.entries)
+        if (value.isNotEmpty) MessageReaction(emoji: key, userIds: List.unmodifiable(value)),
+    ];
+  }
+
+  /// [reactions] with [userId]'s [emoji] added, or removed if it was there.
+  /// What the server will do, applied ahead of its answer.
+  static List<MessageReaction> toggled(
+    List<MessageReaction> reactions,
+    String emoji,
+    String userId,
+  ) {
+    final i = reactions.indexWhere((r) => r.emoji == emoji);
+    if (i == -1) {
+      return [
+        ...reactions,
+        MessageReaction(emoji: emoji, userIds: [userId]),
+      ];
+    }
+    final r = reactions[i];
+    final users = r.by(userId)
+        ? r.userIds.where((id) => id != userId).toList()
+        : [...r.userIds, userId];
+    return [
+      for (var j = 0; j < reactions.length; j++)
+        if (j != i)
+          reactions[j]
+        else if (users.isNotEmpty)
+          MessageReaction(emoji: emoji, userIds: users),
+    ];
+  }
+}
+
 /// One chat message in a Circle room. RN `Message` in `types/api.types.ts`.
 ///
 /// The same parser reads REST history and socket broadcasts. A broadcast is
@@ -120,6 +184,8 @@ class RoomMessage {
     this.replyCount = 0,
     this.voiceNote,
     this.videoNote,
+    this.attachment,
+    this.reactions = const [],
     this.isOptimistic = false,
   });
 
@@ -141,6 +207,8 @@ class RoomMessage {
       replyCount: count is Map && count['replies'] is num ? (count['replies'] as num).toInt() : 0,
       voiceNote: VoiceNote.fromMessageJson(json),
       videoNote: VideoNote.fromMessageJson(json),
+      attachment: KlipyItem.fromAttachment(json['attachment']),
+      reactions: MessageReaction.listFromJson(json['reactions']),
     );
   }
 
@@ -152,6 +220,7 @@ class RoomMessage {
     RoomMessage? parent,
     VoiceNote? voiceNote,
     VideoNote? videoNote,
+    KlipyItem? attachment,
   }) => RoomMessage(
     id: _localId(),
     content: content,
@@ -162,6 +231,7 @@ class RoomMessage {
     parentMessage: parent,
     voiceNote: voiceNote,
     videoNote: videoNote,
+    attachment: attachment,
     isOptimistic: true,
   );
 
@@ -175,6 +245,12 @@ class RoomMessage {
   final int replyCount;
   final VoiceNote? voiceNote;
   final VideoNote? videoNote;
+
+  /// A GIF or sticker from KLIPY. [content] is then just "GIF" / "Sticker".
+  final KlipyItem? attachment;
+
+  /// In the order each emoji was first used.
+  final List<MessageReaction> reactions;
 
   /// Sent from this device and not yet echoed back by the server.
   final bool isOptimistic;
@@ -196,7 +272,9 @@ class RoomMessage {
   }
 
   /// One-line text for quotes and previews.
-  String get preview => content.isNotEmpty
+  String get preview => attachment != null
+      ? attachment!.kind.label
+      : content.isNotEmpty
       ? content
       : videoNote != null
       ? 'Video message'
@@ -210,7 +288,11 @@ class RoomMessage {
 
   static const _keep = Object();
 
-  RoomMessage copyWith({Object? parentMessage = _keep, int? replyCount}) => RoomMessage(
+  RoomMessage copyWith({
+    Object? parentMessage = _keep,
+    int? replyCount,
+    List<MessageReaction>? reactions,
+  }) => RoomMessage(
     id: id,
     content: content,
     createdAt: createdAt,
@@ -223,6 +305,8 @@ class RoomMessage {
     replyCount: replyCount ?? this.replyCount,
     voiceNote: voiceNote,
     videoNote: videoNote,
+    attachment: attachment,
+    reactions: reactions ?? this.reactions,
     isOptimistic: isOptimistic,
   );
 

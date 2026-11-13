@@ -95,6 +95,7 @@ class _ThreadSheet extends ConsumerWidget {
           message: parent,
           isOwn: parent.isFrom(currentUserId),
           onLongPress: onReply,
+          currentUserId: currentUserId,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(ChummeSpace.s4, ChummeSpace.s2, ChummeSpace.s4, 0),
@@ -118,6 +119,7 @@ class _ThreadSheet extends ConsumerWidget {
                 isOwn: items[i].isFrom(currentUserId),
                 startsRun: !items[i].continues(i > 0 ? items[i - 1] : null),
                 onLongPress: onReply,
+                currentUserId: currentUserId,
               ),
             ),
             AsyncError(:final error) => centered(

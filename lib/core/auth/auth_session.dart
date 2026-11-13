@@ -4,6 +4,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import '../api/api_exception.dart';
 import '../api/json.dart';
 import '../logging/logger.dart';
+import '../push/push_notifications.dart';
 import '../socket/socket_service.dart';
 import '../storage/token_storage.dart';
 import 'app_user.dart';
@@ -144,6 +145,8 @@ class AuthSession extends Notifier<AuthState> {
 
   /// User-initiated logout: revoke the refresh token (best effort), then clear.
   Future<void> signOut() async {
+    // While the session still works: the call needs it.
+    await ref.read(pushNotificationsProvider).unregister();
     try {
       final refreshToken = await _storage.readRefreshToken();
       if (refreshToken != null) await _api.logout(refreshToken);

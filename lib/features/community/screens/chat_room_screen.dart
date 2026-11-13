@@ -7,10 +7,12 @@ import '../../../app/router.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/dialogs.dart';
+import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../moderation/data/moderation_models.dart';
 import '../data/chat_languages.dart';
+import '../data/klipy_repository.dart';
 import '../providers/chat_language_provider.dart';
 import '../providers/chat_room_controller.dart';
 import '../providers/circle_actions.dart';
@@ -129,6 +131,16 @@ class ChatRoomScreen extends ConsumerWidget {
               onUnpin: (id) => ref.read(pinnedMessagesProvider.notifier).unpin(roomId, id),
               onViewProfile: (author) =>
                   context.push(Routes.userLocation(author.id, username: author.username)),
+              onToggleReaction: (m, emoji) {
+                final problem = controller.toggleReaction(
+                  m,
+                  emoji,
+                  onRefused: (reason) {
+                    if (context.mounted) showChummeToast(context, reason);
+                  },
+                );
+                if (problem != null) showChummeToast(context, problem);
+              },
               onReport: (m) => context.push(
                 Routes.reportLocation(
                   targetType: ReportTargetType.message,
@@ -214,6 +226,9 @@ class ChatRoomScreen extends ConsumerWidget {
                   onSendVideo: controller.sendVideo,
                   replyingTo: room.replyingTo,
                   onCancelReply: controller.cancelReply,
+                  onSendKlipy: ref.watch(klipyRepositoryProvider).isEnabled
+                      ? (pick) => controller.sendKlipy(pick.item, query: pick.query)
+                      : null,
                 ),
               ),
             ),

@@ -6,7 +6,9 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'app/app.dart';
 import 'app/env.dart';
+import 'app/licenses.dart';
 import 'core/logging/redact.dart';
+import 'core/push/push_notifications.dart';
 import 'features/collab/providers/media_controls.dart';
 import 'features/collab/providers/player_controller.dart';
 import 'features/settings/data/app_version.dart';
@@ -16,6 +18,8 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
   Env.assertConfigured();
   if (Env.mapboxToken.isNotEmpty) MapboxOptions.setAccessToken(Env.mapboxToken);
+  registerThirdPartyLicenses();
+  await initPushFirebase();
 
   // Before the first frame: Android can also start the app here, with no
   // screen, when a headset button wakes the music service.

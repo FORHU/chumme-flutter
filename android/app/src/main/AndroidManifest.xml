@@ -67,6 +67,12 @@
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
         </receiver>
+        <!-- Push alerts that arrive while the app is closed land in this
+             channel. lib/core/push/push_notifications.dart creates it; the
+             API (push.service.ts ANDROID_CHANNEL_ID) sends to the same id. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="chumme_default" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

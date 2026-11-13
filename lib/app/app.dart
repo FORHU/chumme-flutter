@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/push/push_notifications.dart';
 import '../ds/chumme_theme.dart';
 import 'deep_links.dart';
 import 'keyboard_dismiss.dart';
@@ -31,6 +32,8 @@ class ChummeApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Listens for shared links from launch on.
     ref.watch(deepLinksProvider);
+    // Registers for push and opens tapped alerts.
+    ref.watch(pushNotificationsProvider);
     return MaterialApp.router(
       title: 'Chumme',
       debugShowCheckedModeBanner: false,

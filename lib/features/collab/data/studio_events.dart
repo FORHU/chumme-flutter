@@ -21,6 +21,7 @@ abstract final class StudioEvents {
   static const discardTakes = 'discard_takes';
   static const deleteTake = 'delete_take';
   static const seekTrack = 'seek_track';
+  static const selectSong = 'select_song';
   static const queueSong = 'queue_song';
   static const removeQueuedSong = 'remove_queued_song';
   static const playNextSong = 'play_next_song';
