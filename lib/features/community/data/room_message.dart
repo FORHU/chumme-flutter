@@ -36,21 +36,30 @@ class MessageAuthor {
 
 /// An uploaded video attached to a message.
 class VideoNote {
-  const VideoNote({required this.duration, this.videoUrl});
+  const VideoNote({required this.duration, this.videoUrl, this.posterUrl, this.aspectRatio});
 
   /// Seconds.
   final double duration;
   final String? videoUrl;
 
+  /// A still the server took from the video, shown until it plays. Null on
+  /// videos sent before posters existed, and while ours is still sending.
+  final String? posterUrl;
+
+  /// Width over height, the right way up. Null when the server didn't say.
+  final double? aspectRatio;
+
   /// Takes the frontend shape (`videoNote`) or the raw DB shape
-  /// (`videoMessage: { fileUrl, metaData: { duration } }`), mirroring
-  /// [VoiceNote.fromMessageJson].
+  /// (`videoMessage: { fileUrl, metaData: { duration, posterUrl, width, height } }`),
+  /// mirroring [VoiceNote.fromMessageJson].
   static VideoNote? fromMessageJson(Json json) {
     final note = json['videoNote'];
     if (note is Map) {
       return VideoNote(
         duration: VoiceNote._number(note['duration']),
         videoUrl: note['videoUrl'] as String?,
+        posterUrl: _nonEmpty(note['posterUrl']),
+        aspectRatio: _ratio(note['width'], note['height']),
       );
     }
     final raw = json['videoMessage'];
@@ -59,10 +68,17 @@ class VideoNote {
       return VideoNote(
         duration: VoiceNote._number(meta['duration']),
         videoUrl: raw['fileUrl'] as String?,
+        posterUrl: _nonEmpty(meta['posterUrl']),
+        aspectRatio: _ratio(meta['width'], meta['height']),
       );
     }
     return null;
   }
+
+  static String? _nonEmpty(Object? value) => value is String && value.isNotEmpty ? value : null;
+
+  static double? _ratio(Object? width, Object? height) =>
+      width is num && height is num && width > 0 && height > 0 ? width / height : null;
 }
 
 /// A voice note attached to a message.

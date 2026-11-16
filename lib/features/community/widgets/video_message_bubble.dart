@@ -45,12 +45,22 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
   bool _inFullscreen = false;
   Future<void>? _preload;
 
+  /// It has played at least once. Until then the poster covers the player,
+  /// which on Android can sit black before the first play.
+  bool _started = false;
+
+  bool get _hasPoster => widget.note.posterUrl != null;
+
   @override
   void initState() {
     super.initState();
-    // Load up front (without playing) to learn the video's shape and show its
-    // first frame. A failure here stays quiet; tapping retries.
-    if ((widget.note.videoUrl ?? '').isNotEmpty) _preload = _load(play: false);
+    // With no poster, load up front (without playing) to learn the video's
+    // shape and show its first frame. A failure here stays quiet; tapping
+    // retries. With one, wait for the tap: a player per bubble is heavy, and
+    // a phone runs out of video decoders with a few in view.
+    if ((widget.note.videoUrl ?? '').isNotEmpty && !_hasPoster) {
+      _preload = _load(play: false);
+    }
   }
 
   @override
@@ -147,7 +157,10 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
       return;
     }
     if (value.isPlaying != _playing) {
-      setState(() => _playing = value.isPlaying);
+      setState(() {
+        _playing = value.isPlaying;
+        if (value.isPlaying) _started = true;
+      });
       showControls(playing: value.isPlaying);
       if (!value.isPlaying) ref.read(inlineVideoProvider.notifier).stop(widget.messageId);
     }
@@ -186,7 +199,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
   double get _aspectRatio {
     final loaded = _controller?.value.aspectRatio;
     if (loaded != null && loaded > 0) return loaded;
-    return _aspectRatios[widget.note.videoUrl] ?? 16 / 9;
+    return widget.note.aspectRatio ?? _aspectRatios[widget.note.videoUrl] ?? 16 / 9;
   }
 
   @override
@@ -245,6 +258,16 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
                       fit: StackFit.expand,
                       children: [
                         if (_controller case final controller?) VideoPlayer(controller),
+                        if (widget.note.posterUrl case final poster? when !_started && !_failed)
+                          Image.network(
+                            poster,
+                            fit: BoxFit.cover,
+                            gaplessPlayback: true,
+                            excludeFromSemantics: true,
+                            // A poster that won't load leaves the plain black
+                            // box, which still plays on tap.
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
                         _centerOverlay(context, atEnd: atEnd),
                         if (!_loading && !_failed)
                           Positioned(
