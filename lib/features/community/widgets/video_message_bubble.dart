@@ -136,7 +136,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
       return;
     }
 
-    if (controller.value.aspectRatio > 0) _aspectRatios[url] = controller.value.aspectRatio;
+    if (controller.value.displayAspectRatio case final ratio?) _aspectRatios[url] = ratio;
     controller.addListener(_onValue);
     setState(() {
       _controller = controller;
@@ -196,11 +196,14 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
     showControls(playing: _playing);
   }
 
-  double get _aspectRatio {
-    final loaded = _controller?.value.aspectRatio;
-    if (loaded != null && loaded > 0) return loaded;
-    return widget.note.aspectRatio ?? _aspectRatios[widget.note.videoUrl] ?? 16 / 9;
-  }
+  /// The server's shape comes first: it is measured from a frame with any
+  /// black bars baked into the file left out, which the player can't know.
+  /// Older videos have none, so the player's shape, turned upright, is next.
+  double get _aspectRatio =>
+      widget.note.aspectRatio ??
+      _controller?.value.displayAspectRatio ??
+      _aspectRatios[widget.note.videoUrl] ??
+      16 / 9;
 
   @override
   Widget build(BuildContext context) {
@@ -257,7 +260,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (_controller case final controller?) VideoPlayer(controller),
+                        if (_controller case final controller?) _CoverVideo(controller),
                         if (widget.note.posterUrl case final poster? when !_started && !_failed)
                           Image.network(
                             poster,
@@ -366,5 +369,33 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
   static String _format(Duration d) {
     final s = d.inSeconds;
     return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+}
+
+/// The video filling the bubble edge to edge. When the bubble is the shape
+/// of the picture inside a letterboxed or pillarboxed file, the centred
+/// picture fills it and the black bars fall outside and are clipped. When the
+/// shapes match, nothing is cut.
+class _CoverVideo extends StatelessWidget {
+  const _CoverVideo(this.controller);
+
+  final VideoPlayerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: controller,
+      builder: (context, value, child) {
+        final size = value.displaySize;
+        if (size.isEmpty) return child!;
+        return ClipRect(
+          child: FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox.fromSize(size: size, child: child),
+          ),
+        );
+      },
+      child: VideoPlayer(controller),
+    );
   }
 }

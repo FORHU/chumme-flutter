@@ -22,7 +22,12 @@ void main() {
       final note = VideoNote.fromMessageJson({
         'videoMessage': {
           'fileUrl': 'https://cdn/v.mp4',
-          'metaData': {'duration': 5, 'posterUrl': 'https://cdn/p.jpg', 'width': 640, 'height': 360},
+          'metaData': {
+            'duration': 5,
+            'posterUrl': 'https://cdn/p.jpg',
+            'width': 640,
+            'height': 360,
+          },
         },
       })!;
       expect(note.videoUrl, 'https://cdn/v.mp4');

@@ -102,7 +102,7 @@ class _VideoFullscreenPageState extends ConsumerState<VideoFullscreenPage> with 
                 children: [
                   Center(
                     child: AspectRatio(
-                      aspectRatio: value.aspectRatio,
+                      aspectRatio: value.displayAspectRatio ?? value.aspectRatio,
                       child: VideoPlayer(widget.controller),
                     ),
                   ),
