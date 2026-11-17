@@ -27,6 +27,7 @@ Future<MessageAction?> showMessageActions(
   required bool isPinned,
   bool canViewProfile = false,
   bool canReport = false,
+  bool canDelete = false,
   ValueChanged<String>? onReact,
   Set<String> myReactions = const {},
 }) {
@@ -142,6 +143,16 @@ class _QuickReaction extends StatelessWidget {
     );
   }
 }
+
+/// Deleting is permanent. The server has no message-deleted event, so other
+/// members keep seeing it until their next history load.
+Future<bool> confirmDeleteMessage(BuildContext context) => showChummeConfirm(
+  context,
+  title: 'Delete message?',
+  message: 'This will remove it for everyone. This action cannot be undone.',
+  confirmLabel: 'Delete',
+  destructive: true,
+);
 
 /// A stray tap on the banner's close button would take an announcement away
 /// from the whole Circle, so it asks first.

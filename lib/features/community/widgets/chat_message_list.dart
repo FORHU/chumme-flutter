@@ -35,6 +35,7 @@ class ChatMessageList extends StatefulWidget {
     this.onViewProfile,
     this.onReport,
     this.onToggleReaction,
+    this.onDelete,
   });
 
   /// Oldest first.
@@ -59,6 +60,9 @@ class ChatMessageList extends StatefulWidget {
   /// Adding or removing your emoji on a message, from the menu's quick
   /// reactions or a chip under the bubble. Null hides reacting.
   final void Function(RoomMessage message, String emoji)? onToggleReaction;
+
+  /// "Delete" on your own message. The list asks for confirmation first.
+  final Future<void> Function(RoomMessage)? onDelete;
 
   @override
   State<ChatMessageList> createState() => _ChatMessageListState();
@@ -185,6 +189,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
       isPinned: isPinned,
       canViewProfile: !isOwn && widget.onViewProfile != null && _hasProfile(author),
       canReport: !isOwn && widget.onReport != null,
+      canDelete: isOwn && !message.isLocal && widget.onDelete != null,
       onReact: widget.onToggleReaction == null
           ? null
           : (emoji) => widget.onToggleReaction!(message, emoji),
