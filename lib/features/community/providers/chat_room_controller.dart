@@ -311,7 +311,11 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       content: _videoContent,
       me: ref.read(currentUserProvider),
       parent: parent,
-      videoNote: VideoNote(duration: duration.toDouble(), videoUrl: fileUrl),
+      videoNote: VideoNote(
+        duration: duration.toDouble(),
+        videoUrl: fileUrl,
+        aspectRatio: video.aspectRatio,
+      ),
     );
     state = state.copyWith(messages: [...state.messages, optimistic], replyingTo: null);
     _socket.sendMessage(
@@ -390,6 +394,19 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     if (me != null && message.isFrom(me)) {
       final i = messages.indexWhere((m) => m.isOptimistic);
       if (i != -1) {
+        // The server's shape needs its poster; without one, keep ours.
+        final sent = messages[i].videoNote;
+        final echoed = message.videoNote;
+        if (echoed != null && echoed.aspectRatio == null && sent?.aspectRatio != null) {
+          message = message.copyWith(
+            videoNote: VideoNote(
+              duration: echoed.duration,
+              videoUrl: echoed.videoUrl,
+              posterUrl: echoed.posterUrl,
+              aspectRatio: sent!.aspectRatio,
+            ),
+          );
+        }
         state = state.copyWith(messages: [...messages]..[i] = message);
         return;
       }

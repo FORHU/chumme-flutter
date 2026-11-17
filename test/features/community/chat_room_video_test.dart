@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:chumme/core/api/api_exception.dart';
+import 'package:chumme/core/api/json.dart';
 import 'package:chumme/core/auth/app_user.dart';
 import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/core/files/device_files.dart';
@@ -100,6 +101,52 @@ void main() {
     final messages = state().messages;
     expect(messages.map((m) => m.id), ['m1']);
     expect(messages.single.videoNote!.videoUrl, 'https://cdn.test/videos/clip.mp4');
+  });
+
+  group('a portrait clip', () {
+    final portrait = PickedVideo(
+      file: File('/tmp/clip.mp4'),
+      contentType: 'video/mp4',
+      duration: const Duration(seconds: 12),
+      aspectRatio: 9 / 16,
+    );
+    Json echo(Json meta) => {
+      'id': 'm1',
+      'room_id': 'r1',
+      'content': 'Video Message',
+      'authorId': 'me',
+      'videoMessage': {
+        'fileUrl': 'https://cdn.test/videos/clip.mp4',
+        'metaData': {'duration': 12, ...meta},
+      },
+    };
+
+    test('is tall from the moment it is sent', () async {
+      await controller().sendVideo(portrait);
+
+      expect(state().messages.single.videoNote!.aspectRatio, 9 / 16);
+    });
+
+    test('stays tall when the echo has no poster to measure', () async {
+      await controller().sendVideo(portrait);
+      socket.fire('send_message_to_room', echo({}));
+
+      final note = state().messages.single.videoNote!;
+      expect(state().messages.single.id, 'm1');
+      expect(note.aspectRatio, 9 / 16);
+    });
+
+    test("takes the server's shape when it has one", () async {
+      await controller().sendVideo(portrait);
+      socket.fire(
+        'send_message_to_room',
+        echo({'posterUrl': 'https://cdn.test/p.jpg', 'width': 720, 'height': 1080}),
+      );
+
+      final note = state().messages.single.videoNote!;
+      expect(note.aspectRatio, 720 / 1080);
+      expect(note.posterUrl, 'https://cdn.test/p.jpg');
+    });
   });
 
   test('a pending reply is used, and cleared', () async {

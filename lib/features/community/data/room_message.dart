@@ -308,6 +308,7 @@ class RoomMessage {
     Object? parentMessage = _keep,
     int? replyCount,
     List<MessageReaction>? reactions,
+    VideoNote? videoNote,
   }) => RoomMessage(
     id: id,
     content: content,
@@ -320,7 +321,7 @@ class RoomMessage {
         : parentMessage as RoomMessage?,
     replyCount: replyCount ?? this.replyCount,
     voiceNote: voiceNote,
-    videoNote: videoNote,
+    videoNote: videoNote ?? this.videoNote,
     attachment: attachment,
     reactions: reactions ?? this.reactions,
     isOptimistic: isOptimistic,
