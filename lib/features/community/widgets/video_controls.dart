@@ -5,12 +5,15 @@ import 'package:video_player/video_player.dart';
 
 import '../../../ds/tokens.dart';
 
-/// The video's shape as it appears on screen. On some Android versions the
-/// player reports the stored pixel size of a phone clip (landscape) plus a
-/// quarter-turn [VideoPlayerValue.rotationCorrection] that [VideoPlayer]
-/// applies inside its box, so the box itself has to be the turned shape.
+/// The video's shape as it appears on screen.
+///
+/// [VideoPlayerValue.size] already is that shape: for a portrait phone clip,
+/// stored landscape with a quarter-turn flag, video_player_android reports
+/// the upright size. [VideoPlayerValue.rotationCorrection] only says how far
+/// [VideoPlayer] turns the picture inside its box, so it must not flip the
+/// size again (that turned portrait clips landscape).
 extension VideoDisplayShape on VideoPlayerValue {
-  Size get displaySize => rotationCorrection % 180 == 90 ? size.flipped : size;
+  Size get displaySize => size;
 
   /// Width over height on screen, or null before the size is known.
   double? get displayAspectRatio {

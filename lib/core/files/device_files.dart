@@ -95,9 +95,11 @@ class PickedVideo {
 }
 
 /// [value]'s on-screen shape. Phone clips are often stored landscape with a
-/// quarter-turn flag, which the player reports as [VideoPlayerValue.rotationCorrection].
+/// quarter-turn flag; the player's [VideoPlayerValue.size] is already the
+/// upright shape, and [VideoPlayerValue.rotationCorrection] only turns the
+/// picture inside it, so it isn't applied here.
 double? uprightAspectRatio(VideoPlayerValue value) {
-  final size = value.rotationCorrection % 180 == 90 ? value.size.flipped : value.size;
+  final size = value.size;
   return size.width > 0 && size.height > 0 ? size.width / size.height : null;
 }
 
