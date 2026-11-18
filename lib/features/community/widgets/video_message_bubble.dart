@@ -10,10 +10,16 @@ import '../data/room_message.dart';
 import '../providers/inline_video.dart';
 import 'video_controls.dart';
 import 'video_fullscreen_page.dart';
+import 'viewport_visibility.dart';
 
-/// An uploaded video in a chat bubble, sized to the video's own shape. Tap to
-/// play or pause; it doesn't autoplay, and only one video in the room plays at
-/// a time. While it plays the controls fade out until the video is tapped.
+/// An uploaded video in a chat bubble, sized to the video's own shape.
+///
+/// The most visible video on screen autoplays muted and on a loop (see
+/// [videoAutoplayProvider]), and pauses once scrolled away. A tap on an
+/// autoplaying video turns the sound on and plays it properly; after that a
+/// tap plays or pauses. Only one video in the room plays at a time, and an
+/// autoplaying one gives way to any video someone starts. While it plays the
+/// controls fade out until the video is tapped.
 class VideoMessageBubble extends ConsumerStatefulWidget {
   const VideoMessageBubble({
     super.key,
@@ -51,6 +57,87 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
 
   bool get _hasPoster => widget.note.posterUrl != null;
 
+  /// Playing muted on its own, not because someone pressed play.
+  bool _autoplaying = false;
+
+  /// Paused by hand while in view: autoplay leaves it alone until it has
+  /// been scrolled away and back.
+  bool _heldByUser = false;
+
+  /// Its player wouldn't load for autoplay; don't keep trying on every frame.
+  bool _autoplayGaveUp = false;
+
+  late final VideoAutoplay _autoplay = ref.read(videoAutoplayProvider.notifier);
+
+  void _onVisibility(double fraction) {
+    if (fraction < autoplayVisibleFraction) _heldByUser = false;
+    _autoplay.report(widget.messageId, fraction);
+  }
+
+  /// Whether this bubble should be autoplaying right now.
+  bool get _wantsAutoplay {
+    final inline = ref.read(inlineVideoProvider);
+    return ref.read(videoAutoplayProvider) == widget.messageId &&
+        !ref.read(inlineVideoSilencedProvider) &&
+        (inline == null || inline == widget.messageId) &&
+        !_heldByUser &&
+        !_autoplayGaveUp &&
+        !_failed &&
+        !_inFullscreen &&
+        // Reduce-motion users get still videos.
+        !MediaQuery.disableAnimationsOf(context) &&
+        (widget.note.videoUrl ?? '').isNotEmpty;
+  }
+
+  /// Starts or stops the muted autoplay to match [_wantsAutoplay]. Runs after
+  /// the frame, as it can load a player.
+  Future<void> _syncAutoplay() async {
+    if (!mounted || _loading) return;
+    final wants = _wantsAutoplay;
+    if (wants && !_playing && !_autoplaying) {
+      _autoplaying = true;
+      if (_controller == null) {
+        // Shared with a tap that lands meanwhile, which then takes over.
+        await (_preload ??= _load(play: false));
+        if (!mounted) return;
+      }
+      final controller = _controller;
+      // A player that won't load isn't retried by autoplay; a tap still can.
+      if (controller == null) _autoplayGaveUp = true;
+      // Things may have moved on while the player loaded.
+      if (controller == null || !_wantsAutoplay || !_autoplaying) {
+        _autoplaying = false;
+        return;
+      }
+      await controller.setVolume(0);
+      await controller.setLooping(true);
+      if (controller.value.position >= controller.value.duration) {
+        await controller.seekTo(Duration.zero);
+      }
+      await controller.play();
+      if (mounted) setState(() {});
+    } else if (!wants && _autoplaying) {
+      _autoplaying = false;
+      await _controller?.pause();
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// An autoplaying video the viewer tapped: sound on, play it for real.
+  Future<void> _takeOver() async {
+    final controller = _controller;
+    _autoplaying = false;
+    if (controller == null) return;
+    ref.read(inlineVideoProvider.notifier).play(widget.messageId);
+    await controller.setLooping(false);
+    await controller.setVolume(1);
+    if (!controller.value.isPlaying) await controller.play();
+    if (mounted) {
+      setState(() {});
+      showControls(playing: true);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -65,6 +152,16 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
 
   @override
   void dispose() {
+    // Not during the tree's teardown: providers can't change mid-build.
+    final autoplay = _autoplay;
+    final id = widget.messageId;
+    Future.microtask(() {
+      try {
+        autoplay.report(id, 0);
+      } catch (_) {
+        // The room went away with this bubble.
+      }
+    });
     _controller?.removeListener(_onValue);
     // The fullscreen page still holds it; it's disposed when that closes.
     if (!_inFullscreen) _controller?.dispose();
@@ -87,10 +184,17 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
       await _load(play: true);
       return;
     }
+    if (_autoplaying) {
+      await _takeOver();
+      return;
+    }
     if (controller.value.isPlaying) {
+      _heldByUser = true;
       await _pause();
       return;
     }
+    await controller.setLooping(false);
+    await controller.setVolume(1);
     if (controller.value.position >= controller.value.duration) {
       await controller.seekTo(Duration.zero);
     }
@@ -99,7 +203,9 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
   }
 
   void _onTap() {
-    if (_playing && !controlsVisible) {
+    if (_autoplaying && _controller != null) {
+      _takeOver();
+    } else if (_playing && !controlsVisible) {
       showControls(playing: true);
     } else {
       _toggle();
@@ -185,6 +291,8 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
   Future<void> _openFullscreen() async {
     final controller = _controller;
     if (controller == null) return;
+    if (_autoplaying) await _takeOver();
+    if (!mounted) return;
     _inFullscreen = true;
     await VideoFullscreenPage.open(context, messageId: widget.messageId, controller: controller);
     _inFullscreen = false;
@@ -217,6 +325,11 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
     ref.listen<bool>(inlineVideoSilencedProvider, (previous, next) {
       if (next && _playing) _pause();
     });
+    // Any of these can start or stop the muted autoplay.
+    ref.watch(videoAutoplayProvider);
+    ref.watch(inlineVideoProvider);
+    ref.watch(inlineVideoSilencedProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncAutoplay());
 
     final atEnd =
         _controller != null &&
@@ -224,6 +337,8 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
         _controller!.value.position > Duration.zero;
     final label = _failed
         ? 'Video message, ${_format(duration)}, unavailable'
+        : _autoplaying
+        ? 'Play video message with sound, ${_format(duration)}'
         : _playing
         ? 'Pause video message'
         : atEnd
@@ -232,84 +347,106 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
 
     // Wide videos take the full width; tall ones are capped in height and
     // narrow to keep their shape.
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: _maxWidth, maxHeight: _maxHeight),
-      child: AspectRatio(
-        aspectRatio: _aspectRatio,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: ChummePalette.black,
-            borderRadius: BorderRadius.circular(ChummeRadius.md),
-            border: Border.all(
-              color: (widget.isOwn ? c.brandPrimary : c.hairlineLight).withValues(alpha: 0.5),
+    return ViewportVisibility(
+      onChanged: _onVisibility,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _maxWidth, maxHeight: _maxHeight),
+        child: AspectRatio(
+          aspectRatio: _aspectRatio,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: ChummePalette.black,
+              borderRadius: BorderRadius.circular(ChummeRadius.md),
+              border: Border.all(
+                color: (widget.isOwn ? c.brandPrimary : c.hairlineLight).withValues(alpha: 0.5),
+              ),
             ),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(ChummeRadius.md),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Semantics(
-                  button: canPlay,
-                  label: label,
-                  excludeSemantics: true,
-                  onTap: canPlay ? _toggle : null,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: canPlay ? _onTap : null,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (_controller case final controller?) _CoverVideo(controller),
-                        if (widget.note.posterUrl case final poster? when !_started && !_failed)
-                          Image.network(
-                            poster,
-                            fit: BoxFit.cover,
-                            gaplessPlayback: true,
-                            excludeFromSemantics: true,
-                            // A poster that won't load leaves the plain black
-                            // box, which still plays on tap.
-                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                          ),
-                        _centerOverlay(context, atEnd: atEnd),
-                        if (!_loading && !_failed)
-                          Positioned(
-                            right: 8,
-                            bottom: 8,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: ChummePalette.black.withValues(alpha: 0.65),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                _format(duration),
-                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(ChummeRadius.md),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Semantics(
+                    button: canPlay,
+                    label: label,
+                    excludeSemantics: true,
+                    onTap: canPlay ? _toggle : null,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: canPlay ? _onTap : null,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (_controller case final controller?) _CoverVideo(controller),
+                          if (widget.note.posterUrl case final poster? when !_started && !_failed)
+                            Image.network(
+                              poster,
+                              fit: BoxFit.cover,
+                              gaplessPlayback: true,
+                              excludeFromSemantics: true,
+                              // A poster that won't load leaves the plain black
+                              // box, which still plays on tap.
+                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                            ),
+                          _centerOverlay(context, atEnd: atEnd),
+                          // Autoplay is silent; this says so, and that a tap
+                          // brings the sound.
+                          if (_autoplaying && _playing)
+                            Positioned(
+                              left: 8,
+                              bottom: 8,
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: ChummePalette.black.withValues(alpha: 0.65),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  PhosphorIconsFill.speakerSlash,
+                                  size: 14,
                                   color: ChummePalette.white,
-                                  letterSpacing: 0,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
                                 ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (_controller != null && !_failed)
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    child: FadingControls(
-                      visible: controlsVisible,
-                      child: VideoOverlayButton(
-                        icon: PhosphorIconsBold.cornersOut,
-                        label: 'Full screen',
-                        onPressed: _openFullscreen,
+                          if (!_loading && !_failed)
+                            Positioned(
+                              right: 8,
+                              bottom: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: ChummePalette.black.withValues(alpha: 0.65),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  _format(duration),
+                                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: ChummePalette.white,
+                                    letterSpacing: 0,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
-              ],
+                  if (_controller != null && !_failed)
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: FadingControls(
+                        visible: controlsVisible,
+                        child: VideoOverlayButton(
+                          icon: PhosphorIconsBold.cornersOut,
+                          label: 'Full screen',
+                          onPressed: _openFullscreen,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

@@ -5,6 +5,7 @@ import '../../../ds/chumme_theme.dart';
 import '../../../ds/dates.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
+import '../data/link_preview.dart';
 import '../data/room_message.dart';
 import 'link_preview/message_body.dart';
 import 'klipy_message_bubble.dart';
@@ -89,12 +90,27 @@ class ChatMessageBubble extends StatelessWidget {
         : () => onPressAuthor!(author);
 
     final attachment = message.attachment;
+    // A message that is nothing but a video link is shown as the video, like
+    // an uploaded one: no text bubble wrapped around the preview card.
+    final linkOnly =
+        attachment == null &&
+        videoNote == null &&
+        voiceNote == null &&
+        findPreviewableLink(message.content) == message.content.trim();
     final Widget body = attachment != null
         ? KlipyMessageBubble(item: attachment, onLongPress: longPress)
         : videoNote != null
         ? VideoMessageBubble(messageId: message.id, note: videoNote, isOwn: isOwn)
         : voiceNote != null
         ? VoiceMessageBubble(messageId: message.id, note: voiceNote, isOwn: isOwn)
+        : linkOnly
+        ? MessageBody(
+            messageId: message.id,
+            content: message.content,
+            isOwn: isOwn,
+            style: t.bodyMedium?.copyWith(color: textColor),
+            onLongPress: longPress,
+          )
         : DecoratedBox(
             decoration: BoxDecoration(
               color: isOwn ? c.brandPrimary : c.surfaceCardHover,
@@ -176,7 +192,11 @@ class ChatMessageBubble extends StatelessWidget {
                 ),
               body,
               // Translated only on tap, into the language picked in the header.
-              if (!isOwn && voiceNote == null && videoNote == null && attachment == null)
+              if (!isOwn &&
+                  voiceNote == null &&
+                  videoNote == null &&
+                  attachment == null &&
+                  !linkOnly)
                 MessageTranslationView(message: message),
               MessageReactions(
                 reactions: message.reactions,

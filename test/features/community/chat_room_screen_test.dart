@@ -284,7 +284,11 @@ void main() {
               'title': s,
               'file': {
                 'md': {
-                  'webp': {'url': 'https://static.klipy.com/$s/md.webp', 'width': 320, 'height': 180},
+                  'webp': {
+                    'url': 'https://static.klipy.com/$s/md.webp',
+                    'width': 320,
+                    'height': 180,
+                  },
                 },
               },
             },
@@ -829,6 +833,64 @@ void main() {
 
       expect(find.text('Choose an MP4 video.'), findsOneWidget);
       expect(uploads.uploads, isEmpty);
+    });
+
+    testWidgets('a clip over 30 seconds gets a dialog, and nothing is uploaded', (tester) async {
+      final picker = FakeVideoPicker(
+        result: PickedVideo(
+          file: File('/tmp/long.mp4'),
+          contentType: 'video/mp4',
+          duration: const Duration(seconds: 47, milliseconds: 200),
+        ),
+      );
+      final uploads = FakeFileUploadRepository();
+      await openRoom(
+        tester,
+        const [],
+        videoPicker: picker,
+        uploads: uploads,
+        communityAdminId: 'me',
+      );
+
+      await tester.tap(videoButton());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Video is too long'), findsOneWidget);
+      expect(find.textContaining('This video is 0:48 long'), findsOneWidget);
+      expect(find.textContaining('up to 30 seconds'), findsOneWidget);
+      expect(uploads.uploads, isEmpty);
+
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Video is too long'), findsNothing);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.ancestor(
+                of: find.byIcon(PhosphorIconsRegular.videoCamera),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+        reason: 'free to pick another',
+      );
+    });
+
+    testWidgets('a clip just over the limit still reads as over it', (tester) async {
+      final picker = FakeVideoPicker(
+        result: PickedVideo(
+          file: File('/tmp/long.mp4'),
+          contentType: 'video/mp4',
+          duration: const Duration(seconds: 30, milliseconds: 400),
+        ),
+      );
+      await openRoom(tester, const [], videoPicker: picker, communityAdminId: 'me');
+
+      await tester.tap(videoButton());
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('This video is 0:31 long'), findsOneWidget);
     });
   });
 

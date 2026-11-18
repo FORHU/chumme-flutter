@@ -224,6 +224,8 @@ class ChatRoomScreen extends ConsumerWidget {
                   onSend: controller.send,
                   onSendVoice: controller.sendVoice,
                   onSendVideo: controller.sendVideo,
+                  videoUpload: room.videoUpload,
+                  onCancelVideoUpload: controller.cancelVideoUpload,
                   replyingTo: room.replyingTo,
                   onCancelReply: controller.cancelReply,
                   onSendKlipy: ref.watch(klipyRepositoryProvider).isEnabled

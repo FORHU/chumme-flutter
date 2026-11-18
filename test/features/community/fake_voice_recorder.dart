@@ -52,12 +52,19 @@ class FakeFileUploadRepository extends FileUploadRepository {
   Future<UploadedFile> Function() answer = () async =>
       const UploadedFile(id: 'file-1', fileUrl: 'https://cdn.test/recordings/take.m4a');
 
+  /// What the last [upload] was handed, so a test can report progress and
+  /// see a cancel.
+  UploadProgressCallback? onProgress;
+  CancelToken? cancelToken;
+
   @override
   Future<UploadedFile> upload(
     File file, {
     required String category,
     required String contentType,
     required String filename,
+    UploadProgressCallback? onProgress,
+    CancelToken? cancelToken,
   }) {
     uploads.add((
       path: file.path,
@@ -65,6 +72,8 @@ class FakeFileUploadRepository extends FileUploadRepository {
       contentType: contentType,
       filename: filename,
     ));
+    this.onProgress = onProgress;
+    this.cancelToken = cancelToken;
     return answer();
   }
 

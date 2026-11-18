@@ -21,6 +21,9 @@ class _StubAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    // Read the body as a real connection would; that is what drives Dio's
+    // send progress.
+    await requestStream?.drain<void>();
     return respond(options);
   }
 
@@ -153,6 +156,38 @@ void main() {
         throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 403)),
       );
       expect(api.requests.map((r) => r.path), ['/api/v1/files/get-upload-url']);
+    });
+
+    test('reports progress against the file size as the bytes go to S3', () async {
+      final progress = <(int, int)>[];
+      await repo.upload(
+        file,
+        category: 'videos',
+        contentType: 'video/mp4',
+        filename: 'clip.mp4',
+        onProgress: (sent, total) => progress.add((sent, total)),
+      );
+
+      expect(progress.first, (0, 1234));
+      expect(progress.last, (1234, 1234));
+      expect(progress.every((p) => p.$2 == 1234), isTrue);
+    });
+
+    test('a cancelled token stops the upload before anything is registered', () async {
+      final cancel = CancelToken()..cancel();
+
+      await expectLater(
+        repo.upload(
+          file,
+          category: 'videos',
+          contentType: 'video/mp4',
+          filename: 'clip.mp4',
+          cancelToken: cancel,
+        ),
+        throwsA(isA<ApiException>().having((e) => e.kind, 'kind', ApiErrorKind.cancelled)),
+      );
+      expect(api.requests.map((r) => r.path), isNot(contains('/api/v1/files')));
+      expect(s3.requests, isEmpty);
     });
 
     test('an empty file is refused without calling the API', () async {

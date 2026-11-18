@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:chumme/core/api/api_exception.dart';
@@ -191,6 +192,103 @@ void main() {
 
     expect(await controller().sendVideo(video), 'Could not send video.');
     expect(state().messages, isEmpty);
+  });
+
+  group('upload progress', () {
+    late Completer<UploadedFile> done;
+
+    setUp(() {
+      done = Completer<UploadedFile>();
+      uploads.answer = () => done.future;
+    });
+
+    test('is tracked from the start, and cleared once the video is sent', () async {
+      final sending = controller().sendVideo(video);
+      await settle();
+
+      expect(state().videoUpload, isNotNull);
+      expect(state().videoUpload!.fraction, isNull, reason: 'size not known yet');
+
+      uploads.onProgress!(0, 1000);
+      uploads.onProgress!(420, 1000);
+      expect(state().videoUpload!.percent, 42);
+      expect(state().videoUpload!.fraction, closeTo(0.42, 1e-9));
+
+      uploads.onProgress!(1000, 1000);
+      expect(state().videoUpload!.isFinishing, isTrue);
+
+      done.complete(const UploadedFile(id: 'video-1', fileUrl: 'https://cdn.test/v.mp4'));
+      expect(await sending, isNull);
+      expect(state().videoUpload, isNull);
+      expect(state().messages, hasLength(1));
+    });
+
+    test('redraws per whole percent, not per chunk', () async {
+      final sending = controller().sendVideo(video);
+      await settle();
+      uploads.onProgress!(0, 100000);
+
+      var changes = 0;
+      container.listen(chatRoomControllerProvider(args), (_, _) => changes++);
+      for (var sent = 1; sent < 1000; sent++) {
+        uploads.onProgress!(sent, 100000);
+      }
+
+      expect(changes, lessThanOrEqualTo(1), reason: '999 chunks inside the first percent');
+      done.complete(const UploadedFile(id: 'video-1', fileUrl: 'https://cdn.test/v.mp4'));
+      await sending;
+    });
+
+    test('is cleared when the upload fails', () async {
+      final sending = controller().sendVideo(video);
+      await settle();
+      done.completeError(ApiException(message: 'File too large', kind: ApiErrorKind.server));
+
+      expect(await sending, 'Could not send video: File too large');
+      expect(state().videoUpload, isNull);
+    });
+
+    test('a second video is refused while one is uploading', () async {
+      final first = controller().sendVideo(video);
+      await settle();
+
+      expect(await controller().sendVideo(video), 'A video is already uploading.');
+      expect(uploads.uploads, hasLength(1));
+      done.complete(const UploadedFile(id: 'video-1', fileUrl: 'https://cdn.test/v.mp4'));
+      await first;
+    });
+  });
+
+  group('cancelling', () {
+    setUp(() {
+      // Ends the way Dio does when its token is cancelled.
+      uploads.answer = () async {
+        await uploads.cancelToken!.whenCancel;
+        throw ApiException(message: 'Request was cancelled', kind: ApiErrorKind.cancelled);
+      };
+    });
+
+    test('sends nothing, says nothing, and clears the bar', () async {
+      final sending = controller().sendVideo(video);
+      await settle();
+      controller().cancelVideoUpload();
+
+      expect(await sending, isNull, reason: 'the user chose this; no error toast');
+      expect(uploads.cancelToken!.isCancelled, isTrue);
+      expect(state().videoUpload, isNull);
+      expect(state().messages, isEmpty);
+      expect(socket.emitted.where((e) => e.$1 == 'send_message_to_room'), isEmpty);
+    });
+
+    test('leaving the room stops the upload', () async {
+      unawaited(controller().sendVideo(video));
+      await settle();
+      final token = uploads.cancelToken!;
+
+      container.dispose();
+
+      expect(token.isCancelled, isTrue);
+    });
   });
 
   test('going offline during the upload keeps the message from being posted', () async {

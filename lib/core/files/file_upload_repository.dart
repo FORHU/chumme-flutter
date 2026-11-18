@@ -20,6 +20,9 @@ class UploadedFile {
   final String fileUrl;
 }
 
+/// How much of a file has gone up to storage: [sent] of [total] bytes.
+typedef UploadProgressCallback = void Function(int sent, int total);
+
 /// Uploads through a presigned S3 URL, then registers the file. RN
 /// `utils/s3util.ts` `uploadToS3` with `services/api/file.service.ts`.
 class FileUploadRepository {
@@ -39,11 +42,18 @@ class FileUploadRepository {
   ///
   /// [category] is one of the API's upload categories (`recordings`,
   /// `images`, `videos`, `uploads`); it picks the size limit.
+  ///
+  /// [onProgress] hears how much of the file has gone to storage; registering
+  /// it afterwards is a short request with no progress of its own. Cancelling
+  /// [cancelToken] stops whichever step is running, with an [ApiException] of
+  /// kind [ApiErrorKind.cancelled].
   Future<UploadedFile> upload(
     File file, {
     required String category,
     required String contentType,
     required String filename,
+    UploadProgressCallback? onProgress,
+    CancelToken? cancelToken,
   }) async {
     final length = await _length(file);
     // The presign signs the length, and S3 holds the upload to exactly it.
@@ -51,9 +61,21 @@ class FileUploadRepository {
       'category': category,
       'contentType': contentType,
       'contentLength': length,
-    });
-    await _put(target.url, file, contentType: contentType, length: length);
-    return _register('/api/v1/files', key: target.key, filename: filename);
+    }, cancelToken: cancelToken);
+    await _put(
+      target.url,
+      file,
+      contentType: contentType,
+      length: length,
+      onProgress: onProgress,
+      cancelToken: cancelToken,
+    );
+    return _register(
+      '/api/v1/files',
+      key: target.key,
+      filename: filename,
+      cancelToken: cancelToken,
+    );
   }
 
   /// Uploads a sung take to the music library and registers it there, which
@@ -86,8 +108,14 @@ class FileUploadRepository {
   }
 
   /// `POST <path>` → `{ message, data: <url>, key }`.
-  Future<({String url, String key})> _uploadUrl(String path, Json body) async {
-    final res = await guardApi(() => _dio.post<Object?>(path, data: body));
+  Future<({String url, String key})> _uploadUrl(
+    String path,
+    Json body, {
+    CancelToken? cancelToken,
+  }) async {
+    final res = await guardApi(
+      () => _dio.post<Object?>(path, data: body, cancelToken: cancelToken),
+    );
     return parseUploadUrl(res.data);
   }
 
@@ -96,11 +124,17 @@ class FileUploadRepository {
     File file, {
     required String contentType,
     required int length,
+    UploadProgressCallback? onProgress,
+    CancelToken? cancelToken,
   }) async {
+    onProgress?.call(0, length);
     await guardApi(
       () => _storage.put<Object?>(
         url,
         data: file.openRead(),
+        cancelToken: cancelToken,
+        // Dio's own total is -1 for a stream body; the length is known here.
+        onSendProgress: onProgress == null ? null : (sent, _) => onProgress(sent, length),
         options: Options(
           // Both are signed into the URL. The length also has to be set by
           // hand: a stream body has no length of its own.
@@ -117,10 +151,15 @@ class FileUploadRepository {
     String path, {
     required String key,
     required String filename,
+    CancelToken? cancelToken,
   }) async {
     final fileUrl = cdnUrlFor(key);
     final res = await guardApi(
-      () => _dio.post<Object?>(path, data: {'fileUrl': fileUrl, 'filename': filename}),
+      () => _dio.post<Object?>(
+        path,
+        data: {'fileUrl': fileUrl, 'filename': filename},
+        cancelToken: cancelToken,
+      ),
     );
     final saved = parseSavedFile(res.data);
     final id = saved.id;

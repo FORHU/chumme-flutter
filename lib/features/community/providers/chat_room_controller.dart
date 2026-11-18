@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
@@ -24,6 +25,24 @@ typedef ChatRoomArgs = ({String roomId, String roomName});
 final chatRoomControllerProvider = NotifierProvider.autoDispose
     .family<ChatRoomController, ChatRoomState, ChatRoomArgs>(ChatRoomController.new);
 
+/// A video on its way up: [sent] of [total] bytes. [total] is 0 until the
+/// upload link is ready and the file's size is known.
+class VideoUpload {
+  const VideoUpload({this.sent = 0, this.total = 0});
+
+  final int sent;
+  final int total;
+
+  /// 0..1, or null while the size isn't known yet.
+  double? get fraction => total <= 0 ? null : (sent / total).clamp(0.0, 1.0);
+
+  /// Every byte is with storage; the file is being registered.
+  bool get isFinishing => total > 0 && sent >= total;
+
+  /// Whole percent, which is as often as the composer redraws.
+  int get percent => ((fraction ?? 0) * 100).floor();
+}
+
 class ChatRoomState {
   const ChatRoomState({
     this.messages = const [],
@@ -34,6 +53,7 @@ class ChatRoomState {
     this.joinError,
     this.onlineCount = 0,
     this.replyingTo,
+    this.videoUpload,
   });
 
   /// Oldest first.
@@ -55,6 +75,9 @@ class ChatRoomState {
   /// The message the next send replies to. Shown above the composer.
   final RoomMessage? replyingTo;
 
+  /// The video being uploaded, if one is. Shown above the composer.
+  final VideoUpload? videoUpload;
+
   static const _keep = Object();
 
   ChatRoomState copyWith({
@@ -66,6 +89,7 @@ class ChatRoomState {
     Object? joinError = _keep,
     int? onlineCount,
     Object? replyingTo = _keep,
+    Object? videoUpload = _keep,
   }) => ChatRoomState(
     messages: messages ?? this.messages,
     isLoadingHistory: isLoadingHistory ?? this.isLoadingHistory,
@@ -75,6 +99,7 @@ class ChatRoomState {
     joinError: identical(joinError, _keep) ? this.joinError : joinError as String?,
     onlineCount: onlineCount ?? this.onlineCount,
     replyingTo: identical(replyingTo, _keep) ? this.replyingTo : replyingTo as RoomMessage?,
+    videoUpload: identical(videoUpload, _keep) ? this.videoUpload : videoUpload as VideoUpload?,
   );
 }
 
@@ -93,8 +118,13 @@ class ChatRoomController extends Notifier<ChatRoomState> {
   final ChatRoomArgs args;
   late CommunityRoomSocket _socket;
 
+  /// Stops the running video upload. Null when there isn't one.
+  CancelToken? _videoCancel;
+
   @override
   ChatRoomState build() {
+    // Leaving the room drops the message anyway; stop spending data on it.
+    ref.onDispose(() => _videoCancel?.cancel());
     final socket = CommunityRoomSocket(
       roomId: args.roomId,
       roomName: args.roomName,
@@ -273,14 +303,20 @@ class ChatRoomController extends Notifier<ChatRoomState> {
   }
 
   /// Uploads a picked [video] and sends it as a video note, as a reply if one
-  /// is pending. Returns null once it's sent, or why it wasn't.
+  /// is pending. Returns null once it's sent or cancelled, or why it wasn't.
+  ///
+  /// [ChatRoomState.videoUpload] tracks the upload until it ends, so the
+  /// composer can show how far it has got; [cancelVideoUpload] stops it.
   Future<String?> sendVideo(PickedVideo video) async {
     if (video.duration <= Duration.zero) return 'Could not read that video.';
     if (video.duration > communityAdminVideoMaxDuration) {
       return 'Videos can be up to ${communityAdminVideoMaxDuration.inSeconds} seconds.';
     }
+    if (_videoCancel != null) return 'A video is already uploading.';
 
     final duration = voiceDurationSeconds(video.duration);
+    final cancel = _videoCancel = CancelToken();
+    state = state.copyWith(videoUpload: const VideoUpload());
     final String fileId;
     final String fileUrl;
     try {
@@ -291,15 +327,21 @@ class ChatRoomController extends Notifier<ChatRoomState> {
             category: 'videos',
             contentType: video.contentType,
             filename: video.file.path.split(RegExp(r'[/\\]')).last,
+            onProgress: _onVideoProgress,
+            cancelToken: cancel,
           );
       fileId = uploaded.id;
       fileUrl = uploaded.fileUrl;
     } on ApiException catch (e) {
+      if (e.kind == ApiErrorKind.cancelled) return null;
       Log.warn('[ChatRoom] Video upload failed: ${e.message}');
       return 'Could not send video: ${errorMessage(e)}';
     } catch (e, st) {
       Log.error('[ChatRoom] Video upload failed', e, st);
       return 'Could not send video.';
+    } finally {
+      _videoCancel = null;
+      if (ref.mounted) state = state.copyWith(videoUpload: null);
     }
 
     if (!ref.mounted) return null;
@@ -326,6 +368,31 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     );
     return null;
   }
+
+  /// Stops the video upload, if one is running. Nothing is sent.
+  void cancelVideoUpload() => _videoCancel?.cancel();
+
+  /// Dio reports every chunk; the room redraws when the whole percent moves,
+  /// or the screen would rebuild hundreds of times per clip. On a slow link a
+  /// percent can take many seconds, so moving bytes also redraw once a
+  /// second: the composer reads a long silence as a stalled upload.
+  void _onVideoProgress(int sent, int total) {
+    if (!ref.mounted || _videoCancel == null) return;
+    final next = VideoUpload(sent: sent, total: total);
+    final now = state.videoUpload;
+    final quiet =
+        now != null &&
+        now.total == total &&
+        now.percent == next.percent &&
+        now.isFinishing == next.isFinishing;
+    if (quiet && (now.sent == sent || _sinceProgress.elapsed < const Duration(seconds: 1))) {
+      return;
+    }
+    _sinceProgress.reset();
+    state = state.copyWith(videoUpload: next);
+  }
+
+  final _sinceProgress = Stopwatch()..start();
 
   /// Removes one of our own messages from the room.
   ///
