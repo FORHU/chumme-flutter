@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -16,6 +17,7 @@ import '../data/community_repository.dart';
 import '../data/community_socket.dart';
 import '../data/klipy_repository.dart';
 import '../data/room_message.dart';
+import 'media_links.dart';
 import 'pinned_messages.dart';
 import 'voice_recording.dart';
 
@@ -135,6 +137,11 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     );
     _socket = socket;
     ref.onDispose(socket.detach);
+    // A video or poster wouldn't load: its link may have run out.
+    ref.listen<int>(mediaLinkFailuresProvider, (_, _) {
+      final at = _linksFetchedAt;
+      if (at != null && clock.now().difference(at) >= _failureRefreshGap) refreshMediaLinks();
+    });
 
     Future.microtask(() async {
       await _loadHistory();
@@ -145,6 +152,83 @@ class ChatRoomController extends Notifier<ChatRoomState> {
   }
 
   Future<void> retryHistory() => _loadHistory();
+
+  /// Media links are signed for an hour (chumme-api `getDownloadUrl`); this
+  /// leaves ten minutes' slack for the clock and a video that's mid-load.
+  static const mediaLinkLifetime = Duration(minutes: 50);
+
+  /// A failed load only refetches when the links are at least this old, so a
+  /// video that's broken for some other reason can't keep refetching.
+  static const _failureRefreshGap = Duration(minutes: 2);
+
+  /// When the links now in [ChatRoomState.messages] were signed. Live
+  /// messages arrive signed later, so this is the oldest.
+  DateTime? _linksFetchedAt;
+  Future<void>? _refreshingLinks;
+
+  bool get mediaLinksStale {
+    final at = _linksFetchedAt;
+    return at != null && clock.now().difference(at) >= mediaLinkLifetime;
+  }
+
+  /// Back from the background: links signed an hour ago no longer play.
+  void refreshMediaLinksIfStale() {
+    if (mediaLinksStale) refreshMediaLinks();
+  }
+
+  /// Fetches the latest page again and gives the messages already on screen
+  /// their new links. Nothing else about them changes, and nothing is added
+  /// or removed: live messages carry on as they are. One at a time.
+  Future<void> refreshMediaLinks() =>
+      _refreshingLinks ??= _refreshMediaLinks().whenComplete(() => _refreshingLinks = null);
+
+  Future<void> _refreshMediaLinks() async {
+    final startedAt = clock.now();
+    final List<RoomMessage> fresh;
+    try {
+      fresh = await ref.read(communityRepositoryProvider).roomMessages(args.roomId);
+    } on ApiException catch (e) {
+      Log.warn('[ChatRoom] Could not refresh media links: ${e.message}');
+      return;
+    }
+    if (!ref.mounted) return;
+    _linksFetchedAt = startedAt;
+    final byId = {for (final m in fresh) m.id: m};
+    var changed = false;
+    final messages = [
+      for (final m in state.messages)
+        if (byId[m.id] case final f?) _withLinksFrom(m, f, () => changed = true) else m,
+    ];
+    if (changed) state = state.copyWith(messages: messages);
+  }
+
+  /// [m] with the media links from [fresh], keeping what we know that the
+  /// server didn't send (a video's shape measured on this phone).
+  static RoomMessage _withLinksFrom(RoomMessage m, RoomMessage fresh, void Function() onChange) {
+    final video = m.videoNote;
+    final freshVideo = fresh.videoNote;
+    final voice = m.voiceNote;
+    final freshVoice = fresh.voiceNote;
+    final newVideo = video != null && freshVideo != null &&
+            (freshVideo.videoUrl != video.videoUrl || freshVideo.posterUrl != video.posterUrl)
+        ? VideoNote(
+            duration: freshVideo.duration,
+            videoUrl: freshVideo.videoUrl ?? video.videoUrl,
+            posterUrl: freshVideo.posterUrl ?? video.posterUrl,
+            aspectRatio: freshVideo.aspectRatio ?? video.aspectRatio,
+          )
+        : null;
+    final newVoice = voice != null && freshVoice != null && freshVoice.audioUrl != voice.audioUrl
+        ? VoiceNote(
+            duration: freshVoice.duration,
+            waveform: freshVoice.waveform.isEmpty ? voice.waveform : freshVoice.waveform,
+            audioUrl: freshVoice.audioUrl ?? voice.audioUrl,
+          )
+        : null;
+    if (newVideo == null && newVoice == null) return m;
+    onChange();
+    return m.copyWith(videoNote: newVideo, voiceNote: newVoice);
+  }
 
   /// Makes the next send a reply to [message]. Ignored for a message the
   /// server hasn't echoed yet: its local id would reach the server as a
@@ -424,8 +508,10 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     try {
       final repo = ref.read(communityRepositoryProvider);
       await repo.joinRoom(args.roomId);
+      final fetchedAt = clock.now();
       final history = await repo.roomMessages(args.roomId);
       if (!ref.mounted) return;
+      _linksFetchedAt = fetchedAt;
       // On a retry the socket is already live; keep what it delivered meanwhile.
       final ids = {for (final m in history) m.id};
       final live = state.messages.where((m) => !ids.contains(m.id));

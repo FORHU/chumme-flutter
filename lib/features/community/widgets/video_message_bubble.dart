@@ -8,6 +8,7 @@ import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../data/room_message.dart';
 import '../providers/inline_video.dart';
+import '../providers/media_links.dart';
 import 'video_controls.dart';
 import 'video_fullscreen_page.dart';
 import 'viewport_visibility.dart';
@@ -26,11 +27,17 @@ class VideoMessageBubble extends ConsumerStatefulWidget {
     required this.messageId,
     required this.note,
     required this.isOwn,
+    this.fullWidth = false,
   });
 
   final String messageId;
   final VideoNote note;
   final bool isOwn;
+
+  /// Fills the width it's given, like a feed post, instead of a capped chat
+  /// bubble. A tall video is capped at most of the screen's height and
+  /// centred on black.
+  final bool fullWidth;
 
   @override
   ConsumerState<VideoMessageBubble> createState() => _VideoMessageBubbleState();
@@ -40,9 +47,29 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
   static const _maxWidth = 260.0;
   static const _maxHeight = 360.0;
 
-  /// Shape of each video already loaded, by URL, so a bubble scrolled back
-  /// into view starts at its real size instead of jumping from 16:9.
+  /// In [VideoMessageBubble.fullWidth], how much of the screen's height a
+  /// tall video may take.
+  static const _fullWidthMaxHeightFactor = 0.62;
+
+  /// Shape of each video already loaded, by file (its link without the
+  /// signature, which changes), so a bubble scrolled back into view starts at
+  /// its real size instead of jumping from 16:9.
   static final _aspectRatios = <String, double>{};
+
+  /// The link this bubble last reported as not loading, so each dead link is
+  /// reported once however often it fails.
+  String? _reportedLink;
+
+  /// Tells the room a link wouldn't load; it may have run out (see
+  /// [mediaLinkFailuresProvider]). New links arrive in [didUpdateWidget].
+  void _reportDeadLink(String? url) {
+    if (url == null || url == _reportedLink) return;
+    _reportedLink = url;
+    // Can come mid-build (an image's error builder); providers can't change then.
+    Future.microtask(() {
+      if (mounted) ref.read(mediaLinkFailuresProvider.notifier).report();
+    });
+  }
 
   VideoPlayerController? _controller;
   bool _loading = false;
@@ -150,6 +177,31 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
     }
   }
 
+  /// The room fetched fresh links (the old ones had likely run out). A video
+  /// that's playing keeps going on what it has; anything else starts over on
+  /// the new link, poster first.
+  @override
+  void didUpdateWidget(VideoMessageBubble oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.note.videoUrl == oldWidget.note.videoUrl) return;
+    if (_playing || _inFullscreen) return;
+    final old = _controller;
+    if (old != null) {
+      old.removeListener(_onValue);
+      old.dispose();
+    }
+    _controller = null;
+    _preload = null;
+    _loading = false;
+    _failed = false;
+    _started = false;
+    _autoplaying = false;
+    _autoplayGaveUp = false;
+    if ((widget.note.videoUrl ?? '').isNotEmpty && !_hasPoster) {
+      _preload = _load(play: false);
+    }
+  }
+
   @override
   void dispose() {
     // Not during the tree's teardown: providers can't change mid-build.
@@ -227,8 +279,9 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
     try {
       await controller.initialize();
     } on Object catch (e) {
-      Log.warn('[VideoMessage] Could not load $url: $e');
+      Log.warn('[VideoMessage] Could not load ${mediaLinkKey(url)}: $e');
       await controller.dispose();
+      _reportDeadLink(url);
       if (mounted) {
         setState(() {
           _loading = false;
@@ -237,12 +290,15 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
       }
       return;
     }
-    if (!mounted || _controller != null) {
+    // Gone, already loaded, or the link changed meanwhile.
+    if (!mounted || _controller != null || url != widget.note.videoUrl) {
       await controller.dispose();
       return;
     }
 
-    if (controller.value.displayAspectRatio case final ratio?) _aspectRatios[url] = ratio;
+    if (controller.value.displayAspectRatio case final ratio?) {
+      _aspectRatios[mediaLinkKey(url)] = ratio;
+    }
     controller.addListener(_onValue);
     setState(() {
       _controller = controller;
@@ -260,6 +316,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
     final value = controller.value;
     if (value.hasError) {
       _fail();
+      _reportDeadLink(widget.note.videoUrl);
       return;
     }
     if (value.isPlaying != _playing) {
@@ -310,7 +367,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
   double get _aspectRatio =>
       widget.note.aspectRatio ??
       _controller?.value.displayAspectRatio ??
-      _aspectRatios[widget.note.videoUrl] ??
+      _aspectRatios[mediaLinkKey(widget.note.videoUrl ?? '')] ??
       16 / 9;
 
   @override
@@ -345,25 +402,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
         ? 'Replay video message, ${_format(duration)}'
         : 'Play video message, ${_format(duration)}';
 
-    // Wide videos take the full width; tall ones are capped in height and
-    // narrow to keep their shape.
-    return ViewportVisibility(
-      onChanged: _onVisibility,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: _maxWidth, maxHeight: _maxHeight),
-        child: AspectRatio(
-          aspectRatio: _aspectRatio,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: ChummePalette.black,
-              borderRadius: BorderRadius.circular(ChummeRadius.md),
-              border: Border.all(
-                color: (widget.isOwn ? c.brandPrimary : c.hairlineLight).withValues(alpha: 0.5),
-              ),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(ChummeRadius.md),
-              child: Stack(
+    final media = Stack(
                 fit: StackFit.expand,
                 children: [
                   Semantics(
@@ -385,8 +424,12 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
                               gaplessPlayback: true,
                               excludeFromSemantics: true,
                               // A poster that won't load leaves the plain black
-                              // box, which still plays on tap.
-                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                              // box, which still plays on tap. Its link may
+                              // have run out; the room fetches new ones.
+                              errorBuilder: (_, _, _) {
+                                _reportDeadLink(poster);
+                                return const SizedBox.shrink();
+                              },
                             ),
                           _centerOverlay(context, atEnd: atEnd),
                           // Autoplay is silent; this says so, and that a tap
@@ -446,7 +489,50 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
                       ),
                     ),
                 ],
+              );
+
+    if (widget.fullWidth) {
+      return ViewportVisibility(
+        onChanged: _onVisibility,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final width = box.maxWidth;
+            final maxHeight = MediaQuery.sizeOf(context).height * _fullWidthMaxHeightFactor;
+            final height = (width / _aspectRatio).clamp(0.0, maxHeight);
+            return SizedBox(
+              width: width,
+              height: height,
+              child: ColoredBox(
+                color: ChummePalette.black,
+                child: Center(
+                  child: AspectRatio(aspectRatio: _aspectRatio, child: media),
+                ),
               ),
+            );
+          },
+        ),
+      );
+    }
+
+    // Wide videos take the full width; tall ones are capped in height and
+    // narrow to keep their shape.
+    return ViewportVisibility(
+      onChanged: _onVisibility,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _maxWidth, maxHeight: _maxHeight),
+        child: AspectRatio(
+          aspectRatio: _aspectRatio,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: ChummePalette.black,
+              borderRadius: BorderRadius.circular(ChummeRadius.md),
+              border: Border.all(
+                color: (widget.isOwn ? c.brandPrimary : c.hairlineLight).withValues(alpha: 0.5),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(ChummeRadius.md),
+              child: media,
             ),
           ),
         ),

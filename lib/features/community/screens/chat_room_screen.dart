@@ -203,6 +203,7 @@ class ChatRoomScreen extends ConsumerWidget {
         ],
       ),
       body: _PauseVoiceWhenHidden(
+        onResume: controller.refreshMediaLinksIfStale,
         child: Column(
           children: [
             if (liveVideoId case final videoId? when videoId.isNotEmpty)
@@ -330,10 +331,14 @@ class _LanguageButton extends ConsumerWidget {
 /// sight. Switching tabs keeps the room mounted (RN pauses on blur for the same
 /// reason), and a clip shouldn't carry on over another tab or with the app in
 /// the background.
+///
+/// Back in the foreground it calls [onResume]: the room's media links may
+/// have run out while it was away.
 class _PauseVoiceWhenHidden extends ConsumerStatefulWidget {
-  const _PauseVoiceWhenHidden({required this.child});
+  const _PauseVoiceWhenHidden({required this.child, this.onResume});
 
   final Widget child;
+  final VoidCallback? onResume;
 
   @override
   ConsumerState<_PauseVoiceWhenHidden> createState() => _PauseVoiceWhenHiddenState();
@@ -345,7 +350,7 @@ class _PauseVoiceWhenHiddenState extends ConsumerState<_PauseVoiceWhenHidden> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onHide: _pause);
+    _lifecycle = AppLifecycleListener(onHide: _pause, onResume: () => widget.onResume?.call());
   }
 
   @override
