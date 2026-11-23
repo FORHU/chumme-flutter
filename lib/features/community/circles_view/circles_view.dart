@@ -48,8 +48,7 @@ class _CirclesViewState extends ConsumerState<CirclesView> with CirclesGlobeLogi
   // Derived from [filtered], rebuilt only when it changes.
   Object? _derivedFrom;
 
-  /// Every Circle the filter lets through, busiest first, for "See all".
-  List<CommunityPoint> _all = const [];
+  /// The busiest Circles the filter lets through, for "Trending".
   List<CommunityPoint> _trending = const [];
   List<RegionSummary> _regions = const [];
   Map<String?, int> _counts = const {};
@@ -57,9 +56,10 @@ class _CirclesViewState extends ConsumerState<CirclesView> with CirclesGlobeLogi
   void _derive() {
     if (identical(_derivedFrom, filtered)) return;
     _derivedFrom = filtered;
-    _all = [...filtered]
-      ..sort((a, b) => b.category.membersCount.compareTo(a.category.membersCount));
-    _trending = _all.take(_trendingMax).toList();
+    _trending =
+        ([...filtered]..sort((a, b) => b.category.membersCount.compareTo(a.category.membersCount)))
+            .take(_trendingMax)
+            .toList();
     _regions = summariseRegions(filtered);
     _counts = {
       null: placed.length,
@@ -91,11 +91,7 @@ class _CirclesViewState extends ConsumerState<CirclesView> with CirclesGlobeLogi
                   categories,
                   lift: 90,
                   idleSpin: true,
-                  onZoomedOutChanged: (out) => setState(() {
-                    _zoomedOut = out;
-                    // Each bottom opens collapsed.
-                    expanded = false;
-                  }),
+                  onZoomedOutChanged: (out) => setState(() => _zoomedOut = out),
                 ),
               ),
               // The globe runs on under the floating bottom.
@@ -195,8 +191,8 @@ class _CirclesViewState extends ConsumerState<CirclesView> with CirclesGlobeLogi
     );
   }
 
-  /// The floating bottom. Whole globe: "Trending | Regions", or with
-  /// "See all" every Circle. Zoomed in: the same layout as "Circles in view".
+  /// The floating bottom. Whole globe: "Trending | Regions"; zoomed in: the
+  /// "Circles in view". "See less" folds the cards away under the heading.
   Widget _panel(
     BuildContext context,
     AsyncValue<List<RoomCategory>> categories,
@@ -205,7 +201,6 @@ class _CirclesViewState extends ConsumerState<CirclesView> with CirclesGlobeLogi
   }) {
     final d1 = CirclesColors.of(context);
     final loading = categories.isLoading && !categories.hasValue;
-    final list = zoomedOut ? _all : inView;
     return Padding(
       padding: EdgeInsets.only(bottom: 16 + bottomInset),
       child: Column(
@@ -218,9 +213,9 @@ class _CirclesViewState extends ConsumerState<CirclesView> with CirclesGlobeLogi
               height: 44,
               child: Row(
                 children: [
-                  if (expanded || !zoomedOut) ...[
+                  if (!zoomedOut) ...[
                     Text(
-                      zoomedOut ? 'All circles' : 'Circles in view',
+                      'Circles in view',
                       style: TextStyle(
                         color: d1.text,
                         fontSize: ChummeType.subtitle,
@@ -230,7 +225,7 @@ class _CirclesViewState extends ConsumerState<CirclesView> with CirclesGlobeLogi
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      '${list.length}',
+                      '${inView.length}',
                       style: TextStyle(
                         color: d1.textMuted,
                         fontSize: ChummeType.bodySm,
@@ -240,63 +235,88 @@ class _CirclesViewState extends ConsumerState<CirclesView> with CirclesGlobeLogi
                   ] else
                     CirclesDiscoverSwitch(
                       value: _discover,
-                      onChanged: (d) => setState(() => _discover = d),
+                      // Picking what to discover shows it, folded or not.
+                      onChanged: (d) => setState(() {
+                        _discover = d;
+                        cardsHidden = false;
+                      }),
                     ),
                   const Spacer(),
-                  if (list.isNotEmpty) seeAllButton(),
+                  cardsToggle(),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          if (expanded)
-            cardList(context, list)
-          else if (!zoomedOut)
-            inView.isEmpty
-                ? SizedBox(
-                    height: GlobeCircleCard.height,
-                    child: Center(
-                      child: Text(
-                        'Spin the globe to find circles.',
-                        style: TextStyle(color: d1.textMuted, fontSize: ChummeType.bodySm),
-                      ),
-                    ),
-                  )
-                : cardRow(context, inView, controller: inViewCarousel)
-          else
-            SizedBox(
-              height: GlobeCircleCard.height,
-              child: loading
-                  ? _skeletonRow()
-                  : filtered.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No circles here yet. Tap + to start one.',
-                        style: TextStyle(color: d1.textMuted, fontSize: ChummeType.bodySm),
-                      ),
-                    )
-                  : switch (_discover) {
-                      CirclesDiscover.trending => cardRow(context, _trending),
-                      CirclesDiscover.regions => ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        clipBehavior: Clip.none,
-                        padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
-                        itemCount: _regions.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 12),
-                        itemBuilder: (context, i) => Align(
-                          alignment: Alignment.bottomCenter,
-                          child: RegionCard(
-                            summary: _regions[i],
-                            rank: i + 1,
-                            share: regionShare(_regions, _regions[i]),
-                            onTap: () => _showRegion(_regions[i]),
-                          ),
-                        ),
-                      ),
-                    },
-            ),
+          // Folds to nothing under the heading; the globe stays put behind.
+          AnimatedSize(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: cardsHidden
+                ? const SizedBox(width: double.infinity)
+                : _cards(context, loading, zoomedOut: zoomedOut),
+          ),
         ],
       ),
+    );
+  }
+
+  /// The panel's cards: the Circles in view zoomed in, else Trending or the
+  /// top regions.
+  Widget _cards(BuildContext context, bool loading, {required bool zoomedOut}) {
+    final d1 = CirclesColors.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        if (!zoomedOut)
+          inView.isEmpty
+              ? SizedBox(
+                  height: GlobeCircleCard.height,
+                  child: Center(
+                    child: Text(
+                      'Spin the globe to find circles.',
+                      style: TextStyle(color: d1.textMuted, fontSize: ChummeType.bodySm),
+                    ),
+                  ),
+                )
+              : cardRow(context, inView, controller: inViewCarousel)
+        else
+          SizedBox(
+            height: GlobeCircleCard.height,
+            child: loading
+                ? _skeletonRow()
+                : filtered.isEmpty
+                ? Center(
+                    child: Text(
+                      'No circles here yet. Tap + to start one.',
+                      style: TextStyle(color: d1.textMuted, fontSize: ChummeType.bodySm),
+                    ),
+                  )
+                : switch (_discover) {
+                    CirclesDiscover.trending => cardRow(context, _trending),
+                    CirclesDiscover.regions => ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
+                      padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
+                      itemCount: _regions.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 12),
+                      itemBuilder: (context, i) => Align(
+                        alignment: Alignment.bottomCenter,
+                        child: RegionCard(
+                          summary: _regions[i],
+                          rank: i + 1,
+                          share: regionShare(_regions, _regions[i]),
+                          onTap: () => _showRegion(_regions[i]),
+                        ),
+                      ),
+                    ),
+                  },
+          ),
+      ],
     );
   }
 

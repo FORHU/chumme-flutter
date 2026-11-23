@@ -1,31 +1,57 @@
 import 'dart:convert';
+import 'dart:io' show zlib;
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' show Color;
 
 import '../globe/community_geo.dart';
-import '../globe/globe_style.dart';
 import 'circles_palette.dart';
 
-/// Source and layer ids of the Circles globe.
+/// Source, layer and image ids of the Circles globe.
 abstract final class CirclesGlobeIds {
   static const circles = 'd1-circles';
   static const selected = 'd1-selected';
-  static const hitLayer = 'd1-hit';
+  static const heatLayer = 'd1-heat';
   static const dotLayer = 'd1-dot';
+  static const selectedDotLayer = 'd1-selected-dot';
   static const selectedLayer = 'd1-selected-ring';
+
+  /// The imported Mapbox Standard basemap.
+  static const basemap = 'basemap';
+
+  /// The dot's icon, added once the style is in ([circlesDotImage]).
+  static const dotImage = 'd1-dot-image';
 }
 
-/// A whole style, built here rather than fetched: two flat tones for land and
-/// water, a faint graticule, the main globe's night atmosphere, and the Circle
-/// layers (empty until [circlesPointsGeoJson] fills them). No roads, labels,
-/// borders, heat wash or glow, and no glyphs or sprites to load.
+/// Mapbox Standard's config: the faded theme, lit as night in dark mode and
+/// day in light mode. Also set on the import once the style is in: on the
+/// first load the map can keep the stock Standard it opened with, lit by day.
+Map<String, Object> circlesBasemapConfig(CirclesColors palette) => {
+  'theme': 'faded',
+  'lightPreset': palette.isLight ? 'day' : 'night',
+};
+
+/// Mapbox Standard ([circlesBasemapConfig]) under a faint graticule, the heat
+/// and the Circle dots. As on Snap Map the two are separate: the heat glows at
+/// every Circle's centre, busier ones hotter, while the dots declutter, so a
+/// zoomed-out globe shows only the busiest Circles that fit and zooming in
+/// brings in the rest. The fog is ours, not Standard's, so the space round the
+/// globe stays the page's colour.
 ///
 /// [palette] picks the night or the light-mode look: the style is rebuilt and
 /// reloaded when the app's mode changes.
 String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
   'version': 8,
   'name': 'Chumme Circles',
+  'imports': [
+    {
+      'id': CirclesGlobeIds.basemap,
+      'url': 'mapbox://styles/mapbox/standard',
+      'config': circlesBasemapConfig(palette),
+    },
+  ],
   'projection': {'name': 'globe'},
+  // Overrides Standard's fog, whose space is navy even by day.
   'fog': {
     // Transparent: this tone is what blends over the globe's surface, and it
     // washed out the Circle dots toward the rim. The rim's glow is the
@@ -37,54 +63,92 @@ String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
     'star-intensity': palette.isLight ? 0 : 0.1,
   },
   'sources': {
-    'streets': {'type': 'vector', 'url': 'mapbox://mapbox.mapbox-streets-v8'},
     'graticule': {'type': 'geojson', 'data': _graticule()},
     CirclesGlobeIds.circles: {'type': 'geojson', 'data': _empty},
     CirclesGlobeIds.selected: {'type': 'geojson', 'data': _empty},
   },
+  // Layers without a slot draw over all of Standard, labels included. Every
+  // visible one is fully emissive: Standard's night light would dim it.
   'layers': [
-    // Land is the ground; water is drawn over it.
-    {
-      'id': 'd1-land',
-      'type': 'background',
-      'paint': {'background-color': _rgba(palette.land, 1)},
-    },
-    {
-      'id': 'd1-water',
-      'type': 'fill',
-      'source': 'streets',
-      'source-layer': 'water',
-      'paint': {'fill-color': _rgba(palette.ocean, 1)},
-    },
     {
       'id': 'd1-graticule',
       'type': 'line',
+      // Under Standard's labels.
+      'slot': 'middle',
       'source': 'graticule',
-      'paint': {'line-color': _rgba(palette.graticule, palette.graticule.a), 'line-width': 0.8},
-    },
-    // Nearly invisible, and wider than the dot: a finger lands on a 9px dot
-    // only by luck. Mapbox skips a layer drawn at zero opacity when it's
-    // queried, hence 0.01.
-    {
-      'id': CirclesGlobeIds.hitLayer,
-      'type': 'circle',
-      'source': CirclesGlobeIds.circles,
       'paint': {
-        'circle-radius': GlobeConfig.dotTapRadius,
-        // Transparent as well: at 1% a pale colour still showed as a halo.
-        'circle-color': 'rgba(0, 0, 0, 0)',
-        'circle-opacity': 0.01,
+        'line-color': _rgba(palette.graticule, palette.graticule.a),
+        'line-width': 0.8,
+        'line-emissive-strength': 1,
       },
     },
     {
-      'id': CirclesGlobeIds.dotLayer,
-      'type': 'circle',
+      'id': CirclesGlobeIds.heatLayer,
+      'type': 'heatmap',
+      // Under Standard's labels, so place names stay readable through it.
+      'slot': 'middle',
       'source': CirclesGlobeIds.circles,
       'paint': {
+        // Busier Circles burn hotter; sqrt keeps one huge Circle from
+        // swamping its neighbours.
+        'heatmap-weight': [
+          'interpolate', ['linear'], _sqrtMembers, //
+          0, 0.15, 8, 0.5, 25, 1,
+        ],
+        // Wide kernels, so the glows overlap and pool: the more Circles in a
+        // place, the broader and hotter its patch. A busier Circle's kernel is
+        // wider too. They grow with zoom to keep the spread on screen.
+        'heatmap-radius': [
+          'interpolate', ['linear'], ['zoom'], //
+          for (final (zoom, px) in const [(0, 18), (3, 26), (6, 38), (9, 52), (11, 62)]) ...[
+            zoom,
+            ['*', px, _heatSpread],
+          ],
+        ],
+        'heatmap-intensity': _byZoom([0, 1.0, 5, 1.4, 9, 2.0]),
+        'heatmap-color': [
+          'interpolate', ['linear'], ['heatmap-density'], //
+          // Density 0 must be clear, or the whole globe takes the first colour.
+          0, 'rgba(0, 0, 0, 0)',
+          for (final (i, stop) in CirclesColors.heatStops.indexed) ...[
+            stop,
+            _rgba(palette.heat[i], palette.heat[i].a),
+          ],
+        ],
+        'heatmap-opacity': 0.9,
+      },
+    },
+    // A symbol, not a circle, for Mapbox's collision: a dot that would overlap
+    // a busier one is left out until zooming in makes room for it. On top, so
+    // it's placed first and Standard's labels give way to it, not it to them.
+    {
+      'id': CirclesGlobeIds.dotLayer,
+      'type': 'symbol',
+      'source': CirclesGlobeIds.circles,
+      'layout': {
+        'icon-image': CirclesGlobeIds.dotImage,
+        // The busiest Circle wins a collision.
+        'symbol-sort-key': ['-', _sqrtMembers],
+        // Room round each dot: wide on the whole globe, so only the busiest
+        // show, narrowing as the globe comes closer.
+        'icon-padding': _byZoom([0, 14, 4, 8, 8, 2]),
+        'icon-allow-overlap': false,
+        'icon-ignore-placement': false,
+      },
+      'paint': {
+        'icon-color': ['get', 'color'],
+        'icon-emissive-strength': 1,
+      },
+    },
+    // The picked Circle is always drawn, even where its dot lost a collision.
+    {
+      'id': CirclesGlobeIds.selectedDotLayer,
+      'type': 'circle',
+      'source': CirclesGlobeIds.selected,
+      'paint': {
+        'circle-radius': _dotRadius,
         'circle-color': ['get', 'color'],
-        'circle-radius': 9,
-        // Solid at every size: a translucent dot reads as blurry on the globe.
-        'circle-opacity': 1,
+        'circle-emissive-strength': 1,
       },
     },
     {
@@ -96,30 +160,116 @@ String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
         'circle-color': 'rgba(0, 0, 0, 0)',
         'circle-stroke-width': 2,
         'circle-stroke-color': _rgba(palette.text, 0.9),
+        'circle-emissive-strength': 1,
       },
     },
   ],
 });
 
-/// The Circles, coloured by [colorOf], with `activity` 0–1 from their
-/// members relative to the busiest.
+/// The Circles, coloured by [colorOf], with their `members` for the heat and
+/// the dots' order.
 String circlesPointsGeoJson(
   Iterable<CommunityPoint> points,
   Color Function(CommunityPoint) colorOf,
-) {
-  final busiest = points.fold<int>(1, (m, p) => math.max(m, p.category.membersCount));
-  return _collection([
-    for (final p in points)
-      _point(p, {
-        'id': p.id,
-        'color': cssHex(colorOf(p)),
-        'activity': math.sqrt(p.category.membersCount) / math.sqrt(busiest),
-      }),
-  ]);
+) => _collection([for (final p in points) _point(p, _props(p, colorOf))]);
+
+String circlesSelectedGeoJson(CommunityPoint? p, Color Function(CommunityPoint) colorOf) =>
+    _collection([if (p != null) _point(p, _props(p, colorOf))]);
+
+Map<String, Object> _props(CommunityPoint p, Color Function(CommunityPoint) colorOf) => {
+  'id': p.id,
+  'color': cssHex(colorOf(p)),
+  'members': p.category.membersCount,
+};
+
+/// A dot's radius, in points.
+const double _dotRadius = 9;
+
+/// The dot icon's pixels per point.
+const double circlesDotImageScale = 3;
+
+/// The dot as a signed-distance-field icon, so `icon-color` tints it: alpha
+/// 0.75 on the dot's edge, rising inside and falling to 0 across a buffer
+/// outside. A PNG, [size] pixels square at [circlesDotImageScale]: the plugin
+/// decodes `MbxImage.data` as an image file on both platforms (Android's
+/// BitmapFactory, iOS's UIImage), so raw pixels fail to load.
+({Uint8List data, int size}) circlesDotImage() {
+  const scale = circlesDotImageScale;
+  const radius = _dotRadius * scale;
+  const buffer = 3 * scale;
+  final size = ((radius + buffer) * 2).ceil();
+  final centre = size / 2;
+  // White, with the distance field in the alpha.
+  final rgba = Uint8List(size * size * 4)..fillRange(0, size * size * 4, 255);
+  for (var y = 0; y < size; y++) {
+    for (var x = 0; x < size; x++) {
+      final d = math.sqrt(math.pow(x + 0.5 - centre, 2) + math.pow(y + 0.5 - centre, 2));
+      rgba[(y * size + x) * 4 + 3] = ((0.75 + (radius - d) * 0.75 / buffer).clamp(0.0, 1.0) * 255)
+          .round();
+    }
+  }
+  return (data: _png(rgba, size, size), size: size);
 }
 
-String circlesSelectedGeoJson(CommunityPoint? p) =>
-    _collection([if (p != null) _point(p, const {})]);
+/// [rgba] (straight alpha, row by row) as a PNG file.
+Uint8List _png(Uint8List rgba, int width, int height) {
+  // Each row starts with its filter type: 0, none.
+  final raw = BytesBuilder(copy: false);
+  for (var y = 0; y < height; y++) {
+    raw
+      ..addByte(0)
+      ..add(Uint8List.sublistView(rgba, y * width * 4, (y + 1) * width * 4));
+  }
+  final header = ByteData(13)
+    ..setUint32(0, width)
+    ..setUint32(4, height)
+    ..setUint8(8, 8) // bits per channel
+    ..setUint8(9, 6); // RGBA
+  return (BytesBuilder(copy: false)
+        ..add(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        ..add(_pngChunk('IHDR', header.buffer.asUint8List()))
+        ..add(_pngChunk('IDAT', zlib.encode(raw.takeBytes())))
+        ..add(_pngChunk('IEND', const [])))
+      .takeBytes();
+}
+
+Uint8List _pngChunk(String type, List<int> data) {
+  final body = [...ascii.encode(type), ...data];
+  final length = ByteData(4)..setUint32(0, data.length);
+  final crc = ByteData(4)..setUint32(0, _crc32(body));
+  return Uint8List.fromList([...length.buffer.asUint8List(), ...body, ...crc.buffer.asUint8List()]);
+}
+
+int _crc32(List<int> bytes) {
+  var c = 0xFFFFFFFF;
+  for (final b in bytes) {
+    c ^= b;
+    for (var k = 0; k < 8; k++) {
+      c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+    }
+  }
+  return c ^ 0xFFFFFFFF;
+}
+
+const _sqrtMembers = [
+  'sqrt',
+  ['get', 'members'],
+];
+
+/// How much wider a Circle's heat kernel is for its members: a small one
+/// 0.8×, a busy one (625+ members) 1.4×.
+const _heatSpread = [
+  'interpolate', ['linear'], _sqrtMembers, //
+  0, 0.8, 8, 1.0, 25, 1.4,
+];
+
+/// A linear zoom ramp over [stops], zoom and value in turn.
+List<Object> _byZoom(List<num> stops) => [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  ...stops,
+];
 
 const _empty = {'type': 'FeatureCollection', 'features': <Object>[]};
 

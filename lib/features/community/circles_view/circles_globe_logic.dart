@@ -72,7 +72,10 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
 
   String? tag;
   String? selectedId;
-  bool expanded = false;
+
+  /// The bottom's cards are folded away ([cardsToggle]), leaving the globe
+  /// clear. Kept across zooming in and out: it's the user's choice.
+  bool cardsHidden = false;
   List<CommunityPoint> inView = const [];
   ({String id})? _handledFocus;
 
@@ -260,20 +263,10 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
           right: 16,
           // Top corner: the cards float over the bottom of the globe.
           top: headerH + 12,
-          // Steps aside while "See all" is open: the list grows up over it.
-          child: IgnorePointer(
-            ignoring: expanded,
-            child: AnimatedOpacity(
-              opacity: expanded ? 0 : 1,
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 200),
-              child: GlobeMapButton(
-                tooltip: 'My location',
-                icon: PhosphorIconsBold.crosshair,
-                onPressed: _locate,
-              ),
-            ),
+          child: GlobeMapButton(
+            tooltip: 'My location',
+            icon: PhosphorIconsBold.crosshair,
+            onPressed: _locate,
           ),
         ),
       ],
@@ -295,42 +288,24 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
 
   // ── Card lists ────────────────────────────────────────────────────────────
 
-  /// "See all" / "Show less": opens [expanded] into the [cardList].
-  Widget seeAllButton() {
+  /// "See less" folds the bottom's cards away ([cardsHidden]) for a clearer
+  /// globe; "See more" brings them back.
+  Widget cardsToggle() {
     final accent = CirclesColors.of(context).accent;
     return TextButton.icon(
-      onPressed: () => setState(() => expanded = !expanded),
+      onPressed: () => setState(() => cardsHidden = !cardsHidden),
       iconAlignment: IconAlignment.end,
       icon: Icon(
-        expanded ? PhosphorIconsBold.caretDown : PhosphorIconsBold.caretUp,
+        cardsHidden ? PhosphorIconsBold.caretUp : PhosphorIconsBold.caretDown,
         size: 14,
         color: accent,
       ),
       label: Text(
-        expanded ? 'Show less' : 'See all',
+        cardsHidden ? 'See more' : 'See less',
         style: TextStyle(color: accent, fontSize: ChummeType.bodySm, fontWeight: FontWeight.w700),
       ),
     );
   }
-
-  /// [points] as full-width floating cards in a list, up to just over half
-  /// the screen tall, then scrolling.
-  ///
-  /// Given a fixed height rather than shrink-wrapped, so only the cards on
-  /// screen are built: shrink-wrapping builds every card just to measure.
-  Widget cardList(BuildContext context, List<CommunityPoint> points) => SizedBox(
-    height: math.min(
-      MediaQuery.sizeOf(context).height * 0.55,
-      points.length * (GlobeCircleCard.height + _cardGap) - _cardGap,
-    ),
-    child: ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: inViewSheetPad),
-      itemCount: points.length,
-      separatorBuilder: (_, _) => const SizedBox(height: _cardGap),
-      itemBuilder: (context, i) =>
-          SizedBox(height: GlobeCircleCard.height, child: _card(points[i])),
-    ),
-  );
 
   /// [points] as floating cards, two and a bit across, scrolling sideways.
   ///
@@ -377,10 +352,7 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
     point: point,
     color: colorOf(point),
     selected: point.id == selectedId,
-    onTap: () {
-      if (expanded) setState(() => expanded = false);
-      pick(point);
-    },
+    onTap: () => pick(point),
     onJoin: () => widget.onEnter(point.category),
     onLongPress: () => widget.onManage(point.category),
   );
