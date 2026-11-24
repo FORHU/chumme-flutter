@@ -284,7 +284,11 @@ void main() {
               'title': s,
               'file': {
                 'md': {
-                  'webp': {'url': 'https://static.klipy.com/$s/md.webp', 'width': 320, 'height': 180},
+                  'webp': {
+                    'url': 'https://static.klipy.com/$s/md.webp',
+                    'width': 320,
+                    'height': 180,
+                  },
                 },
               },
             },

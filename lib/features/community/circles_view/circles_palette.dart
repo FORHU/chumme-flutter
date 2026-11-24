@@ -31,7 +31,7 @@ class CirclesColors {
     required this.cardShadow,
     required this.titleShadows,
     required this.ocean,
-    required this.land,
+    required this.heat,
     required this.graticule,
     required this.fog,
     required this.horizon,
@@ -60,7 +60,7 @@ class CirclesColors {
     cardShadow: ChummePalette.shadow40,
     titleShadows: const [Shadow(color: ChummePalette.shadow80, blurRadius: 8)],
     ocean: ChummePalette.circlesOcean,
-    land: ChummePalette.mauve800,
+    heat: ChummePalette.circlesHeatNight,
     graticule: ChummePalette.white.withValues(alpha: 0.07),
     fog: ChummePalette.globeFog,
     horizon: ChummePalette.globeHorizon,
@@ -91,7 +91,7 @@ class CirclesColors {
     cardShadow: ChummePalette.maroon900.withValues(alpha: 0.18),
     titleShadows: const [],
     ocean: ChummePalette.lavender200,
-    land: ChummePalette.white,
+    heat: ChummePalette.circlesHeatDay,
     graticule: ChummePalette.maroon900.withValues(alpha: 0.08),
     fog: ChummePalette.paper100,
     horizon: ChummePalette.lavender100,
@@ -129,8 +129,11 @@ class CirclesColors {
   /// What keeps a heading legible over the globe.
   final List<Shadow> titleShadows;
 
+  /// The loading stand-in's globe; the real one is Mapbox Standard's.
   final Color ocean;
-  final Color land;
+
+  /// The heat's colours from few Circles to many, for [heatStops].
+  final List<Color> heat;
   final Color graticule;
   final Color fog;
   final Color horizon;
@@ -144,6 +147,10 @@ class CirclesColors {
   final Color cardBorder;
 
   final bool isLight;
+
+  /// The heatmap densities [heat]'s colours sit at; density 0 is transparent.
+  /// Starts low, so the faint haze reaches well out from each patch.
+  static const heatStops = [0.03, 0.15, 0.35, 0.58, 0.80, 1.0];
 
   /// [c] as text or a thin glyph: on a light ground the jewel tones (ochre,
   /// copper, live green) fall under 3:1, so they're deepened toward the ink.
