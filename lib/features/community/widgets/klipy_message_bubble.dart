@@ -88,9 +88,7 @@ class KlipyMessageBubble extends StatelessWidget {
       excludeSemantics: true,
       child: GestureDetector(
         onLongPress: onLongPress,
-        child: isSticker
-            ? image
-            : ClipRRect(borderRadius: BorderRadius.circular(14), child: image),
+        child: isSticker ? image : ClipRRect(borderRadius: BorderRadius.circular(14), child: image),
       ),
     );
   }

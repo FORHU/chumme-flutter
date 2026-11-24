@@ -20,9 +20,16 @@ void main() {
   group('MessageReaction.listFromJson', () {
     test('reads REST rows, one per reaction, in first-seen order', () {
       final reactions = MessageReaction.listFromJson([
-        {'emoji': '🔥', 'userId': 'a', 'user': {'id': 'a'}},
+        {
+          'emoji': '🔥',
+          'userId': 'a',
+          'user': {'id': 'a'},
+        },
         {'emoji': '❤️', 'userId': 'b'},
-        {'emoji': '🔥', 'user': {'id': 'b'}},
+        {
+          'emoji': '🔥',
+          'user': {'id': 'b'},
+        },
         {'emoji': '🔥', 'userId': 'a'},
       ]);
       expect(shape(reactions), {
@@ -34,7 +41,11 @@ void main() {
 
     test('reads the socket summary shape', () {
       final reactions = MessageReaction.listFromJson([
-        {'emoji': '😂', 'count': 2, 'userIds': ['a', 'b']},
+        {
+          'emoji': '😂',
+          'count': 2,
+          'userIds': ['a', 'b'],
+        },
       ]);
       expect(shape(reactions), {
         '😂': ['a', 'b'],
@@ -43,7 +54,15 @@ void main() {
 
     test('ignores junk and missing values', () {
       expect(MessageReaction.listFromJson(null), isEmpty);
-      expect(MessageReaction.listFromJson([1, 'x', {'emoji': ''}, {'emoji': '🔥'}]), isEmpty);
+      expect(
+        MessageReaction.listFromJson([
+          1,
+          'x',
+          {'emoji': ''},
+          {'emoji': '🔥'},
+        ]),
+        isEmpty,
+      );
     });
 
     test('RoomMessage.fromJson carries them', () {
@@ -148,7 +167,11 @@ void main() {
         'room_id': 'r1',
         'messageId': 'm1',
         'reactions': [
-          {'emoji': '😂', 'count': 1, 'userIds': ['u3']},
+          {
+            'emoji': '😂',
+            'count': 1,
+            'userIds': ['u3'],
+          },
         ],
       });
       expect(shape(message().reactions), {

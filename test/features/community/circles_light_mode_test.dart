@@ -70,28 +70,46 @@ void main() {
     Object? paint(Map<String, dynamic> s, String layer, String key) =>
         ((s['layers'] as List).firstWhere((l) => l['id'] == layer) as Map)['paint'][key];
 
-    test('light mode: pale land and water, a pale atmosphere, no stars', () {
+    Map<String, dynamic> basemap(Map<String, dynamic> s) =>
+        ((s['imports'] as List).single as Map).cast<String, dynamic>();
+
+    Map<String, dynamic> layer(Map<String, dynamic> s, String id) =>
+        ((s['layers'] as List).cast<Map<String, dynamic>>().firstWhere((l) => l['id'] == id));
+
+    test('light mode: the day basemap, a pale atmosphere, no stars', () {
       final s = style(CirclesColors.light);
-      expect(paint(s, 'd1-land', 'background-color'), 'rgba(255, 255, 255, 1.0)');
-      expect(paint(s, 'd1-water', 'fill-color'), isNot(contains('30, 20, 24')));
+      expect(basemap(s)['config'], {'theme': 'faded', 'lightPreset': 'day'});
       expect((s['fog'] as Map)['star-intensity'], 0);
       expect((s['fog'] as Map)['space-color'], 'rgba(251, 245, 247, 1.0)');
     });
 
-    test('either mode: no heat wash or glow, and solid dots', () {
+    test('either mode: heat at every Circle, with clear ground, and solid dots', () {
       for (final palette in [CirclesColors.light, CirclesColors.dark]) {
         final s = style(palette);
         final layers = (s['layers'] as List).cast<Map<String, dynamic>>();
-        expect(layers.where((l) => l['type'] == 'heatmap'), isEmpty);
-        expect(paint(s, 'd1-dot', 'circle-opacity'), 1);
+        expect(layers.where((l) => l['type'] == 'heatmap').map((l) => l['id']), [
+          CirclesGlobeIds.heatLayer,
+        ]);
+        // Density 0 is clear, or the whole globe would take the first colour.
+        final heatColor = paint(s, CirclesGlobeIds.heatLayer, 'heatmap-color') as List;
+        expect(heatColor.sublist(0, 4), [
+          'interpolate',
+          ['linear'],
+          ['heatmap-density'],
+          0,
+        ]);
+        expect(heatColor[4], 'rgba(0, 0, 0, 0)');
+        // Under the basemap's labels, so place names stay readable.
+        expect(layer(s, CirclesGlobeIds.heatLayer)['slot'], 'middle');
+        expect(layer(s, CirclesGlobeIds.dotLayer)['type'], 'symbol');
+        expect(paint(s, CirclesGlobeIds.dotLayer, 'icon-emissive-strength'), 1);
         expect(layers.where((l) => l['id'] == 'd1-halo'), isEmpty, reason: 'no blurry glow');
-        expect(paint(s, 'd1-hit', 'circle-radius'), greaterThan(9), reason: 'still easy to tap');
       }
     });
 
-    test('dark mode: the night globe, as before', () {
+    test('dark mode: the night basemap and globe, as before', () {
       final s = style(CirclesColors.dark);
-      expect(paint(s, 'd1-water', 'fill-color'), 'rgba(30, 20, 24, 1.0)');
+      expect(basemap(s)['config'], {'theme': 'faded', 'lightPreset': 'night'});
       expect((s['fog'] as Map)['star-intensity'], 0.1);
       expect(paint(s, 'd1-graticule', 'line-color'), 'rgba(255, 255, 255, 0.07)');
     });

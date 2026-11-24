@@ -15,11 +15,8 @@ typedef KlipyPick = ({KlipyItem item, String query});
 
 /// The GIF and sticker picker behind the composer's GIF button: trending
 /// first, then search, two tabs. Returns what was picked, or null.
-Future<KlipyPick?> showKlipyPicker(BuildContext context) => showChummeSheet<KlipyPick>(
-  context,
-  maxHeightFactor: 0.8,
-  builder: (_) => const KlipyPicker(),
-);
+Future<KlipyPick?> showKlipyPicker(BuildContext context) =>
+    showChummeSheet<KlipyPick>(context, maxHeightFactor: 0.8, builder: (_) => const KlipyPicker());
 
 class KlipyPicker extends ConsumerStatefulWidget {
   const KlipyPicker({super.key});
