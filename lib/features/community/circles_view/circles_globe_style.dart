@@ -105,7 +105,10 @@ String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
             ['*', px, _heatSpread],
           ],
         ],
-        'heatmap-intensity': _byZoom([0, 1.0, 5, 1.4, 9, 2.0]),
+        // Low on the whole globe: there the kernels stack many Circles deep
+        // and would burn most patches to the hottest colour. Rising as zooming
+        // in spreads them apart.
+        'heatmap-intensity': _byZoom([0, 0.3, 2, 0.45, 5, 1.0, 9, 1.8]),
         'heatmap-color': [
           'interpolate', ['linear'], ['heatmap-density'], //
           // Density 0 must be clear, or the whole globe takes the first colour.
@@ -115,7 +118,8 @@ String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
             _rgba(palette.heat[i], palette.heat[i].a),
           ],
         ],
-        'heatmap-opacity': 0.9,
+        // Softer on the whole globe, so the land reads through the glow.
+        'heatmap-opacity': _byZoom([0, 0.7, 3, 0.8, 6, 0.9]),
       },
     },
     // A symbol, not a circle, for Mapbox's collision: a dot that would overlap

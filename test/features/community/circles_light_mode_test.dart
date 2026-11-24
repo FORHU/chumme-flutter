@@ -6,7 +6,7 @@ import 'package:chumme/features/community/data/room_category.dart';
 import 'package:chumme/features/community/circles_view/circles_palette.dart';
 import 'package:chumme/features/community/circles_view/circles_widgets.dart';
 import 'package:chumme/features/community/circles_view/circles_globe_style.dart';
-import 'package:chumme/features/community/circles_view/circles_view_widgets.dart';
+import 'package:chumme/features/community/circles_view/circles_top_bar.dart';
 import 'package:chumme/features/community/globe/community_geo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -155,13 +155,7 @@ void main() {
       await tester.pumpWidget(
         _host(
           Brightness.light,
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CirclesHeader(points: const [_point], onCreate: () {}),
-              CirclesSearchPill(onSearch: () {}),
-            ],
-          ),
+          CirclesTopBar(points: const [_point], onCreate: () {}, onSearch: () {}),
         ),
       );
       final d1 = CirclesColors.light;
@@ -176,6 +170,35 @@ void main() {
             .first,
       );
       expect(pill.color, d1.field);
+    });
+
+    testWidgets('top bar: folded, the search pill becomes an icon beside create', (tester) async {
+      Widget bar({required bool compact}) => _host(
+        Brightness.light,
+        CirclesTopBar(points: const [_point], onCreate: () {}, onSearch: () {}, compact: compact),
+      );
+      const label = 'Search circles, fandoms or places';
+      final search = find.bySemanticsLabel('Search circles');
+      final create = find.byTooltip('Start a circle');
+
+      await tester.pumpWidget(bar(compact: false));
+      expect(find.text(label), findsOneWidget);
+      final pillSize = tester.getSize(search);
+      expect(pillSize.width, greaterThan(200));
+
+      await tester.pumpWidget(bar(compact: true));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsNothing);
+      expect(tester.getSize(search), const Size(44, 44));
+      expect(tester.getSize(create), const Size(44, 44));
+      // Beside create, on the same row, left of it.
+      expect(tester.getCenter(search).dy, tester.getCenter(create).dy);
+      expect(tester.getTopRight(search).dx, lessThan(tester.getTopLeft(create).dx));
+
+      await tester.pumpWidget(bar(compact: false));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+      expect(tester.getSize(search), pillSize);
     });
   });
 }

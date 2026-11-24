@@ -15,6 +15,7 @@ import '../providers/circles_providers.dart';
 import 'circles_palette.dart';
 import 'circles_widgets.dart';
 import 'circles_globe.dart';
+import 'circles_top_bar.dart';
 
 /// A Circles design built on [CirclesGlobe]. The screen around it owns
 /// search, create, manage and navigation; the design owns the filter, the
@@ -76,6 +77,11 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
   /// The bottom's cards are folded away ([cardsToggle]), leaving the globe
   /// clear. Kept across zooming in and out: it's the user's choice.
   bool cardsHidden = false;
+
+  /// The header is folding or unfolding ([setCardsHidden]): its height is in
+  /// motion, so it isn't measured. The globe stays put behind it.
+  bool _headerFolding = false;
+  Timer? _foldTimer;
   List<CommunityPoint> inView = const [];
   ({String id})? _handledFocus;
 
@@ -88,8 +94,24 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
 
   @override
   void dispose() {
+    _foldTimer?.cancel();
     _carousel.dispose();
     super.dispose();
+  }
+
+  /// Folds ([hidden]) or unfolds the bottom's cards and the top's buttons
+  /// together: "See less" clears the globe from both ends.
+  void setCardsHidden(bool hidden) {
+    if (hidden == cardsHidden) return;
+    // The header changes height while it animates. Measuring it each frame
+    // would drag the globe's camera along, so wait for it to settle; folded,
+    // the globe keeps the room the full header gave it.
+    _headerFolding = true;
+    _foldTimer?.cancel();
+    _foldTimer = Timer(circlesCompactDuration + const Duration(milliseconds: 40), () {
+      _headerFolding = false;
+    });
+    setState(() => cardsHidden = hidden);
   }
 
   /// Places [circles] and applies the filter. Call at the top of build.
@@ -110,7 +132,8 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
   }
 
   void _measureHeader() {
-    if (!mounted) return;
+    // Folded, the header is shorter, but the globe keeps the full header's room.
+    if (!mounted || _headerFolding || cardsHidden) return;
     final box = headerKey.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return;
     final h = box.size.height;
@@ -259,10 +282,13 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
             onZoomedOutChanged: onZoomedOutChanged,
           ),
         ),
-        Positioned(
+        AnimatedPositioned(
           right: 16,
-          // Top corner: the cards float over the bottom of the globe.
-          top: headerH + 12,
+          // Top corner: the cards float over the bottom of the globe. Under
+          // the header, so it rides up with it as "See less" folds it.
+          top: headerH + 12 - (cardsHidden ? circlesFoldSavings : 0),
+          duration: circlesCompactTime(context),
+          curve: circlesCompactCurve,
           child: GlobeMapButton(
             tooltip: 'My location',
             icon: PhosphorIconsBold.crosshair,
@@ -293,7 +319,7 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
   Widget cardsToggle() {
     final accent = CirclesColors.of(context).accent;
     return TextButton.icon(
-      onPressed: () => setState(() => cardsHidden = !cardsHidden),
+      onPressed: () => setCardsHidden(!cardsHidden),
       iconAlignment: IconAlignment.end,
       icon: Icon(
         cardsHidden ? PhosphorIconsBold.caretUp : PhosphorIconsBold.caretDown,

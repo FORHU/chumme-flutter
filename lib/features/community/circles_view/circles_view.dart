@@ -12,6 +12,7 @@ import 'circles_widgets.dart';
 import 'circles_globe_logic.dart';
 import 'region_card.dart';
 import 'regions.dart';
+import 'circles_top_bar.dart';
 import 'circles_view_widgets.dart';
 
 /// The Circles tab: tag chips and a search pill over a living globe (a slow
@@ -110,16 +111,23 @@ class _CirclesViewState extends ConsumerState<CirclesView> with CirclesGlobeLogi
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // "See less" folds the whole top with the bottom: the search
+                  // pill shrinks to an icon beside create, the chips tighten.
                   SafeArea(
                     bottom: false,
-                    child: CirclesHeader(points: placed, onCreate: widget.onCreate),
+                    child: CirclesTopBar(
+                      points: placed,
+                      onCreate: widget.onCreate,
+                      onSearch: widget.onSearch,
+                      compact: cardsHidden,
+                    ),
                   ),
-                  CirclesSearchPill(onSearch: widget.onSearch),
                   const SizedBox(height: 12),
                   CircleTagChips(
                     tags: tags,
                     selected: tag,
                     counts: _counts,
+                    compact: cardsHidden,
                     onSelect: (t) => setState(() => tag = t),
                   ),
                   const SizedBox(height: 8),
@@ -236,10 +244,10 @@ class _CirclesViewState extends ConsumerState<CirclesView> with CirclesGlobeLogi
                     CirclesDiscoverSwitch(
                       value: _discover,
                       // Picking what to discover shows it, folded or not.
-                      onChanged: (d) => setState(() {
-                        _discover = d;
-                        cardsHidden = false;
-                      }),
+                      onChanged: (d) {
+                        setState(() => _discover = d);
+                        setCardsHidden(false);
+                      },
                     ),
                   const Spacer(),
                   cardsToggle(),
