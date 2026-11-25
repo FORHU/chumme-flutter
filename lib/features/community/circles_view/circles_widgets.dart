@@ -4,6 +4,7 @@ import '../../../ds/tokens.dart';
 import '../globe/community_geo.dart';
 import '../widgets/circle_access/circle_options.dart';
 import 'circles_palette.dart';
+import 'circles_top_bar.dart';
 
 /// "All" plus the busiest tags, each with its colour dot.
 class CircleTagChips extends StatelessWidget {
@@ -13,9 +14,13 @@ class CircleTagChips extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     this.counts,
+    this.compact = false,
   });
 
   final List<String> tags;
+
+  /// Shorter, tighter chips with their counts folded away ("See less").
+  final bool compact;
 
   /// null is "All".
   final String? selected;
@@ -27,65 +32,88 @@ class CircleTagChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d1 = CirclesColors.of(context);
-    return SizedBox(
-      height: 34,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        itemCount: tags.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final tag = i == 0 ? null : tags[i - 1];
-          final on = tag == selected;
-          return Material(
-            color: on ? d1.text : d1.raised,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(17),
-              side: BorderSide(color: on ? ChummePalette.transparent : d1.chipEdge),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(17),
-              onTap: () => onSelect(tag),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: tag == null ? (on ? d1.onText : d1.text) : tagColor(tags, tag),
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Text(
-                      tag ?? 'All',
-                      style: TextStyle(
-                        color: on ? d1.onText : d1.text,
-                        fontSize: ChummeType.bodySm,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (counts?[tag] case final n?) ...[
-                      const SizedBox(width: 5),
-                      Text(
-                        '$n',
-                        style: TextStyle(
-                          color: (on ? d1.onText : d1.text).withValues(alpha: 0.6),
-                          fontSize: ChummeType.bodySm,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ],
+    // Same timing as the top bar, so the whole top folds as one. Starts at
+    // its end value, so the first build doesn't animate.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: compact ? 1.0 : 0.0),
+      duration: circlesCompactTime(context),
+      curve: circlesCompactCurve,
+      builder: (context, t, _) {
+        double mix(double expanded, double folded) => expanded + (folded - expanded) * t;
+        final height = mix(34, 30);
+        return SizedBox(
+          height: height,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            itemCount: tags.length + 1,
+            separatorBuilder: (_, _) => SizedBox(width: mix(8, 6)),
+            itemBuilder: (context, i) {
+              final tag = i == 0 ? null : tags[i - 1];
+              final on = tag == selected;
+              final radius = BorderRadius.circular(height / 2);
+              return Material(
+                color: on ? d1.text : d1.raised,
+                shape: RoundedRectangleBorder(
+                  borderRadius: radius,
+                  side: BorderSide(color: on ? ChummePalette.transparent : d1.chipEdge),
                 ),
-              ),
-            ),
-          );
-        },
-      ),
+                child: InkWell(
+                  borderRadius: radius,
+                  onTap: () => onSelect(tag),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: mix(14, 11)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: mix(8, 7),
+                          height: mix(8, 7),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: tag == null ? (on ? d1.onText : d1.text) : tagColor(tags, tag),
+                          ),
+                        ),
+                        SizedBox(width: mix(7, 6)),
+                        Text(
+                          tag ?? 'All',
+                          style: TextStyle(
+                            color: on ? d1.onText : d1.text,
+                            fontSize: ChummeType.bodySm,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        // The count folds in from the right, fading as it goes.
+                        if (counts?[tag] case final n? when t < 1)
+                          ClipRect(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: 1 - t,
+                              child: Opacity(
+                                opacity: 1 - t,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 5),
+                                  child: Text(
+                                    '$n',
+                                    style: TextStyle(
+                                      color: (on ? d1.onText : d1.text).withValues(alpha: 0.6),
+                                      fontSize: ChummeType.bodySm,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }

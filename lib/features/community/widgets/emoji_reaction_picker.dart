@@ -12,10 +12,8 @@ import '../../../ds/tokens.dart';
 ///
 /// Emojis are drawn with the phone's own emoji font, so they look the same as
 /// the ones from its keyboard. Ones the phone can't draw are left out.
-Future<String?> showEmojiReactionPicker(BuildContext context) => showChummeSheet<String>(
-  context,
-  builder: (context) => const EmojiReactionPicker(),
-);
+Future<String?> showEmojiReactionPicker(BuildContext context) =>
+    showChummeSheet<String>(context, builder: (context) => const EmojiReactionPicker());
 
 class EmojiReactionPicker extends StatelessWidget {
   const EmojiReactionPicker({super.key});

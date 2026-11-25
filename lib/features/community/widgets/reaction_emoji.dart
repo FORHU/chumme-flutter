@@ -44,7 +44,12 @@ class _ReactionEmojiState extends State<ReactionEmoji> {
     );
     final data = ReactionEmoji.animationFor(widget.emoji);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (data == null) return SizedBox.square(dimension: widget.size, child: Center(child: glyph));
+    if (data == null) {
+      return SizedBox.square(
+        dimension: widget.size,
+        child: Center(child: glyph),
+      );
+    }
 
     final animated = AnimatedEmoji(
       data,

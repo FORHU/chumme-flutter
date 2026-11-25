@@ -14,8 +14,9 @@ import 'circles_palette.dart';
 import 'circles_globe_standin.dart';
 import 'circles_globe_style.dart';
 
-/// The Circles globe: flat plum land and water, a faint graticule and one
-/// solid dot per Circle, with no glow or heat wash.
+/// The Circles globe: Mapbox Standard's faded theme (night or day with the
+/// app's mode), a faint graticule, a glow at each Circle's centre, and dots
+/// that show only the busiest Circles zoomed out and the rest zoomed in.
 /// No clusters or callouts; the screen's sheets do the naming.
 ///
 /// The screen drives the camera through a `GlobalKey<CirclesGlobeState>`
@@ -103,6 +104,10 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
   bool _styleRequested = false;
   bool _ready = false;
 
+  /// Times ours was loaded again after the stock style landed over it.
+  int _styleRetries = 0;
+  static const _maxStyleRetries = 3;
+
   /// Made once, on the first layout: MapWidget re-applies a viewport that
   /// isn't identical, which would snap the camera back on every rebuild.
   CameraViewportState? _viewport;
@@ -150,13 +155,14 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
     _brightness = brightness;
   }
 
-  /// Light or dark mode changed: the land, water and fog are baked into the
+  /// Light or dark mode changed: the light preset and fog are baked into the
   /// style, so load it again. The stand-in covers the swap, and the Circles
   /// are pushed again once it's in ([_onStyleLoaded]).
   Future<void> _reloadStyle() async {
     final map = _map;
     if (map == null || !_styleRequested) return;
     _ready = false;
+    _styleRetries = 0;
     _touched();
     await map.loadStyleJson(_styleJson());
   }
@@ -195,9 +201,7 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
       _reportInView();
     }
     if (oldWidget.selectedId != widget.selectedId || !identical(oldWidget.points, widget.points)) {
-      unawaited(
-        _setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected, widget.colorOf)),
-      );
+      unawaited(_pushSelected());
     }
   }
 
@@ -314,16 +318,79 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
   }
 
   Future<void> _onStyleLoaded(StyleLoadedEventData _) async {
-    if (!_styleRequested) return;
+    final map = _map;
+    if (!_styleRequested || map == null) return;
+    // MapWidget loads its stock style on start unless one is already in, and
+    // ours isn't yet: it waits on its Standard import. So the stock style can
+    // land over ours; told apart by a source only ours has, it's replaced.
+    // And on a cold start ours can load without its Standard import at all
+    // (seen on Android): only our layers draw, over a bare white globe.
+    // Loading it again brings the import in. Both capped, so a style that
+    // never takes can't loop; past the cap the globe shows what it has.
+    try {
+      final stock = !await map.style.styleSourceExists(CirclesGlobeIds.circles);
+      final bare = !stock && !await _hasBasemap(map);
+      if (stock || bare) {
+        final problem = stock ? 'Stock style loaded over ours' : 'Ours loaded without its basemap';
+        if (mounted && _styleRetries < _maxStyleRetries) {
+          _styleRetries++;
+          Log.debug('[CirclesGlobe] $problem; loading ours again ($_styleRetries)');
+          await map.loadStyleJson(_styleJson());
+          return;
+        }
+        Log.debug('[CirclesGlobe] $problem; out of retries');
+        if (stock) return;
+      }
+    } catch (e, st) {
+      // Carry on: a stand-in that never lifts is worse than one that lifts early.
+      Log.error('[CirclesGlobe] Checking the loaded style failed', e, st);
+    }
+    if (!mounted) return;
+    // Before the stand-in lifts: until the light preset is set, a dark-mode
+    // first load can show the stock Standard it opened with, lit by day.
+    try {
+      await map.style.setStyleImportConfigProperties(
+        CirclesGlobeIds.basemap,
+        circlesBasemapConfig(CirclesColors.of(context)),
+      );
+    } catch (e, st) {
+      Log.error('[CirclesGlobe] Configuring the basemap failed', e, st);
+    }
+    await _addDotImage(map);
+    if (!mounted) return;
     setState(() => _ready = true);
     _syncMotion();
     await _pushPoints();
-    await _setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected, widget.colorOf));
+    await _pushSelected();
     _reportInView();
+  }
+
+  Future<bool> _hasBasemap(MapboxMap map) async =>
+      (await map.style.getStyleImports()).any((i) => i?.id == CirclesGlobeIds.basemap);
+
+  /// A new style starts with no images, so the dots' icon goes in on every load.
+  Future<void> _addDotImage(MapboxMap map) async {
+    final dot = circlesDotImage();
+    try {
+      await map.style.addStyleImage(
+        CirclesGlobeIds.dotImage,
+        circlesDotImageScale,
+        MbxImage(width: dot.size, height: dot.size, data: dot.data),
+        true,
+        [],
+        [],
+        null,
+      );
+    } catch (e, st) {
+      Log.error('[CirclesGlobe] Adding the dot icon failed', e, st);
+    }
   }
 
   Future<void> _pushPoints() =>
       _setSource(CirclesGlobeIds.circles, circlesPointsGeoJson(widget.points, widget.colorOf));
+
+  Future<void> _pushSelected() =>
+      _setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected, widget.colorOf));
 
   Future<void> _setSource(String id, String json) async {
     if (!_ready) return;
@@ -424,18 +491,28 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
 
   // ── Interaction ───────────────────────────────────────────────────────────
 
+  /// The busiest shown dot within [GlobeConfig.dotTapRadius] of [at]. Dots
+  /// left out by the collision aren't rendered, so they can't be hit.
   Future<CommunityPoint?> _hitAt(ScreenCoordinate at) async {
+    const r = GlobeConfig.dotTapRadius;
     final hits = await _map!.queryRenderedFeatures(
-      RenderedQueryGeometry.fromScreenCoordinate(at),
-      RenderedQueryOptions(layerIds: [CirclesGlobeIds.dotLayer, CirclesGlobeIds.hitLayer]),
+      RenderedQueryGeometry.fromScreenBox(
+        ScreenBox(
+          min: ScreenCoordinate(x: at.x - r, y: at.y - r),
+          max: ScreenCoordinate(x: at.x + r, y: at.y + r),
+        ),
+      ),
+      RenderedQueryOptions(layerIds: [CirclesGlobeIds.dotLayer, CirclesGlobeIds.selectedDotLayer]),
     );
+    CommunityPoint? best;
     for (final hit in hits) {
       final props = hit?.queriedFeature.feature['properties'];
       if (props is! Map) continue;
       final point = widget.points.where((p) => p.id == props['id']).firstOrNull;
-      if (point != null) return point;
+      if (point == null) continue;
+      if (best == null || point.category.membersCount > best.category.membersCount) best = point;
     }
-    return null;
+    return best;
   }
 
   Future<void> _onTap(MapContentGestureContext context) async {

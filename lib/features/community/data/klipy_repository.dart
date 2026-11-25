@@ -79,10 +79,7 @@ class KlipyRepository {
     try {
       await _dio.post<Object?>(
         '$_base/$appKey/${item.kind.path}/share/${Uri.encodeComponent(item.slug)}',
-        data: {
-          'customer_id': ?customerId(),
-          if (query.trim().isNotEmpty) 'q': query.trim(),
-        },
+        data: {'customer_id': ?customerId(), if (query.trim().isNotEmpty) 'q': query.trim()},
       );
     } catch (e) {
       Log.debug('[Klipy] share trigger failed: $e');

@@ -34,6 +34,7 @@ class ChatMessageList extends StatefulWidget {
     this.onUnpin,
     this.onViewProfile,
     this.onReport,
+    this.onDelete,
     this.onToggleReaction,
     this.onDelete,
   });
@@ -56,6 +57,9 @@ class ChatMessageList extends StatefulWidget {
 
   /// "Report" on someone else's message.
   final ValueChanged<RoomMessage>? onReport;
+
+  /// "Delete" on your own message. The list asks for confirmation first.
+  final Future<void> Function(RoomMessage)? onDelete;
 
   /// Adding or removing your emoji on a message, from the menu's quick
   /// reactions or a chip under the bubble. Null hides reacting.

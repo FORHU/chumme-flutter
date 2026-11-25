@@ -54,7 +54,15 @@ void main() {
 
     test('skips results with nothing to show, like ads', () {
       expect(KlipyItem.fromJson(klipyResult('ad', withFile: false), KlipyKind.gif), isNull);
-      expect(KlipyItem.fromJson({'slug': 'x', 'file': {'md': {'mp4': {}}}}, KlipyKind.gif), isNull);
+      expect(
+        KlipyItem.fromJson({
+          'slug': 'x',
+          'file': {
+            'md': {'mp4': {}},
+          },
+        }, KlipyKind.gif),
+        isNull,
+      );
     });
 
     test('round-trips through the message attachment', () {
@@ -123,10 +131,7 @@ void main() {
     });
 
     test('a server error or no key becomes a KlipyException', () async {
-      await expectLater(
-        repo().browse(KlipyKind.gif, query: 'x'),
-        throwsA(isA<KlipyException>()),
-      );
+      await expectLater(repo().browse(KlipyKind.gif, query: 'x'), throwsA(isA<KlipyException>()));
       await expectLater(repo(key: '').browse(KlipyKind.gif), throwsA(isA<KlipyException>()));
       expect(repo(key: ' ').isEnabled, isFalse);
     });
@@ -158,7 +163,9 @@ void main() {
     setUp(() async {
       final repo = FakeRepository();
       socket = FakeRoomSocket(connected: true);
-      http = FakeHttp({'POST api.klipy.com/api/v1/k/gifs/share/dance': reply({'result': true})});
+      http = FakeHttp({
+        'POST api.klipy.com/api/v1/k/gifs/share/dance': reply({'result': true}),
+      });
       container = ProviderContainer(
         overrides: [
           communityRepositoryProvider.overrideWithValue(repo),

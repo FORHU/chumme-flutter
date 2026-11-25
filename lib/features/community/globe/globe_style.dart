@@ -13,7 +13,7 @@ abstract final class GlobeConfig {
 
   static const flyMs = 1200;
 
-  /// Invisible hit circle around each Circle, so a dot can be tapped without
+  /// How far from a dot a tap still picks it, so a dot can be tapped without
   /// landing exactly on it.
   static const dotTapRadius = 22.0;
 }

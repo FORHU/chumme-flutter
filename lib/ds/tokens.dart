@@ -242,10 +242,33 @@ abstract final class ChummePalette {
   static const circlesCopper = Color(0xFFC4783A);
   static const circlesOchre = Color(0xFFBF9E45);
   static const circlesLive = Color(0xFF3FB68B);
-  static const circlesOcean = Color(0xFF1E1418);
-  static const circlesHeatQuiet = Color(0xFF6E4A8E);
-  static const circlesHeatWarm = Color(0xFFA8436B);
-  static const circlesHeatHot = Color(0xFFC0704E);
+
+  /// The Circles globe's loading stand-in at night.
+  static const circlesOcean = Color(0xFF1F1F1F);
+
+  /// The Circles globe's heat at night, few to many: violet haze, dusty rose,
+  /// soft coral, apricot, pale amber, cream. Brighter at every step, so the
+  /// busiest spot is the brightest; warm and muted against Standard's cool
+  /// faded night. The two haze stops carry the alpha that softens each glow.
+  static const circlesHeatNight = [
+    Color(0x4D8C6FB0),
+    Color(0x99B87AA6),
+    Color(0xFFDE8F8F),
+    Color(0xFFEDB07E),
+    Color(0xFFF6D49B),
+    Color(0xFFFFF2DA),
+  ];
+
+  /// The heat by day: lavender haze, orchid, rose, deep rose, berry, plum.
+  /// Deeper at every step, since a bright core would vanish on pale land.
+  static const circlesHeatDay = [
+    Color(0x4DB9A6DE),
+    Color(0x99C98BB8),
+    Color(0xFFC9688A),
+    Color(0xFFB04E6E),
+    Color(0xFF8E3A5E),
+    Color(0xFF6B2950),
+  ];
   static const circlesField = Color(0xFF22161B);
   static const circlesFieldBorder = Color(0xFF35252C);
   static const circlesCard = Color(0xFF1D1317);
