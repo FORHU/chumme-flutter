@@ -86,13 +86,16 @@ class _MessageBodyState extends State<MessageBody> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        LinkPreviewCard(
-          target: PreviewTarget(
-            url: previewUrl,
-            messageId: widget.messageId,
-            isOwn: widget.isOwn,
-            hasTextBelow: showText,
-            onLongPress: widget.onLongPress,
+        // Centred in the card; the text below stays left-aligned.
+        Center(
+          child: LinkPreviewCard(
+            target: PreviewTarget(
+              url: previewUrl,
+              messageId: widget.messageId,
+              isOwn: widget.isOwn,
+              hasTextBelow: showText,
+              onLongPress: widget.onLongPress,
+            ),
           ),
         ),
         ?text,

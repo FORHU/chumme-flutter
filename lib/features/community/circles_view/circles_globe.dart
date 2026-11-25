@@ -195,7 +195,9 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
       _reportInView();
     }
     if (oldWidget.selectedId != widget.selectedId || !identical(oldWidget.points, widget.points)) {
-      unawaited(_setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected)));
+      unawaited(
+        _setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected, widget.colorOf)),
+      );
     }
   }
 
@@ -316,7 +318,7 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
     setState(() => _ready = true);
     _syncMotion();
     await _pushPoints();
-    await _setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected));
+    await _setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected, widget.colorOf));
     _reportInView();
   }
 

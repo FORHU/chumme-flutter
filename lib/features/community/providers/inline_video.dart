@@ -22,7 +22,7 @@ class InlineVideo extends Notifier<String?> {
 /// How much of a video must be on screen before it autoplays.
 const autoplayVisibleFraction = 0.6;
 
-/// The one uploaded video that autoplays (muted): the most visible of those
+/// The one uploaded video that autoplays (with sound): the most visible of those
 /// at least [autoplayVisibleFraction] on screen. Null when none is.
 final videoAutoplayProvider = NotifierProvider.autoDispose<VideoAutoplay, String?>(
   VideoAutoplay.new,

@@ -85,7 +85,32 @@ void main() {
         expect(layers.where((l) => l['type'] == 'heatmap'), isEmpty);
         expect(paint(s, 'd1-dot', 'circle-opacity'), 1);
         expect(layers.where((l) => l['id'] == 'd1-halo'), isEmpty, reason: 'no blurry glow');
-        expect(paint(s, 'd1-hit', 'circle-radius'), greaterThan(9), reason: 'still easy to tap');
+        // A zoom expression; its last stop is fully zoomed in, every tier drawn.
+        final hit = paint(s, 'd1-hit', 'circle-radius') as List;
+        expect(hit.last, greaterThan(9), reason: 'still easy to tap');
+      }
+    });
+
+    test('zoomed out shows only the biggest tier; zoomed in shows all', () {
+      for (final palette in [CirclesColors.light, CirclesColors.dark]) {
+        final dot = paint(style(palette), 'd1-dot', 'circle-radius') as List;
+        // ['interpolate', ['linear'], ['zoom'], z0, out0, ...]
+        expect(dot.take(3).toList(), [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+        ]);
+        expect(dot[4], [
+          'case',
+          [
+            '<=',
+            ['get', 'tier'],
+            0,
+          ],
+          9,
+          0,
+        ]);
+        expect(dot.last, 9);
       }
     });
 

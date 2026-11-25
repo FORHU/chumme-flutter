@@ -13,6 +13,68 @@ abstract final class CirclesGlobeIds {
   static const hitLayer = 'd1-hit';
   static const dotLayer = 'd1-dot';
   static const selectedLayer = 'd1-selected-ring';
+  static const selectedDotLayer = 'd1-selected-dot';
+}
+
+const double _dotRadius = 9;
+
+/// Zoomed out, only the biggest Circles show; smaller ones appear as the globe
+/// is zoomed in. Each point carries a `tier` (0 = biggest, see [_tierOf]), and
+/// these stops say which tiers are drawn by each zoom. Between stops a dot
+/// grows in from nothing rather than popping. The opening zoom is about 1.6.
+const List<(double zoom, int tier)> _revealStops = [
+  (2.0, 0),
+  (2.3, 1),
+  (2.6, 1),
+  (2.9, 2),
+  (3.2, 2),
+  (3.5, 3),
+];
+
+/// A radius that is [size] for the tiers drawn at the zoom and 0 for the rest.
+List<Object> _byTier(double size) => [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  for (final (zoom, tier) in _revealStops) ...[
+    zoom,
+    tier >= _smallestTier
+        ? size
+        : [
+            'case',
+            [
+              '<=',
+              ['get', 'tier'],
+              tier,
+            ],
+            size,
+            0,
+          ],
+  ],
+];
+
+/// Share of Circles, by members, in each tier but the last: the top 15%, the
+/// next 25%, the next 30%, and the rest.
+const _tierCutoffs = [0.15, 0.40, 0.70];
+const _smallestTier = 3;
+
+/// Tiers by rank rather than by a fixed member count, so the globe never
+/// opens empty however small the Circles are. Circles with the same count
+/// share the tier of the first of them.
+Map<int, int> _tiersByCount(Iterable<CommunityPoint> points) {
+  final counts = [for (final p in points) p.category.membersCount]..sort((a, b) => b.compareTo(a));
+  final tiers = <int, int>{};
+  for (var i = 0; i < counts.length; i++) {
+    tiers.putIfAbsent(counts[i], () => _tierOf(i / counts.length));
+  }
+  return tiers;
+}
+
+int _tierOf(double rank) {
+  for (var t = 0; t < _tierCutoffs.length; t++) {
+    if (rank < _tierCutoffs[t]) return t;
+  }
+  return _smallestTier;
 }
 
 /// A whole style, built here rather than fetched: two flat tones for land and
@@ -70,7 +132,8 @@ String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
       'type': 'circle',
       'source': CirclesGlobeIds.circles,
       'paint': {
-        'circle-radius': GlobeConfig.dotTapRadius,
+        // Hidden dots can't be tapped either.
+        'circle-radius': _byTier(GlobeConfig.dotTapRadius),
         // Transparent as well: at 1% a pale colour still showed as a halo.
         'circle-color': 'rgba(0, 0, 0, 0)',
         'circle-opacity': 0.01,
@@ -82,9 +145,20 @@ String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
       'source': CirclesGlobeIds.circles,
       'paint': {
         'circle-color': ['get', 'color'],
-        'circle-radius': 9,
+        'circle-radius': _byTier(_dotRadius),
         // Solid at every size: a translucent dot reads as blurry on the globe.
         'circle-opacity': 1,
+      },
+    },
+    // The picked Circle shows whatever the zoom, even one too small to be
+    // drawn there yet.
+    {
+      'id': CirclesGlobeIds.selectedDotLayer,
+      'type': 'circle',
+      'source': CirclesGlobeIds.selected,
+      'paint': {
+        'circle-color': ['get', 'color'],
+        'circle-radius': _dotRadius,
       },
     },
     {
@@ -102,24 +176,29 @@ String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
 });
 
 /// The Circles, coloured by [colorOf], with `activity` 0–1 from their
-/// members relative to the busiest.
+/// members relative to the busiest, and the size `tier` that decides from
+/// which zoom they show.
 String circlesPointsGeoJson(
   Iterable<CommunityPoint> points,
   Color Function(CommunityPoint) colorOf,
 ) {
   final busiest = points.fold<int>(1, (m, p) => math.max(m, p.category.membersCount));
+  final tiers = _tiersByCount(points);
   return _collection([
     for (final p in points)
       _point(p, {
         'id': p.id,
         'color': cssHex(colorOf(p)),
         'activity': math.sqrt(p.category.membersCount) / math.sqrt(busiest),
+        'tier': tiers[p.category.membersCount] ?? _smallestTier,
       }),
   ]);
 }
 
-String circlesSelectedGeoJson(CommunityPoint? p) =>
-    _collection([if (p != null) _point(p, const {})]);
+String circlesSelectedGeoJson(CommunityPoint? p, Color Function(CommunityPoint) colorOf) =>
+    _collection([
+      if (p != null) _point(p, {'color': cssHex(colorOf(p))}),
+    ]);
 
 const _empty = {'type': 'FeatureCollection', 'features': <Object>[]};
 

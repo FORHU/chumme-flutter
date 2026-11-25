@@ -15,10 +15,10 @@ import 'viewport_visibility.dart';
 
 /// An uploaded video in a chat bubble, sized to the video's own shape.
 ///
-/// The most visible video on screen autoplays muted and on a loop (see
+/// The most visible video on screen autoplays once through with sound (see
 /// [videoAutoplayProvider]), and pauses once scrolled away. A tap on an
-/// autoplaying video turns the sound on and plays it properly; after that a
-/// tap plays or pauses. Only one video in the room plays at a time, and an
+/// autoplaying video brings up its controls; after that a tap plays or
+/// pauses. Only one video in the room plays at a time, and an
 /// autoplaying one gives way to any video someone starts. While it plays the
 /// controls fade out until the video is tapped.
 class VideoMessageBubble extends ConsumerStatefulWidget {
@@ -84,7 +84,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
 
   bool get _hasPoster => widget.note.posterUrl != null;
 
-  /// Playing muted on its own, not because someone pressed play.
+  /// Playing on its own, not because someone pressed play.
   bool _autoplaying = false;
 
   /// Paused by hand while in view: autoplay leaves it alone until it has
@@ -136,8 +136,9 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
         _autoplaying = false;
         return;
       }
-      await controller.setVolume(0);
-      await controller.setLooping(true);
+      // Sound on, and once through: a clip looping with sound would wear.
+      await controller.setVolume(1);
+      await controller.setLooping(false);
       if (controller.value.position >= controller.value.duration) {
         await controller.seekTo(Duration.zero);
       }
@@ -320,6 +321,12 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
       return;
     }
     if (value.isPlaying != _playing) {
+      // An autoplay that finished (or was cut off by another video) doesn't
+      // start again until the video is scrolled away and back.
+      if (!value.isPlaying && _autoplaying) {
+        _autoplaying = false;
+        _heldByUser = true;
+      }
       setState(() {
         _playing = value.isPlaying;
         if (value.isPlaying) _started = true;
@@ -395,7 +402,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
     final label = _failed
         ? 'Video message, ${_format(duration)}, unavailable'
         : _autoplaying
-        ? 'Play video message with sound, ${_format(duration)}'
+        ? 'Video message playing, ${_format(duration)}'
         : _playing
         ? 'Pause video message'
         : atEnd
@@ -432,25 +439,6 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
                               },
                             ),
                           _centerOverlay(context, atEnd: atEnd),
-                          // Autoplay is silent; this says so, and that a tap
-                          // brings the sound.
-                          if (_autoplaying && _playing)
-                            Positioned(
-                              left: 8,
-                              bottom: 8,
-                              child: Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(
-                                  color: ChummePalette.black.withValues(alpha: 0.65),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  PhosphorIconsFill.speakerSlash,
-                                  size: 14,
-                                  color: ChummePalette.white,
-                                ),
-                              ),
-                            ),
                           if (!_loading && !_failed)
                             Positioned(
                               right: 8,
