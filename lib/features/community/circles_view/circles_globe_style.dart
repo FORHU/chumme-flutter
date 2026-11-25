@@ -33,9 +33,10 @@ Map<String, Object> circlesBasemapConfig(CirclesColors palette) => {
 
 /// Mapbox Standard ([circlesBasemapConfig]) under a faint graticule, the heat
 /// and the Circle dots. As on Snap Map the two are separate: the heat glows at
-/// every Circle's centre, busier ones hotter, while the dots declutter, so a
-/// zoomed-out globe shows only the busiest Circles that fit and zooming in
-/// brings in the rest. The fog is ours, not Standard's, so the space round the
+/// every Circle's centre, busier ones hotter, while the dots declutter. On a
+/// zoomed-out globe only the biggest Circles show at all, as heat and dots
+/// ([_byTier]); zooming in brings in smaller and smaller ones, and the dots
+/// that would overlap a busier one stay out until there's room. The fog is ours, not Standard's, so the space round the
 /// globe stays the page's colour.
 ///
 /// [palette] picks the night or the light-mode look: the style is rebuilt and
@@ -90,11 +91,12 @@ String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
       'source': CirclesGlobeIds.circles,
       'paint': {
         // Busier Circles burn hotter; sqrt keeps one huge Circle from
-        // swamping its neighbours.
-        'heatmap-weight': [
+        // swamping its neighbours. Zoomed out only the big ones glow at all
+        // ([_byTier]); a small one's heat comes in as the globe comes closer.
+        'heatmap-weight': _byTier(const [
           'interpolate', ['linear'], _sqrtMembers, //
           0, 0.15, 8, 0.5, 25, 1,
-        ],
+        ]),
         // Wide kernels, so the glows overlap and pool: the more Circles in a
         // place, the broader and hotter its patch. A busier Circle's kernel is
         // wider too. They grow with zoom to keep the spread on screen.
@@ -131,6 +133,10 @@ String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
       'source': CirclesGlobeIds.circles,
       'layout': {
         'icon-image': CirclesGlobeIds.dotImage,
+        // A small Circle's dot isn't drawn (or tappable) until zoomed in far
+        // enough for its size ([_byTier]). Sized 0 rather than filtered out:
+        // a filter's zoom is only checked at whole zoom levels.
+        'icon-size': _byTier(1),
         // The busiest Circle wins a collision.
         'symbol-sort-key': ['-', _sqrtMembers],
         // Room round each dot: wide on the whole globe, so only the busiest
@@ -155,17 +161,6 @@ String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
         'circle-emissive-strength': 1,
       },
     },
-    // The picked Circle shows whatever the zoom, even one too small to be
-    // drawn there yet.
-    {
-      'id': CirclesGlobeIds.selectedDotLayer,
-      'type': 'circle',
-      'source': CirclesGlobeIds.selected,
-      'paint': {
-        'circle-color': ['get', 'color'],
-        'circle-radius': _dotRadius,
-      },
-    },
     {
       'id': CirclesGlobeIds.selectedLayer,
       'type': 'circle',
@@ -182,11 +177,18 @@ String circlesGlobeStyleJson({required CirclesColors palette}) => jsonEncode({
 });
 
 /// The Circles, coloured by [colorOf], with their `members` for the heat and
-/// the dots' order.
+/// the dots' order, and the size `tier` that decides from which zoom they
+/// show at all.
 String circlesPointsGeoJson(
   Iterable<CommunityPoint> points,
   Color Function(CommunityPoint) colorOf,
-) => _collection([for (final p in points) _point(p, _props(p, colorOf))]);
+) {
+  final tiers = _tiersByCount(points);
+  return _collection([
+    for (final p in points)
+      _point(p, {..._props(p, colorOf), 'tier': tiers[p.category.membersCount] ?? _smallestTier}),
+  ]);
+}
 
 String circlesSelectedGeoJson(CommunityPoint? p, Color Function(CommunityPoint) colorOf) =>
     _collection([if (p != null) _point(p, _props(p, colorOf))]);
@@ -196,6 +198,66 @@ Map<String, Object> _props(CommunityPoint p, Color Function(CommunityPoint) colo
   'color': cssHex(colorOf(p)),
   'members': p.category.membersCount,
 };
+
+/// Zoomed out, only the biggest Circles show, as heat and as dots; smaller
+/// ones come in as the globe is zoomed in. Each point carries a `tier` (0 =
+/// biggest, see [_tiersByCount]), and these stops say which tiers are in by
+/// each zoom. Between two stops a tier fades in rather than popping. The globe
+/// opens at about zoom 1.6.
+const List<(double zoom, int tier)> _revealStops = [
+  (2.1, 0),
+  (2.4, 1),
+  (2.9, 1),
+  (3.2, 2),
+  (3.7, 2),
+  (4.0, 3),
+];
+
+/// [value] for the tiers in at the zoom, and 0 for the rest.
+List<Object> _byTier(Object value) => [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  for (final (zoom, tier) in _revealStops) ...[
+    zoom,
+    tier >= _smallestTier
+        ? value
+        : [
+            'case',
+            [
+              '<=',
+              ['get', 'tier'],
+              tier,
+            ],
+            value,
+            0,
+          ],
+  ],
+];
+
+/// Share of Circles, by members, in each tier but the last: the top 15%, the
+/// next 25%, the next 30%, and the rest.
+const _tierCutoffs = [0.15, 0.40, 0.70];
+const _smallestTier = 3;
+
+/// Tiers by rank rather than by a fixed member count, so the globe never
+/// opens empty however small the Circles are. Circles with the same count
+/// share a tier.
+Map<int, int> _tiersByCount(Iterable<CommunityPoint> points) {
+  final counts = [for (final p in points) p.category.membersCount]..sort((a, b) => b - a);
+  final tiers = <int, int>{};
+  for (var i = 0; i < counts.length; i++) {
+    tiers.putIfAbsent(counts[i], () => _tierOf(i / counts.length));
+  }
+  return tiers;
+}
+
+int _tierOf(double rank) {
+  for (var t = 0; t < _tierCutoffs.length; t++) {
+    if (rank < _tierCutoffs[t]) return t;
+  }
+  return _smallestTier;
+}
 
 /// A dot's radius, in points.
 const double _dotRadius = 9;

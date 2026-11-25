@@ -107,6 +107,56 @@ void main() {
       }
     });
 
+    test('zoomed out, only the biggest tier glows or shows a dot; zoomed in, all do', () {
+      final s = style(CirclesColors.dark);
+      final dotSize = (layer(s, CirclesGlobeIds.dotLayer)['layout'] as Map)['icon-size'] as List;
+      final heatWeight = paint(s, CirclesGlobeIds.heatLayer, 'heatmap-weight') as List;
+      for (final expr in [dotSize, heatWeight]) {
+        expect(expr.take(3).toList(), [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+        ]);
+        // The first stop lets in tier 0 only.
+        expect((expr[4] as List).take(2).toList(), [
+          'case',
+          [
+            '<=',
+            ['get', 'tier'],
+            0,
+          ],
+        ]);
+        // The last stop has no tier gate.
+        expect(expr.last, isNot(isA<List<Object?>>().having((l) => l.first, 'op', 'case')));
+      }
+      expect(dotSize.last, 1);
+    });
+
+    test('tiers by rank: the busiest Circle is tier 0, the quietest the last', () {
+      CommunityPoint pointWith(String id, int members) => CommunityPoint(
+        category: RoomCategory(id: id, name: id, membersCount: members),
+        lng: 0,
+        lat: 0,
+        color: const Color(0xFFC0406E),
+        size: 10,
+      );
+      final points = [for (var i = 0; i < 10; i++) pointWith('c$i', (10 - i) * 10)];
+      final json = jsonDecode(
+        circlesPointsGeoJson(points, (_) => const Color(0xFFC0406E)),
+      ) as Map<String, dynamic>;
+      final tiers = <String, int>{
+        for (final f in (json['features'] as List).cast<Map<String, dynamic>>())
+          (f['properties'] as Map<String, dynamic>)['id'] as String:
+              (f['properties'] as Map<String, dynamic>)['tier'] as int,
+      };
+      expect(tiers['c0'], 0);
+      expect(tiers['c9'], 3);
+      // Never fewer tiers as members fall.
+      for (var i = 1; i < 10; i++) {
+        expect(tiers['c$i'], greaterThanOrEqualTo(tiers['c${i - 1}'] as int));
+      }
+    });
+
     test('dark mode: the night basemap and globe, as before', () {
       final s = style(CirclesColors.dark);
       expect(basemap(s)['config'], {'theme': 'faded', 'lightPreset': 'night'});
