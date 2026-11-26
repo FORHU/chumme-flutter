@@ -117,6 +117,8 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
   GlobeCamera _camera = (lng: _home.lng, lat: _home.lat, zoom: GlobeConfig.defaultZoom, bearing: 0);
   Size _size = Size.zero;
   List<String> _lastInView = const [];
+  String? _lastPointsJson;
+  Future<void> _pointsUpdate = Future.value();
 
   Timer? _spinWait;
   Timer? _settleTimer;
@@ -359,6 +361,7 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
     await _addDotImage(map);
     if (!mounted) return;
     setState(() => _ready = true);
+    _lastPointsJson = null;
     _syncMotion();
     await _pushPoints();
     await _pushSelected();
@@ -386,8 +389,20 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
     }
   }
 
-  Future<void> _pushPoints() =>
-      _setSource(CirclesGlobeIds.circles, circlesPointsGeoJson(widget.points, widget.colorOf));
+  Future<void> _pushPoints() {
+    // Serialize source writes: a previous camera area's update must not land
+    // after the newest one. Compute from the latest camera when dequeued.
+    return _pointsUpdate = _pointsUpdate.then((_) async {
+      if (!mounted || !_ready) return;
+      final local = _zoomedOut || _viewSize.isEmpty
+          ? null
+          : pointsInView(widget.points, _camera, _viewSize).map((v) => v.point).toList();
+      final json = circlesPointsGeoJson(widget.points, widget.colorOf, rankingPoints: local);
+      if (json == _lastPointsJson) return;
+      await _setSource(CirclesGlobeIds.circles, json);
+      if (mounted && _ready) _lastPointsJson = json;
+    });
+  }
 
   Future<void> _pushSelected() =>
       _setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected, widget.colorOf));
@@ -470,6 +485,7 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
   /// [deferred] waits for the end of the frame, for calls made mid-build.
   void _reportInView({bool deferred = true}) {
     if (!_ready || _size.isEmpty) return;
+    unawaited(_pushPoints());
     final found = pointsInView(widget.points, _camera, _viewSize).map((v) => v.point).toList()
       ..sort((a, b) => b.category.membersCount.compareTo(a.category.membersCount));
     final ids = [for (final p in found) p.id];
