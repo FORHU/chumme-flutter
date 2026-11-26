@@ -835,7 +835,7 @@ void main() {
       expect(uploads.uploads, isEmpty);
     });
 
-    testWidgets('a clip over 30 seconds gets a dialog, and nothing is uploaded', (tester) async {
+    testWidgets('a clip over 30 seconds asks first; cancelling uploads nothing', (tester) async {
       final picker = FakeVideoPicker(
         result: PickedVideo(
           file: File('/tmp/long.mp4'),
@@ -855,14 +855,15 @@ void main() {
       await tester.tap(videoButton());
       await tester.pumpAndSettle();
 
-      expect(find.text('Video is too long'), findsOneWidget);
+      expect(find.text('Send the first 30 seconds?'), findsOneWidget);
       expect(find.textContaining('This video is 0:48 long'), findsOneWidget);
-      expect(find.textContaining('up to 30 seconds'), findsOneWidget);
+      expect(find.textContaining('only its first 30 seconds will be sent'), findsOneWidget);
       expect(uploads.uploads, isEmpty);
 
-      await tester.tap(find.text('OK'));
+      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(find.text('Video is too long'), findsNothing);
+      expect(find.text('Send the first 30 seconds?'), findsNothing);
+      expect(uploads.uploads, isEmpty);
       expect(
         tester
             .widget<IconButton>(
@@ -875,6 +876,31 @@ void main() {
         isNotNull,
         reason: 'free to pick another',
       );
+    });
+
+    testWidgets('a clip over 30 seconds is sent once the trim is confirmed', (tester) async {
+      final picker = FakeVideoPicker(
+        result: PickedVideo(
+          file: File('/tmp/long.mp4'),
+          contentType: 'video/mp4',
+          duration: const Duration(seconds: 47),
+        ),
+      );
+      final uploads = FakeFileUploadRepository();
+      await openRoom(
+        tester,
+        const [],
+        videoPicker: picker,
+        uploads: uploads,
+        communityAdminId: 'me',
+      );
+
+      await tester.tap(videoButton());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send'));
+      await tester.pumpAndSettle();
+
+      expect(uploads.uploads, hasLength(1));
     });
 
     testWidgets('a clip just over the limit still reads as over it', (tester) async {

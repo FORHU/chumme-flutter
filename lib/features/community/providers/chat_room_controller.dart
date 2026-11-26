@@ -209,7 +209,9 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     final freshVideo = fresh.videoNote;
     final voice = m.voiceNote;
     final freshVoice = fresh.voiceNote;
-    final newVideo = video != null && freshVideo != null &&
+    final newVideo =
+        video != null &&
+            freshVideo != null &&
             (freshVideo.videoUrl != video.videoUrl || freshVideo.posterUrl != video.posterUrl)
         ? VideoNote(
             duration: freshVideo.duration,
@@ -388,17 +390,20 @@ class ChatRoomController extends Notifier<ChatRoomState> {
 
   /// Uploads a picked [video] and sends it as a video note, as a reply if one
   /// is pending. Returns null once it's sent or cancelled, or why it wasn't.
+  /// A clip over [communityAdminVideoMaxDuration] is sent whole and the server
+  /// keeps its first 30 seconds.
   ///
   /// [ChatRoomState.videoUpload] tracks the upload until it ends, so the
   /// composer can show how far it has got; [cancelVideoUpload] stops it.
   Future<String?> sendVideo(PickedVideo video) async {
     if (video.duration <= Duration.zero) return 'Could not read that video.';
-    if (video.duration > communityAdminVideoMaxDuration) {
-      return 'Videos can be up to ${communityAdminVideoMaxDuration.inSeconds} seconds.';
-    }
     if (_videoCancel != null) return 'A video is already uploading.';
 
-    final duration = voiceDurationSeconds(video.duration);
+    // What the server will keep: the sending bubble shows the trimmed length.
+    final kept = video.duration > communityAdminVideoMaxDuration
+        ? communityAdminVideoMaxDuration
+        : video.duration;
+    final duration = voiceDurationSeconds(kept);
     final cancel = _videoCancel = CancelToken();
     state = state.copyWith(videoUpload: const VideoUpload());
     final String fileId;

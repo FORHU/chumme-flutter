@@ -162,15 +162,20 @@ class _ChatInputState extends ConsumerState<ChatInput> {
       return;
     }
     if (!mounted) return;
+    // A longer clip is sent anyway and the server keeps its first 30 seconds;
+    // said up front, so the cut isn't a surprise. The composer stops showing
+    // the upload while it asks.
     if (video == null || video.duration > communityAdminVideoMaxDuration) {
       setState(() {
         _isUploading = false;
         _uploadingVideo = false;
       });
-      // Said up front, in a dialog that waits to be read, before any data is
-      // spent on a clip the server would refuse.
-      if (video != null) await showVideoTooLong(context, video.duration);
-      return;
+      if (video == null || !await confirmVideoTrim(context, video.duration)) return;
+      if (!mounted) return;
+      setState(() {
+        _isUploading = true;
+        _uploadingVideo = true;
+      });
     }
 
     final error = await widget.onSendVideo(video);
@@ -382,19 +387,20 @@ class _ChatInputState extends ConsumerState<ChatInput> {
   }
 }
 
-/// Tells the admin a picked clip is over the limit, and by how much.
-Future<void> showVideoTooLong(BuildContext context, Duration length) {
+/// Asks the admin whether a clip over the limit may go out as its first 30
+/// seconds (the server does the cut). True to send it.
+Future<bool> confirmVideoTrim(BuildContext context, Duration length) {
   final limit = communityAdminVideoMaxDuration.inSeconds;
   // Rounded up: a 30.4 s clip is over a 30 s limit, so it mustn't read "0:30".
   final seconds = (length.inMilliseconds / 1000).ceil();
   final shown = '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
-  return showChummeNotice(
+  return showChummeConfirm(
     context,
-    title: 'Video is too long',
+    title: 'Send the first $limit seconds?',
     message:
-        'This video is $shown long. Videos in a Circle can be up to $limit seconds. '
-        'Trim it to $limit seconds or less and try again.',
-    icon: const Icon(PhosphorIconsRegular.timer, size: 32),
+        'This video is $shown long. Videos in a Circle can be up to $limit seconds, '
+        'so only its first $limit seconds will be sent.',
+    confirmLabel: 'Send',
   );
 }
 

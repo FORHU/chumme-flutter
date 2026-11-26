@@ -161,19 +161,21 @@ void main() {
     expect(state().replyingTo, isNull);
   });
 
-  test('a clip over the admin limit is refused before uploading', () async {
-    final tooLong = PickedVideo(
+  test('a clip over the admin limit is sent, shown at the length the server keeps', () async {
+    final long = PickedVideo(
       file: File('/tmp/long.mp4'),
       contentType: 'video/mp4',
-      duration: communityAdminVideoMaxDuration + const Duration(seconds: 1),
+      duration: const Duration(seconds: 95),
     );
 
+    expect(await controller().sendVideo(long), isNull);
+    expect(uploads.uploads, hasLength(1));
+    // The server trims it to its first 30 seconds.
     expect(
-      await controller().sendVideo(tooLong),
-      'Videos can be up to ${communityAdminVideoMaxDuration.inSeconds} seconds.',
+      state().messages.single.videoNote?.duration,
+      communityAdminVideoMaxDuration.inSeconds.toDouble(),
     );
-    expect(uploads.uploads, isEmpty);
-    expect(state().messages, isEmpty);
+    expect((socket.emitted.last.$2 as Map)['duration'], communityAdminVideoMaxDuration.inSeconds);
   });
 
   test('a failed upload sends nothing and says why', () async {
