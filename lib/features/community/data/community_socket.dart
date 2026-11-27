@@ -69,6 +69,11 @@ abstract final class CommunityEvents {
   static const joinRoomSuccess = 'join_room_success';
   static const joinRoomFailed = 'join_room_failed';
   static const notAllowed = 'not_allowed';
+
+  /// `{message}`: the server couldn't take a `send_message_to_room` (no room
+  /// membership, a video it couldn't cut down, ...). Also used for a failed
+  /// `@chumme` reply, which isn't about anything this device sent.
+  static const error = 'error';
   static const circlePresenceUpdate = 'circle_presence_update';
   static const connect = 'connect';
   static const disconnect = 'disconnect';
@@ -101,6 +106,7 @@ class CommunityRoomSocket {
     required this.onPresence,
     required this.onStatusChanged,
     this.onReactions,
+    this.onSendError,
   });
 
   final String roomId;
@@ -110,6 +116,14 @@ class CommunityRoomSocket {
 
   /// A message's reactions changed: the full list, as the server has it.
   final void Function(String messageId, List<MessageReaction> reactions)? onReactions;
+
+  /// The server refused a message this device sent, with its reason. The
+  /// server doesn't say which one; sends are answered in order.
+  final void Function(String reason)? onSendError;
+
+  /// The server's `error` for a failed `@chumme` reply. The message that
+  /// mentioned it was sent fine, so this mustn't fail a pending one.
+  static const _chummeReplyError = 'Chumme failed to respond';
 
   /// Called whenever [connected] or [joined] changes. Never called from
   /// [detach].
@@ -138,6 +152,7 @@ class CommunityRoomSocket {
     CommunityEvents.joinRoomSuccess: _onJoinSuccess,
     CommunityEvents.joinRoomFailed: _onJoinFailed,
     CommunityEvents.notAllowed: _onNotAllowed,
+    CommunityEvents.error: _onError,
     CommunityEvents.sendMessageToRoom: _onRoomMessage,
     CommunityEvents.messageReactionUpdated: _onReactionUpdated,
     CommunityEvents.circlePresenceUpdate: _onPresence,
@@ -284,7 +299,26 @@ class CommunityRoomSocket {
     final message = _json(data)?['message']?.toString();
     Log.warn('[CommunitySocket] Not allowed: $message');
     // Also the reply to a refused join; without this the composer just waits.
-    if (!joined) _setStatus(joinError: message ?? 'Not allowed in this room');
+    if (!joined) {
+      _setStatus(joinError: message ?? 'Not allowed in this room');
+    } else {
+      // In the room already, so it's a send the server turned down.
+      onSendError?.call(message ?? 'Message not sent.');
+    }
+  }
+
+  void _onError(dynamic data) {
+    if (!_active) return;
+    // The server sends `{message}`; socket.io's own errors arrive here too,
+    // in other shapes, and aren't about a send.
+    final message = _json(data)?['message']?.toString();
+    if (message == null || message.isEmpty) {
+      Log.warn('[CommunitySocket] Socket error: $data');
+      return;
+    }
+    Log.warn('[CommunitySocket] Server error: $message');
+    if (message == _chummeReplyError) return;
+    onSendError?.call(message);
   }
 
   void _onRoomMessage(dynamic data) {

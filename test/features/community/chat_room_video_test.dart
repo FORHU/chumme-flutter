@@ -178,6 +178,97 @@ void main() {
     expect((socket.emitted.last.$2 as Map)['duration'], communityAdminVideoMaxDuration.inSeconds);
   });
 
+  group('a clip the server cuts down', () {
+    final long = PickedVideo(
+      file: File('/tmp/long.mp4'),
+      contentType: 'video/mp4',
+      duration: const Duration(seconds: 60),
+      aspectRatio: 9 / 16,
+    );
+
+    test('shows as processing, with the uncut upload not playable', () async {
+      await controller().sendVideo(long);
+
+      final note = state().messages.single.videoNote!;
+      expect(note.processing, isTrue);
+      expect(note.videoUrl, isNull, reason: 'the upload is the whole minute');
+      expect(note.aspectRatio, 9 / 16);
+    });
+
+    test("the echo brings the server's cut, ready to play", () async {
+      await controller().sendVideo(long);
+      socket.fire('send_message_to_room', {
+        'id': 'm1',
+        'room_id': 'r1',
+        'content': 'Video Message',
+        'authorId': 'me',
+        'videoNote': {'duration': 30.0, 'videoUrl': 'https://cdn.test/videos/long-first30s.mp4'},
+      });
+
+      final message = state().messages.single;
+      expect(message.id, 'm1');
+      expect(message.videoNote!.processing, isFalse);
+      expect(message.videoNote!.videoUrl, 'https://cdn.test/videos/long-first30s.mp4');
+    });
+
+    test("a cut the server couldn't make marks the bubble not sent", () async {
+      await controller().sendVideo(long);
+      socket.fire('error', {'message': "Couldn't shorten this video to 30 seconds."});
+
+      final message = state().messages.single;
+      expect(message.sendError, "Couldn't shorten this video to 30 seconds.");
+      expect(message.videoNote!.processing, isFalse, reason: 'no cut is coming');
+      expect(message.videoNote!.videoUrl, isNull);
+    });
+  });
+
+  group('a refused send', () {
+    test('fails the oldest pending message, not a later one', () async {
+      expect(controller().send('first'), isTrue);
+      expect(controller().send('second'), isTrue);
+
+      socket.fire('error', {'message': 'Access denied'});
+
+      final [first, second] = state().messages;
+      expect(first.sendError, 'Access denied');
+      expect(second.sendError, isNull);
+    });
+
+    test('the next echo replaces the next pending message, not the failed one', () async {
+      controller().send('first');
+      controller().send('second');
+      socket.fire('error', {'message': 'Access denied'});
+      socket.fire('send_message_to_room', {
+        'id': 'm2',
+        'room_id': 'r1',
+        'content': 'second',
+        'authorId': 'me',
+      });
+
+      final [failed, echoed] = state().messages;
+      expect(failed.sendError, 'Access denied');
+      expect(echoed.id, 'm2');
+    });
+
+    test('a removed failure leaves the room as it was', () async {
+      controller().send('first');
+      socket.fire('error', {'message': 'Access denied'});
+
+      controller().removeFailed(state().messages.single.id);
+
+      expect(state().messages, isEmpty);
+    });
+
+    test("remove doesn't touch a message that went through", () async {
+      controller().send('first');
+      final id = state().messages.single.id;
+
+      controller().removeFailed(id);
+
+      expect(state().messages.single.id, id);
+    });
+  });
+
   test('a failed upload sends nothing and says why', () async {
     uploads.answer = () async =>
         throw ApiException(message: 'File too large', kind: ApiErrorKind.server);

@@ -399,7 +399,9 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
         _controller != null &&
         _controller!.value.position >= _controller!.value.duration &&
         _controller!.value.position > Duration.zero;
-    final label = _failed
+    final label = widget.note.processing
+        ? 'Video message, ${_format(duration)}, processing'
+        : _failed
         ? 'Video message, ${_format(duration)}, unavailable'
         : _autoplaying
         ? 'Video message playing, ${_format(duration)}'
@@ -529,15 +531,29 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
   }
 
   Widget _centerOverlay(BuildContext context, {required bool atEnd}) {
-    if (_loading) {
-      return const Center(
-        child: SizedBox.square(
-          dimension: 24,
-          child: CircularProgressIndicator(strokeWidth: 2, color: ChummePalette.white),
+    const spinner = SizedBox.square(
+      dimension: 24,
+      child: CircularProgressIndicator(strokeWidth: 2, color: ChummePalette.white),
+    );
+    if (widget.note.processing) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: ChummeSpace.s1,
+          children: [
+            spinner,
+            Text(
+              'Processing…',
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: ChummePalette.white, letterSpacing: 0),
+            ),
+          ],
         ),
       );
     }
-    if (_failed) {
+    if (_loading) return const Center(child: spinner);
+    // No link at all: a video that never made it to the server.
+    if (_failed || (widget.note.videoUrl ?? '').isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,

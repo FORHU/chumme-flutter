@@ -141,6 +141,7 @@ class ChatRoomScreen extends ConsumerWidget {
                 );
                 if (problem != null) showChummeToast(context, problem);
               },
+              onRemoveFailed: controller.removeFailed,
               onReport: (m) => context.push(
                 Routes.reportLocation(
                   targetType: ReportTargetType.message,

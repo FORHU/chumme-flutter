@@ -36,6 +36,7 @@ class ChatMessageList extends StatefulWidget {
     this.onReport,
     this.onDelete,
     this.onToggleReaction,
+    this.onRemoveFailed,
   });
 
   /// Oldest first.
@@ -63,6 +64,9 @@ class ChatMessageList extends StatefulWidget {
   /// Adding or removing your emoji on a message, from the menu's quick
   /// reactions or a chip under the bubble. Null hides reacting.
   final void Function(RoomMessage message, String emoji)? onToggleReaction;
+
+  /// "Remove" on your message the server refused, with its id.
+  final ValueChanged<String>? onRemoveFailed;
 
   @override
   State<ChatMessageList> createState() => _ChatMessageListState();
@@ -279,6 +283,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
                       isPinned: pinnedIds.contains(message.id),
                       currentUserId: widget.currentUserId,
                       onToggleReaction: widget.onToggleReaction,
+                      onRemoveFailed: widget.onRemoveFailed,
                     ),
                   );
                 },

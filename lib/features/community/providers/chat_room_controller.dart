@@ -134,6 +134,7 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       onPresence: _onPresence,
       onStatusChanged: _onSocketStatus,
       onReactions: _onReactions,
+      onSendError: _onSendError,
     );
     _socket = socket;
     ref.onDispose(socket.detach);
@@ -391,7 +392,8 @@ class ChatRoomController extends Notifier<ChatRoomState> {
   /// Uploads a picked [video] and sends it as a video note, as a reply if one
   /// is pending. Returns null once it's sent or cancelled, or why it wasn't.
   /// A clip over [communityAdminVideoMaxDuration] is sent whole and the server
-  /// keeps its first 30 seconds.
+  /// keeps its first 30 seconds. Its bubble shows as processing, with nothing
+  /// to play, until the echo brings the cut.
   ///
   /// [ChatRoomState.videoUpload] tracks the upload until it ends, so the
   /// composer can show how far it has got; [cancelVideoUpload] stops it.
@@ -400,9 +402,8 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     if (_videoCancel != null) return 'A video is already uploading.';
 
     // What the server will keep: the sending bubble shows the trimmed length.
-    final kept = video.duration > communityAdminVideoMaxDuration
-        ? communityAdminVideoMaxDuration
-        : video.duration;
+    final trimmed = video.duration > communityAdminVideoMaxDuration;
+    final kept = trimmed ? communityAdminVideoMaxDuration : video.duration;
     final duration = voiceDurationSeconds(kept);
     final cancel = _videoCancel = CancelToken();
     state = state.copyWith(videoUpload: const VideoUpload());
@@ -442,10 +443,13 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       content: _videoContent,
       me: ref.read(currentUserProvider),
       parent: parent,
+      // The upload is the whole clip; a trimmed one has nothing to play
+      // until the server's cut comes back.
       videoNote: VideoNote(
         duration: duration.toDouble(),
-        videoUrl: fileUrl,
+        videoUrl: trimmed ? null : fileUrl,
         aspectRatio: video.aspectRatio,
+        processing: trimmed,
       ),
     );
     state = state.copyWith(messages: [...state.messages, optimistic], replyingTo: null);
@@ -550,7 +554,8 @@ class ChatRoomController extends Notifier<ChatRoomState> {
 
     final me = ref.read(currentUserProvider)?.id;
     if (me != null && message.isFrom(me)) {
-      final i = messages.indexWhere((m) => m.isOptimistic);
+      // Not a failed one: the server refused it, so this echo isn't it.
+      final i = messages.indexWhere((m) => m.isPending);
       if (i != -1) {
         // The server's shape needs its poster; without one, keep ours.
         final sent = messages[i].videoNote;
@@ -570,6 +575,40 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       }
     }
     state = state.copyWith(messages: [...messages, message]);
+  }
+
+  /// The server refused a message we sent. It answers sends in order, as the
+  /// echo does, so it's the oldest one still pending. That bubble stays,
+  /// marked as not sent with the server's reason, until [removeFailed].
+  void _onSendError(String reason) {
+    final messages = state.messages;
+    final i = messages.indexWhere((m) => m.isPending);
+    if (i == -1) {
+      Log.warn('[ChatRoom] Send refused with nothing pending: $reason');
+      return;
+    }
+    final failed = messages[i];
+    final video = failed.videoNote;
+    state = state.copyWith(
+      messages: [...messages]
+        ..[i] = failed.copyWith(
+          sendError: reason,
+          // Was waiting on the server's cut, which isn't coming.
+          videoNote: video != null && video.processing
+              ? VideoNote(duration: video.duration, aspectRatio: video.aspectRatio)
+              : null,
+        ),
+    );
+  }
+
+  /// Takes a message the server refused off the screen. Nothing else can be
+  /// removed this way.
+  void removeFailed(String messageId) {
+    final messages = state.messages;
+    if (!messages.any((m) => m.id == messageId && m.sendError != null)) return;
+    state = state.copyWith(
+      messages: messages.where((m) => m.id != messageId).toList(),
+    );
   }
 
   void _onPresence(Json data) {

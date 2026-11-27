@@ -26,11 +26,13 @@ void main() {
     );
   });
 
-  // The order RN useCommunitySocket registers in, plus reactions (not in RN).
+  // The order RN useCommunitySocket registers in, plus server errors and
+  // reactions (not in RN).
   const listeners = [
     'on join_room_success',
     'on join_room_failed',
     'on not_allowed',
+    'on error',
     'on send_message_to_room',
     'on message_reaction_updated',
     'on circle_presence_update',
@@ -99,6 +101,48 @@ void main() {
     socket.fire('join_room_success', {'room_id': 'r1'});
     expect(room.joinError, isNull);
     expect(room.joined, isTrue);
+  });
+
+  group('a refused send', () {
+    late List<String> sendErrors;
+
+    setUp(() async {
+      sendErrors = [];
+      room = CommunityRoomSocket(
+        roomId: 'r1',
+        roomName: 'BTS Army',
+        onMessage: messages.add,
+        onPresence: presence.add,
+        onStatusChanged: () {},
+        onSendError: sendErrors.add,
+      );
+      socket.connected = true;
+      await room.attach(() async => socket);
+      socket.fire('join_room_success', {'room_id': 'r1'});
+    });
+
+    test("the server's error is passed on with its reason", () {
+      socket.fire('error', {'message': "Couldn't shorten this video to 30 seconds."});
+      expect(sendErrors, ["Couldn't shorten this video to 30 seconds."]);
+    });
+
+    test('not_allowed once joined is a refused send, not a refused join', () {
+      socket.fire('not_allowed', {'message': 'Missing required fields'});
+      expect(sendErrors, ['Missing required fields']);
+      expect(room.joinError, isNull);
+      expect(room.joined, isTrue);
+    });
+
+    test("a failed @chumme reply isn't about anything we sent", () {
+      socket.fire('error', {'message': 'Chumme failed to respond'});
+      expect(sendErrors, isEmpty);
+    });
+
+    test("socket.io's own errors, with no message, are ignored", () {
+      socket.fire('error', 'xhr poll error');
+      socket.fire('error', {});
+      expect(sendErrors, isEmpty);
+    });
   });
 
   test('detach emits leave_room, then removes only its own listeners', () async {

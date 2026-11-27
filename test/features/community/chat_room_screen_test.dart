@@ -898,9 +898,13 @@ void main() {
       await tester.tap(videoButton());
       await tester.pumpAndSettle();
       await tester.tap(find.text('Send'));
-      await tester.pumpAndSettle();
+      // Not pumpAndSettle: the bubble's spinner turns until the echo comes.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
       expect(uploads.uploads, hasLength(1));
+      // The upload is the whole clip; the bubble waits for the server's cut.
+      expect(find.text('Processing…'), findsOneWidget);
     });
 
     testWidgets('a clip just over the limit still reads as over it', (tester) async {

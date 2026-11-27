@@ -36,6 +36,7 @@ class ChatMessageBubble extends StatelessWidget {
     this.isPinned = false,
     this.currentUserId = '',
     this.onToggleReaction,
+    this.onRemoveFailed,
   });
 
   final RoomMessage message;
@@ -68,6 +69,9 @@ class ChatMessageBubble extends StatelessWidget {
 
   /// Tapping a reaction chip, with its emoji. Null shows the chips read-only.
   final void Function(RoomMessage message, String emoji)? onToggleReaction;
+
+  /// "Remove" on a message the server refused, with its id. Null hides it.
+  final ValueChanged<String>? onRemoveFailed;
 
   static const _avatarSize = 36.0;
 
@@ -151,6 +155,19 @@ class ChatMessageBubble extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3),
           child: MessageTranslationView(message: message),
+        ),
+      if (message.sendError case final reason?)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            ChummeSpace.s3,
+            ChummeSpace.s2,
+            ChummeSpace.s2,
+            0,
+          ),
+          child: _NotSent(
+            reason: reason,
+            onRemove: onRemoveFailed == null ? null : () => onRemoveFailed!(message.id),
+          ),
         ),
     ];
 
@@ -265,7 +282,9 @@ class ChatMessageBubble extends StatelessWidget {
             ),
           )
         // A video ends flush with the card; anything else needs room below.
-        : SizedBox(height: videoNote != null ? 0 : ChummeSpace.s3);
+        : SizedBox(
+            height: videoNote != null && message.sendError == null ? 0 : ChummeSpace.s3,
+          );
 
     final card = Container(
       margin: EdgeInsets.fromLTRB(
@@ -373,6 +392,43 @@ class _Quote extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Under a message the server refused: why, and a way to clear it away.
+class _NotSent extends StatelessWidget {
+  const _NotSent({required this.reason, this.onRemove});
+
+  final String reason;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final error = Theme.of(context).colorScheme.error;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      spacing: ChummeSpace.s1,
+      children: [
+        Icon(PhosphorIconsRegular.warningCircle, size: 16, color: error),
+        Expanded(
+          child: Text(
+            'Not sent. $reason',
+            style: t.bodySmall?.copyWith(fontSize: ChummeType.caption, color: error),
+          ),
+        ),
+        if (onRemove != null)
+          TextButton(
+            onPressed: onRemove,
+            style: TextButton.styleFrom(
+              foregroundColor: error,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s2),
+            ),
+            child: const Text('Remove'),
+          ),
+      ],
     );
   }
 }

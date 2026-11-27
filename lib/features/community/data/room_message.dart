@@ -36,11 +36,24 @@ class MessageAuthor {
 
 /// An uploaded video attached to a message.
 class VideoNote {
-  const VideoNote({required this.duration, this.videoUrl, this.posterUrl, this.aspectRatio});
+  const VideoNote({
+    required this.duration,
+    this.videoUrl,
+    this.posterUrl,
+    this.aspectRatio,
+    this.processing = false,
+  });
 
   /// Seconds.
   final double duration;
+
+  /// Null while [processing], and on a video that failed to send.
   final String? videoUrl;
+
+  /// Ours, sent over the length limit: the server is cutting it down. There's
+  /// nothing to play until its echo brings the cut; the upload is the whole
+  /// clip, so playing that would show what the room never gets.
+  final bool processing;
 
   /// A still the server took from the video, shown until it plays. Null on
   /// videos sent before posters existed, and while ours is still sending.
@@ -203,6 +216,7 @@ class RoomMessage {
     this.attachment,
     this.reactions = const [],
     this.isOptimistic = false,
+    this.sendError,
   });
 
   factory RoomMessage.fromJson(Json json) {
@@ -271,6 +285,13 @@ class RoomMessage {
   /// Sent from this device and not yet echoed back by the server.
   final bool isOptimistic;
 
+  /// Why the server refused this optimistic message. It stays on screen,
+  /// marked as not sent, until removed; no echo will replace it.
+  final String? sendError;
+
+  /// Optimistic and still waiting for its echo.
+  bool get isPending => isOptimistic && sendError == null;
+
   /// RN `isOwnMessage` in ChatMessageList.
   bool isFrom(String userId) => authorId == userId || author?.id == userId;
 
@@ -310,6 +331,7 @@ class RoomMessage {
     List<MessageReaction>? reactions,
     VoiceNote? voiceNote,
     VideoNote? videoNote,
+    String? sendError,
   }) => RoomMessage(
     id: id,
     content: content,
@@ -326,6 +348,7 @@ class RoomMessage {
     attachment: attachment,
     reactions: reactions ?? this.reactions,
     isOptimistic: isOptimistic,
+    sendError: sendError ?? this.sendError,
   );
 
   static int _seq = 0;
