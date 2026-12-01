@@ -4,7 +4,7 @@ import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../data/fixture_format.dart';
 
-/// Yesterday / Today / Upcoming, as a segmented pill. A highlight slides to
+/// Recent / Today / Upcoming, as a segmented pill. A highlight slides to
 /// the chosen day; Today carries a live dot while anything is live.
 class DayTabs extends StatelessWidget {
   const DayTabs({super.key, required this.selected, required this.onSelect, this.anyLive = false});

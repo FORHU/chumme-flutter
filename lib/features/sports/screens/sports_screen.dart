@@ -11,6 +11,7 @@ import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../shell/tab_reselect.dart';
 import '../data/fixture_format.dart';
+import '../data/fixture_cycle.dart';
 import '../data/sport_models.dart';
 import '../providers/sports_providers.dart';
 import '../widgets/day_tabs.dart';
@@ -18,7 +19,7 @@ import '../widgets/fixture_card.dart';
 import '../widgets/fixture_list_skeleton.dart';
 import '../widgets/league_filter.dart';
 
-/// The Sports tab: Yesterday / Today / Upcoming tabs of scoreboard strips
+/// The Sports tab: Recent / Today / Upcoming tabs of scoreboard strips
 /// (today: live, later, final), a league filter that's remembered, and search
 /// by team, league or stadium.
 /// Port of RN `app/(tabs)/sports/index.tsx`.
@@ -122,7 +123,9 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
       );
     }
 
-    final visible = all.where((f) => matchesQuery(f, _query)).toList();
+    // Apply the cycle before search so hiding the new game cannot revive old
+    // results. Recheck cached results when a background request fails, too.
+    final visible = cycleFixtures(all).where((f) => matchesQuery(f, _query)).toList();
     final sections = daySections(_day, visible);
     final Widget content = sections.isEmpty
         ? _EmptyFixtures(
@@ -201,7 +204,7 @@ class _EmptyFixtures extends StatelessWidget {
     final searching = query.isNotEmpty;
     final inLeague = league == null ? '' : ' in ${league!.name}';
     final when = switch (day) {
-      FixtureDay.yesterday => 'yesterday',
+      FixtureDay.recent => 'in the past 7 days',
       FixtureDay.today => 'today',
       FixtureDay.upcoming => 'over the next $fixtureWindowDays days',
     };
@@ -222,7 +225,7 @@ class _EmptyFixtures extends StatelessWidget {
     }
     return ChummeStateView(
       icon: PhosphorIconsRegular.calendarBlank,
-      title: day == FixtureDay.yesterday ? 'No results' : 'No matches scheduled',
+      title: day == FixtureDay.recent ? 'No recent results' : 'No matches scheduled',
       subtitle: league != null
           ? 'Nothing for ${league!.name} $when. Try “All leagues” in the filter.'
           : 'Nothing $when. Pull down to refresh.',

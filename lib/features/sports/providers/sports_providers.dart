@@ -4,14 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/storage/storage_keys.dart';
+import '../data/fixture_cycle.dart';
 import '../data/sport_models.dart';
 import '../data/sports_repository.dart';
 
 /// How far ahead the Sports tab lists fixtures (RN `WINDOW_DAYS`).
 const fixtureWindowDays = 7;
 
-/// While anything is live the list refetches this often, so clocks and
-/// scores move without a pull (RN `LIVE_REFRESH_MS`).
+/// Refresh even between games so kickoff and result expiry advance the cycle.
 const liveRefreshInterval = Duration(seconds: 60);
 
 /// Leagues for the filter chips. A failure just means no chips, as in RN.
@@ -54,26 +54,24 @@ class SelectedLeague extends AsyncNotifier<String?> {
   }
 }
 
-/// Yesterday (from local midnight) through [fixtureWindowDays] ahead, for the
-/// picked league. Refetches on its own every [liveRefreshInterval] while a
-/// match is live; a failed background refetch keeps the last list.
+/// The past week through [fixtureWindowDays] ahead, for the picked league.
+/// Retains the latest matchday's results until expiry or the next matchday.
 final fixturesProvider = FutureProvider.autoDispose<List<SportFixture>>((ref) async {
+  final timer = Timer(liveRefreshInterval, ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
   final leagueId = await ref.watch(selectedLeagueProvider.future);
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
   final fixtures = await ref
       .watch(sportsRepositoryProvider)
       .fixtures(
-        from: DateTime(now.year, now.month, now.day - 1),
+        from: now.subtract(fixtureRetention),
         to: today.add(const Duration(days: fixtureWindowDays)),
         leagueId: leagueId,
+        limit: 1000,
       );
 
-  if (fixtures.any((f) => f.isLive)) {
-    final timer = Timer(liveRefreshInterval, ref.invalidateSelf);
-    ref.onDispose(timer.cancel);
-  }
-  return fixtures;
+  return cycleFixtures(fixtures, now: DateTime.now());
 }, retry: _noRetry);
 
 /// The screen has Retry and pull-to-refresh, so it fails straight away rather

@@ -80,7 +80,7 @@ void main() {
     expect(sections.first.fixtures.single.id, 'live');
   });
 
-  test('day tabs: yesterday, today (live, later, final), upcoming', () {
+  test('day tabs: recent results, today (live, later, final), upcoming', () {
     final now = DateTime(2026, 10, 20, 12);
     final all = [
       fixture(id: 'yday', status: SportEventStatus.finalScore, at: DateTime(2026, 10, 19, 20)),
@@ -90,7 +90,7 @@ void main() {
       fixture(id: 'tomorrow', at: DateTime(2026, 10, 21, 18)),
     ];
     List<String> ids(FixtureDay d) => fixturesOn(d, all, now: now).map((f) => f.id).toList();
-    expect(ids(FixtureDay.yesterday), ['yday']);
+    expect(ids(FixtureDay.recent), ['yday', 'done']);
     expect(ids(FixtureDay.today), ['overnight', 'done', 'tonight']);
     expect(ids(FixtureDay.upcoming), ['tomorrow']);
     expect(daySections(FixtureDay.today, all, now: now).map((s) => s.title), [
