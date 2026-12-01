@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../core/auth/auth_session.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
+import '../../community/widgets/synthetic_voice_sheet.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../community/widgets/chat_message_list_skeleton.dart';
 import '../data/fixture_format.dart';
@@ -170,6 +172,23 @@ class _RoomState extends ConsumerState<_Room> {
           ],
         ),
         actions: [
+          if (mine?.id != null && ref.watch(currentUserProvider) != null)
+            IconButton(
+              tooltip: 'Create AI voice comment',
+              onPressed: !isOnline || !room.isConnected
+                  ? null
+                  : () => showSyntheticVoiceSheet(
+                      context,
+                      maxSeconds: ref.read(currentUserProvider)?.syntheticVoiceMaxSeconds ?? 7,
+                      onPost: (comment) => controller.sendGeneratedVoice(
+                        fileId: comment.fileId,
+                        duration: comment.duration,
+                        waveform: comment.waveform,
+                        sportTeamId: mine!.id!,
+                      ),
+                    ),
+              icon: const Icon(Icons.record_voice_over_outlined),
+            ),
           if (mine != null)
             Padding(
               padding: const EdgeInsets.only(right: ChummeSpace.s3),

@@ -48,6 +48,9 @@ class AppUser {
   final bool? emailVerified;
   final Json raw;
 
+  int get syntheticVoiceMaxSeconds =>
+      const {'ADMIN', 'SUPER_ADMIN', 'DEVELOPER'}.contains(raw['role']) ? 30 : 7;
+
   Json toJson() => raw.isNotEmpty
       ? raw
       : {

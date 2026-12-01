@@ -291,6 +291,22 @@ class MatchRoomController extends Notifier<MatchRoomState> {
     return null;
   }
 
+  Future<String?> sendGeneratedVoice({
+    required String fileId,
+    required double duration,
+    required List<double> waveform,
+    required String sportTeamId,
+  }) async {
+    if (!state.isConnected) return 'Reconnect to the match room before posting.';
+    _socket.sendVoice(
+      sportTeamId: sportTeamId,
+      voiceMessageId: fileId,
+      duration: duration,
+      waveform: waveform,
+    );
+    return null;
+  }
+
   Future<void> _loadHistory() async {
     state = state.copyWith(isLoading: true, error: null);
     try {

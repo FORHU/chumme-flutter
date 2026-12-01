@@ -1,4 +1,6 @@
 import 'package:chumme/core/network/connectivity.dart';
+import 'package:chumme/core/auth/app_user.dart';
+import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/features/community/data/community_socket.dart';
 import 'package:chumme/features/community/providers/voice_playback.dart';
@@ -17,11 +19,17 @@ import 'fake_sports_repository.dart';
 void main() {
   late FakeSportsRepository repo;
 
-  Future<void> pumpRoom(WidgetTester tester, {String? side, SportFixture? seed}) async {
+  Future<void> pumpRoom(
+    WidgetTester tester, {
+    String? side,
+    SportFixture? seed,
+    AppUser? user,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           sportsRepositoryProvider.overrideWithValue(repo),
+          currentUserProvider.overrideWithValue(user),
           ensureRoomSocketProvider.overrideWithValue(() async => FakeRoomSocket(connected: true)),
           isOnlineProvider.overrideWithValue(const AsyncData(true)),
           voicePlayerFactoryProvider.overrideWithValue(FakeVoicePlayer.new),
@@ -91,5 +99,14 @@ void main() {
     expect(find.bySemanticsLabel('No score yet'), findsOneWidget);
     expect(find.text('20:00'), findsOneWidget);
     expect(find.text('No messages yet — say something.'), findsOneWidget);
+  });
+
+  testWidgets('a signed-in member can open the AI voice generator', (tester) async {
+    await pumpRoom(
+      tester,
+      side: 'napoli',
+      user: AppUser.fromJson({'id': 'member', 'role': 'USER'}),
+    );
+    expect(find.byTooltip('Create AI voice comment'), findsOneWidget);
   });
 }

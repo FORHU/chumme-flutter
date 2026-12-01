@@ -96,12 +96,18 @@ class VideoNote {
 
 /// A voice note attached to a message.
 class VoiceNote {
-  const VoiceNote({required this.duration, this.waveform = const [], this.audioUrl});
+  const VoiceNote({
+    required this.duration,
+    this.waveform = const [],
+    this.audioUrl,
+    this.isSynthetic = false,
+  });
 
   /// Seconds.
   final double duration;
   final List<double> waveform;
   final String? audioUrl;
+  final bool isSynthetic;
 
   /// Takes the frontend shape (`voiceNote`) or the raw DB shape
   /// (`voiceMessage: { fileUrl, metaData: { duration, waveform } }`), like RN
@@ -113,6 +119,7 @@ class VoiceNote {
         duration: _number(note['duration']),
         waveform: _waveform(note['waveform']),
         audioUrl: note['audioUrl'] as String?,
+        isSynthetic: note['isSynthetic'] == true || _isSynthetic(json['voiceMessage']),
       );
     }
     final raw = json['voiceMessage'];
@@ -122,12 +129,21 @@ class VoiceNote {
         duration: _number(meta['duration']),
         waveform: _waveform(meta['waveform']),
         audioUrl: raw['fileUrl'] as String?,
+        isSynthetic: _isSynthetic(raw),
       );
     }
     return null;
   }
 
   static double _number(Object? value) => value is num ? value.toDouble() : 0;
+
+  static bool _isSynthetic(Object? raw) {
+    if (raw is! Map) return false;
+    final meta = raw['metaData'];
+    if (meta is! Map) return false;
+    final provenance = meta['syntheticVoice'];
+    return provenance is Map && provenance['version'] == 1;
+  }
 
   static List<double> _waveform(Object? value) =>
       value is List ? value.whereType<num>().map((n) => n.toDouble()).toList() : const [];
