@@ -82,6 +82,7 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
   /// motion, so it isn't measured. The globe stays put behind it.
   bool _headerFolding = false;
   Timer? _foldTimer;
+  Timer? _browseTimer;
   List<CommunityPoint> inView = const [];
   ({String id})? _handledFocus;
 
@@ -95,6 +96,7 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
   @override
   void dispose() {
     _foldTimer?.cancel();
+    _browseTimer?.cancel();
     _carousel.dispose();
     super.dispose();
   }
@@ -280,6 +282,12 @@ mixin CirclesGlobeLogic<W extends CirclesGlobeView> on ConsumerState<W> {
             onLongPress: (p) => widget.onManage(p.category),
             onInViewChanged: _onInViewChanged,
             onZoomedOutChanged: onZoomedOutChanged,
+            onBrowseBoundsChanged: (bounds) {
+              _browseTimer?.cancel();
+              _browseTimer = Timer(const Duration(milliseconds: 350), () {
+                if (mounted) ref.read(circleBrowseBoundsProvider.notifier).set(bounds);
+              });
+            },
           ),
         ),
         AnimatedPositioned(

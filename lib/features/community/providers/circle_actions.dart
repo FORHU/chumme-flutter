@@ -23,7 +23,10 @@ class CircleActions {
   CommunityRepository get _repo => _ref.read(communityRepositoryProvider);
 
   void _refresh() {
+    _ref.read(focusedCircleProvider.notifier).set(null);
     _ref
+      ..invalidate(circleOverviewProvider)
+      ..invalidate(circleViewportProvider)
       ..invalidate(categoriesProvider)
       ..invalidate(subcategoriesProvider);
   }

@@ -18,9 +18,27 @@ class CommunityRepository {
 
   final Dio _dio;
 
-  /// `GET /api/v1/chumme-categories`: every Circle.
-  Future<List<RoomCategory>> categories() async {
-    final res = await guardApi(() => _dio.get<Object?>('/api/v1/chumme-categories'));
+  /// Bounded discovery; local searches and map windows query the full catalogue.
+  Future<List<RoomCategory>> categories({
+    int limit = 1000,
+    String? search,
+    String? country,
+    String? after,
+    ({double west, double south, double east, double north})? bounds,
+  }) async {
+    final res = await guardApi(
+      () => _dio.get<Object?>(
+        '/api/v1/chumme-categories',
+        queryParameters: {
+          'limit': limit,
+          if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+          'country': ?country,
+          'after': ?after,
+          if (bounds != null)
+            'bounds': '${bounds.west},${bounds.south},${bounds.east},${bounds.north}',
+        },
+      ),
+    );
     return parseCategories(res.data);
   }
 

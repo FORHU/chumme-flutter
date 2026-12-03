@@ -34,6 +34,7 @@ class CirclesGlobe extends StatefulWidget {
     this.topInset = 0,
     this.idleSpin = false,
     this.onZoomedOutChanged,
+    this.onBrowseBoundsChanged,
   });
 
   final List<CommunityPoint> points;
@@ -66,6 +67,9 @@ class CirclesGlobe extends StatefulWidget {
   /// Whether the camera is at (or near) the whole-globe opening zoom, each
   /// time that flips; starts true.
   final ValueChanged<bool>? onZoomedOutChanged;
+
+  final ValueChanged<({double west, double south, double east, double north})?>?
+  onBrowseBoundsChanged;
 
   @override
   State<CirclesGlobe> createState() => CirclesGlobeState();
@@ -479,6 +483,33 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
     // Straight away, not after a frame: with the zoom flip above, the parent
     // rebuilds once for both instead of twice in a row.
     _reportInView(deferred: false);
+    if (widget.onBrowseBoundsChanged != null && moved) {
+      if (zoomedOut) {
+        widget.onBrowseBoundsChanged!(null);
+      } else {
+        final bounds = await map.coordinateBoundsForCamera(
+          CameraOptions(
+            center: state.center,
+            zoom: state.zoom,
+            bearing: state.bearing,
+            pitch: state.pitch,
+            padding: state.padding,
+          ),
+        );
+        if (!mounted) return moved;
+        if (bounds.infiniteBounds) {
+          widget.onBrowseBoundsChanged!(null);
+        } else {
+          double wrap(num longitude) => ((longitude + 180) % 360 - 180).toDouble();
+          widget.onBrowseBoundsChanged!((
+            west: wrap(bounds.southwest.coordinates.lng),
+            south: bounds.southwest.coordinates.lat.toDouble().clamp(-90, 90),
+            east: wrap(bounds.northeast.coordinates.lng),
+            north: bounds.northeast.coordinates.lat.toDouble().clamp(-90, 90),
+          ));
+        }
+      }
+    }
     return moved;
   }
 

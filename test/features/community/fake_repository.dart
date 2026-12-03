@@ -19,6 +19,11 @@ class FakeRepository extends CommunityRepository {
   final calls = <String>[];
   Completer<List<RoomMessage>> history = Completer();
   Future<List<RoomCategory>> Function() onCategories = () async => const [];
+  Future<List<RoomCategory>> Function(String query)? onCategorySearch;
+  Future<List<RoomCategory>> Function(
+    ({double west, double south, double east, double north}) bounds,
+  )?
+  onCategoryBounds;
   Future<List<RoomSubCategory>> Function(String categoryId) onSubcategories = (_) async => const [];
   Future<List<RoomMessage>> Function(String parentId) onThread = (_) async => const [];
   Future<MessageTranslation> Function(String messageId, String language) onTranslate =
@@ -31,8 +36,16 @@ class FakeRepository extends CommunityRepository {
   ) async {};
 
   @override
-  Future<List<RoomCategory>> categories() {
+  Future<List<RoomCategory>> categories({
+    int limit = 1000,
+    String? search,
+    String? country,
+    String? after,
+    ({double west, double south, double east, double north})? bounds,
+  }) {
     calls.add('categories');
+    if (search != null && onCategorySearch != null) return onCategorySearch!(search);
+    if (bounds != null && onCategoryBounds != null) return onCategoryBounds!(bounds);
     return onCategories();
   }
 

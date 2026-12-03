@@ -77,8 +77,14 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
   }
 
   /// On the globe, fly there and open it; in the list, enter its chat.
-  void _show(RoomCategory circle) =>
-      _globeAvailable ? setState(() => _focus = (id: circle.id)) : _enter(circle);
+  void _show(RoomCategory circle) {
+    ref.read(focusedCircleProvider.notifier).set(circle);
+    if (_globeAvailable) {
+      setState(() => _focus = (id: circle.id));
+    } else {
+      _enter(circle);
+    }
+  }
 
   Future<void> _create() async {
     final created = await showCreateCircleSheet(
@@ -138,7 +144,11 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
           items: categories,
           query: '',
           matches: (_, _) => true,
-          onRefresh: () => ref.refresh(categoriesProvider.future),
+          onRefresh: () {
+            ref.invalidate(circleOverviewProvider);
+            ref.invalidate(circleViewportProvider);
+            return ref.refresh(categoriesProvider.future);
+          },
           errorTitle: 'Unable to load circles',
           emptyIcon: PhosphorIconsRegular.planet,
           emptyTitle: 'No circles yet',
