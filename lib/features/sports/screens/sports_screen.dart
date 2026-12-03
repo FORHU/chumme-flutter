@@ -18,6 +18,8 @@ import '../widgets/day_tabs.dart';
 import '../widgets/fixture_card.dart';
 import '../widgets/fixture_list_skeleton.dart';
 import '../widgets/league_filter.dart';
+import '../widgets/follow_teams_sheet.dart';
+import '../providers/sport_engagement_providers.dart';
 
 /// The Sports tab: Recent / Today / Upcoming tabs of scoreboard strips
 /// (today: live, later, final), a league filter that's remembered, and search
@@ -103,6 +105,39 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
       body: Column(
         children: [
           DayTabs(selected: _day, onSelect: _selectDay, anyLive: anyLive),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('All matches'),
+                        selected: !ref.watch(followedMatchesOnlyProvider),
+                        onSelected: (_) =>
+                            ref.read(followedMatchesOnlyProvider.notifier).select(false),
+                      ),
+                      ChoiceChip(
+                        label: const Text('My teams'),
+                        selected: ref.watch(followedMatchesOnlyProvider),
+                        onSelected: (_) =>
+                            ref.read(followedMatchesOnlyProvider.notifier).select(true),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Follow teams',
+                  onPressed: () => showFollowTeamsSheet(context),
+                  icon: const Icon(Icons.star_border),
+                ),
+              ],
+            ),
+          ),
           Expanded(child: _body(fixtures)),
         ],
       ),
@@ -110,6 +145,37 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
   }
 
   Widget _body(AsyncValue<List<SportFixture>> fixtures) {
+    final followedOnly = ref.watch(followedMatchesOnlyProvider);
+    final follows = followedOnly ? ref.watch(followedTeamsProvider) : null;
+    if (followedOnly && follows?.hasValue != true) {
+      if (follows?.hasError == true) {
+        return ChummeStateView(
+          icon: PhosphorIconsRegular.cloudSlash,
+          title: 'Couldn’t load your teams',
+          subtitle: 'Try again to see your saved teams and their matches.',
+          onRetry: () => ref.invalidate(followedTeamsProvider),
+        );
+      }
+      return const FixtureListSkeleton();
+    }
+    if (followedOnly && follows?.hasValue == true && follows!.value!.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Follow your teams'),
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('Their matches will appear here.'),
+            ),
+            FilledButton(
+              onPressed: () => showFollowTeamsSheet(context),
+              child: const Text('Choose teams'),
+            ),
+          ],
+        ),
+      );
+    }
     // A failed background refresh keeps showing the last list.
     final all = fixtures.value;
     if (all == null) {
@@ -125,7 +191,17 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
 
     // Apply the cycle before search so hiding the new game cannot revive old
     // results. Recheck cached results when a background request fails, too.
-    final visible = cycleFixtures(all).where((f) => matchesQuery(f, _query)).toList();
+    final followedIds =
+        follows?.value?.map((team) => team.id).whereType<String>().toSet() ?? const <String>{};
+    final visible = cycleFixtures(all)
+        .where(
+          (f) =>
+              matchesQuery(f, _query) &&
+              (!followedOnly ||
+                  followedIds.contains(f.homeTeam.id) ||
+                  followedIds.contains(f.awayTeam.id)),
+        )
+        .toList();
     final sections = daySections(_day, visible);
     final Widget content = sections.isEmpty
         ? _EmptyFixtures(

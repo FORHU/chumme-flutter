@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'dart:convert';
 import 'dart:io' show Platform;
 
@@ -15,6 +16,7 @@ import '../../features/settings/data/notification_settings.dart';
 import '../api/api_exception.dart';
 import '../auth/auth_session.dart';
 import '../logging/logger.dart';
+import '../permissions/notification_permission.dart';
 import 'push_api.dart';
 import 'push_routing.dart';
 
@@ -66,6 +68,16 @@ final pushNotificationsProvider = Provider<PushNotifications>((ref) {
 
 class PushNotifications {
   PushNotifications(this._ref);
+
+  /// Called only after the user asks for a kickoff reminder.
+  Future<bool> prepareForReminder() async {
+    if (!_firebaseReady || !_pushWanted()) return false;
+    final permissions = _ref.read(notificationPermissionProvider);
+    if (!await permissions.isGranted() && !await permissions.allow()) return false;
+    await _sync();
+    final auth = _ref.read(authSessionProvider);
+    return auth is Authenticated && _registered?.userId == auth.user.id;
+  }
 
   final Ref _ref;
   final _local = FlutterLocalNotificationsPlugin();

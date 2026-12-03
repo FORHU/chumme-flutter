@@ -7,6 +7,7 @@ import '../../../core/storage/storage_keys.dart';
 import '../data/fixture_cycle.dart';
 import '../data/sport_models.dart';
 import '../data/sports_repository.dart';
+import 'sport_engagement_providers.dart';
 
 /// How far ahead the Sports tab lists fixtures (RN `WINDOW_DAYS`).
 const fixtureWindowDays = 7;
@@ -60,6 +61,9 @@ final fixturesProvider = FutureProvider.autoDispose<List<SportFixture>>((ref) as
   final timer = Timer(liveRefreshInterval, ref.invalidateSelf);
   ref.onDispose(timer.cancel);
   final leagueId = await ref.watch(selectedLeagueProvider.future);
+  final followedOnly = ref.watch(followedMatchesOnlyProvider);
+  // A successful follow/unfollow immediately refreshes a personalized schedule.
+  if (followedOnly) ref.watch(followedTeamsProvider);
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
   final fixtures = await ref
@@ -69,6 +73,7 @@ final fixturesProvider = FutureProvider.autoDispose<List<SportFixture>>((ref) as
         to: today.add(const Duration(days: fixtureWindowDays)),
         leagueId: leagueId,
         limit: 1000,
+        followedOnly: followedOnly,
       );
 
   return cycleFixtures(fixtures, now: DateTime.now());

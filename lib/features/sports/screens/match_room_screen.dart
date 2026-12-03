@@ -20,6 +20,8 @@ import '../widgets/match_message_row.dart';
 import '../widgets/match_scoreboard.dart';
 import '../widgets/side_picker.dart';
 import '../widgets/team_crest.dart';
+import '../widgets/match_tools_sheet.dart';
+import '../data/sport_engagement.dart';
 
 /// A fixture's match room: the scoreboard, the two sides' voice notes in two
 /// columns (yours on the right), and the sports bot's commentary between
@@ -227,6 +229,11 @@ class _RoomState extends ConsumerState<_Room> {
                     onNearOldest: room.hasMore ? controller.loadMore : null,
                   ),
           ),
+          TextButton.icon(
+            onPressed: () => showMatchToolsSheet(context, fixture),
+            icon: const Icon(Icons.sports_outlined, size: 18),
+            label: const Text('Predictions, reminders & teams'),
+          ),
           // The docks draw their own background down to the screen's edge, so
           // only the placeholder needs the safe area.
           if (!sideLoaded)
@@ -243,6 +250,7 @@ class _RoomState extends ConsumerState<_Room> {
             MatchComposer(
               accent: sideColors[mine.id] ?? c.brandPrimary,
               sideName: mine.displayName,
+              conversationPrompt: matchVoicePrompt(fixture),
               offlineNotice: offlineNotice,
               onSendVoice: (take) => controller.sendVoice(take, sportTeamId: mine.id!),
             ),

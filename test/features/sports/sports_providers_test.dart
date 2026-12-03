@@ -26,6 +26,7 @@ class _Fixtures extends SportsRepository {
     String? leagueId,
     String? teamId,
     int? limit,
+    bool followedOnly = false,
   }) async {
     windows.add((from: from, to: to, limit: limit));
     if (fail) throw StateError('Offline');
