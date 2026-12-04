@@ -45,6 +45,10 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
   Future<void> _enter(RoomCategory circle) async {
     if (_entering) return;
     if (!circle.canEnter(ref.read(currentUserProvider)?.id)) {
+      if (circle.membershipRequired) {
+        await context.push(Routes.communityHubLocation(circle.id));
+        return;
+      }
       if (circle.visibility == CircleVisibility.personal) {
         await showChummeNotice(
           context,
@@ -72,6 +76,7 @@ class _CirclesScreenState extends ConsumerState<CirclesScreen> {
         roomName: circle.name,
         liveVideoId: r.isLive ? r.activeVideoId : null,
         communityAdminId: circle.ownerId,
+        circleId: circle.id,
       ),
     );
   }

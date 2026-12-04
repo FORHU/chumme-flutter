@@ -39,10 +39,12 @@ class ChatRoomScreen extends ConsumerWidget {
     required this.roomName,
     this.liveVideoId,
     this.communityAdminId = '',
+    this.circleId,
   });
 
   final String roomId;
   final String roomName;
+  final String? circleId;
 
   /// The YouTube video streaming in the room, when it's live.
   final String? liveVideoId;
@@ -194,6 +196,12 @@ class ChatRoomScreen extends ConsumerWidget {
           ],
         ),
         actions: [
+          if (circleId != null)
+            IconButton(
+              tooltip: 'Community conversations and events',
+              onPressed: () => context.push(Routes.communityHubLocation(circleId!)),
+              icon: const Icon(Icons.forum_outlined),
+            ),
           const _LanguageButton(),
           IconButton(
             tooltip: 'Leave room',

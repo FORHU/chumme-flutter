@@ -20,6 +20,7 @@ class RoomCategory {
     this.ownerId,
     this.code,
     this.hasAccess = false,
+    this.membershipRequired = false,
   });
 
   factory RoomCategory.fromJson(Json json) {
@@ -43,6 +44,7 @@ class RoomCategory {
       ownerId: _nonEmpty(json['ownerId']?.toString()),
       code: _nonEmpty(json['keyPassword']),
       hasAccess: json['hasAccess'] == true,
+      membershipRequired: json['membershipRequired'] == true,
     );
   }
 
@@ -62,12 +64,15 @@ class RoomCategory {
   /// The server's answer for the signed-in user: they entered a private
   /// Circle's code, or the owner of a personal one let them in.
   final bool hasAccess;
+  final bool membershipRequired;
 
   bool isOwnedBy(String? userId) => userId != null && ownerId == userId;
 
   /// Whether [userId] goes straight in, without a code or an invite.
   bool canEnter(String? userId) =>
-      visibility == CircleVisibility.public || hasAccess || isOwnedBy(userId);
+      (visibility == CircleVisibility.public && !membershipRequired) ||
+      hasAccess ||
+      isOwnedBy(userId);
 
   /// Whether [userId] sees it at all: a personal Circle hides from everyone
   /// else.

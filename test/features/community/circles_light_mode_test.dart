@@ -129,7 +129,7 @@ void main() {
         // The last stop has no tier gate.
         expect(expr.last, isNot(isA<List<Object?>>().having((l) => l.first, 'op', 'case')));
       }
-      expect(dotSize.last, contains(['get', 'localWeight']));
+      expect(dotSize.last, contains(equals(['get', 'localWeight'])));
     });
 
     test('tiers by rank: the busiest Circle is tier 0, the quietest the last', () {

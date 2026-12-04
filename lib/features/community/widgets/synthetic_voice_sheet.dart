@@ -16,15 +16,22 @@ Future<void> showSyntheticVoiceSheet(
   BuildContext context, {
   required Future<String?> Function(GeneratedVoiceComment comment) onPost,
   int maxSeconds = 7,
+  String postLabel = 'Post AI voice comment',
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (_) => _SyntheticVoiceSheet(onPost: onPost, maxSeconds: maxSeconds),
+  builder: (_) =>
+      _SyntheticVoiceSheet(onPost: onPost, maxSeconds: maxSeconds, postLabel: postLabel),
 );
 
 class _SyntheticVoiceSheet extends ConsumerStatefulWidget {
-  const _SyntheticVoiceSheet({required this.onPost, required this.maxSeconds});
+  const _SyntheticVoiceSheet({
+    required this.onPost,
+    required this.maxSeconds,
+    required this.postLabel,
+  });
+  final String postLabel;
   final Future<String?> Function(GeneratedVoiceComment comment) onPost;
   final int maxSeconds;
 
@@ -381,7 +388,7 @@ class _SyntheticVoiceSheetState extends ConsumerState<_SyntheticVoiceSheet> {
               ),
               FilledButton(
                 onPressed: disabled ? null : _post,
-                child: Text(_posting ? 'Posting…' : 'Post AI voice comment'),
+                child: Text(_posting ? 'Saving…' : widget.postLabel),
               ),
             ],
           ],

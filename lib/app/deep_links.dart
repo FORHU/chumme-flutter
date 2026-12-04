@@ -31,6 +31,9 @@ String? deepLinkLocation(Uri uri) {
   return switch (parts) {
     ['album', final id] => Routes.collabAlbumLocation(id),
     ['song', final id] => Routes.collabSharedSongLocation(id),
+    ['circle', final id] => Routes.communityHubLocation(id),
+    ['circle-invite', final token] when RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(token) =>
+      Routes.communityInviteLocation(token),
     ['collaboration', 'join-private-room'] => _joinRoom(q['studioId'], q['code']),
     ['lyrics-recording'] => _joinRoom(q['studioId'], q['keyPassword']),
     _ => null,
