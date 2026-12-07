@@ -106,10 +106,16 @@ class SportFixture {
     this.venue,
     this.broadcast,
     this.roomParticipantCount,
+    this.espnId,
   });
 
   factory SportFixture.fromJson(Json json) => SportFixture(
     id: json['id']?.toString() ?? '',
+    espnId:
+        _nonEmpty(json['espnId']?.toString()) ??
+        (json['id'] is String && (json['id'] as String).startsWith('espn:')
+            ? (json['id'] as String).substring(5)
+            : null),
     gameDate: DateTime.tryParse(json['gameDate']?.toString() ?? '')?.toLocal() ?? DateTime(0),
     status: SportEventStatus.parse(json['status']),
     statusDetail: _nonEmpty(json['statusDetail']),
@@ -127,6 +133,9 @@ class SportFixture {
   );
 
   final String id;
+
+  /// Stable provider identity, including while the local match room is syncing.
+  final String? espnId;
 
   /// Local time.
   final DateTime gameDate;

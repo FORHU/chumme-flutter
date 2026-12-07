@@ -117,7 +117,7 @@ List<FixtureSection> fixtureSections(List<SportFixture> fixtures, {DateTime? now
 
 /// The Sports tab's day tabs.
 enum FixtureDay {
-  recent('Recent'),
+  recent('Latest'),
   today('Today'),
   upcoming('Upcoming');
 
@@ -134,7 +134,10 @@ List<SportFixture> fixturesOn(FixtureDay day, List<SportFixture> fixtures, {Date
   return fixtures.where((f) {
     final d = f.gameDate;
     return switch (day) {
-      FixtureDay.recent => f.isFinished && !d.isAfter(n) && d.isAfter(n.subtract(fixtureRetention)),
+      FixtureDay.recent =>
+        f.isLive ||
+            (f.isFinished && !d.isAfter(n) && d.isAfter(n.subtract(fixtureRetention))) ||
+            (!f.isFinished && !d.isBefore(today) && d.isBefore(tomorrow)),
       FixtureDay.today => f.isLive || (!d.isBefore(today) && d.isBefore(tomorrow)),
       FixtureDay.upcoming => !d.isBefore(tomorrow) && !f.isLive,
     };

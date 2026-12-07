@@ -21,7 +21,7 @@ import '../widgets/league_filter.dart';
 import '../widgets/follow_teams_sheet.dart';
 import '../providers/sport_engagement_providers.dart';
 
-/// The Sports tab: Recent / Today / Upcoming tabs of scoreboard strips
+/// The Sports tab: Latest / Today / Upcoming tabs of scoreboard strips
 /// (today: live, later, final), a league filter that's remembered, and search
 /// by team, league or stadium.
 /// Port of RN `app/(tabs)/sports/index.tsx`.
@@ -40,7 +40,7 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
   final _scroll = ScrollController();
   final _search = GlobalKey<ChummeSearchAppBarState>();
   String _query = '';
-  FixtureDay _day = FixtureDay.today;
+  FixtureDay _day = FixtureDay.recent;
 
   /// Sections folded shut, by title; reset when the tab changes.
   final _collapsed = <String>{};

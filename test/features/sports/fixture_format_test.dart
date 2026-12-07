@@ -90,7 +90,7 @@ void main() {
       fixture(id: 'tomorrow', at: DateTime(2026, 10, 21, 18)),
     ];
     List<String> ids(FixtureDay d) => fixturesOn(d, all, now: now).map((f) => f.id).toList();
-    expect(ids(FixtureDay.recent), ['yday', 'done']);
+    expect(ids(FixtureDay.recent), ['yday', 'overnight', 'done', 'tonight']);
     expect(ids(FixtureDay.today), ['overnight', 'done', 'tonight']);
     expect(ids(FixtureDay.upcoming), ['tomorrow']);
     expect(daySections(FixtureDay.today, all, now: now).map((s) => s.title), [

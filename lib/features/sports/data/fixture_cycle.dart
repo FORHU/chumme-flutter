@@ -4,6 +4,29 @@ import 'sport_models.dart';
 /// matchday in the same league starts. Games on one matchday stay together.
 const fixtureRetention = Duration(days: 7);
 
+/// A successful but incomplete refresh must not erase the last matchday. The
+/// cache is scoped to the viewer/filter by the provider and expires by kickoff.
+class RetainedFixtureWindow {
+  final _items = <String, SportFixture>{};
+
+  List<SportFixture> merge(List<SportFixture> fresh, {DateTime? now}) {
+    final current = now ?? DateTime.now();
+    for (final fixture in fresh) {
+      _items[fixture.espnId ?? fixture.id] = fixture;
+    }
+    _items.removeWhere(
+      (_, fixture) => !fixture.gameDate.isAfter(current.subtract(fixtureRetention)),
+    );
+    final visible = cycleFixtures(_items.values.toList(), now: current)
+      ..sort((a, b) => a.gameDate.compareTo(b.gameDate));
+    // Once a replacement starts, discard the old cycle so it cannot reappear.
+    _items
+      ..clear()
+      ..addEntries(visible.map((fixture) => MapEntry(fixture.espnId ?? fixture.id, fixture)));
+    return visible;
+  }
+}
+
 List<SportFixture> cycleFixtures(List<SportFixture> fixtures, {DateTime? now}) {
   final current = now ?? DateTime.now();
   final cutoff = current.subtract(fixtureRetention);

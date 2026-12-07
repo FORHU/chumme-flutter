@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/storage/storage_keys.dart';
+import '../../../core/auth/auth_session.dart';
 import '../data/fixture_cycle.dart';
 import '../data/sport_models.dart';
 import '../data/sports_repository.dart';
@@ -14,6 +15,11 @@ const fixtureWindowDays = 7;
 
 /// Refresh even between games so kickoff and result expiry advance the cycle.
 const liveRefreshInterval = Duration(seconds: 60);
+
+final _retainedFixtureWindowProvider =
+    Provider.family<RetainedFixtureWindow, ({String userId, String? leagueId, bool followedOnly})>(
+      (ref, key) => RetainedFixtureWindow(),
+    );
 
 /// Leagues for the filter chips. A failure just means no chips, as in RN.
 final sportLeaguesProvider = FutureProvider.autoDispose<List<SportLeague>>((ref) async {
@@ -62,6 +68,14 @@ final fixturesProvider = FutureProvider.autoDispose<List<SportFixture>>((ref) as
   ref.onDispose(timer.cancel);
   final leagueId = await ref.watch(selectedLeagueProvider.future);
   final followedOnly = ref.watch(followedMatchesOnlyProvider);
+  final userId = ref.watch(currentUserProvider.select((user) => user?.id)) ?? '';
+  final retained = ref.watch(
+    _retainedFixtureWindowProvider((
+      userId: userId,
+      leagueId: leagueId,
+      followedOnly: followedOnly,
+    )),
+  );
   // A successful follow/unfollow immediately refreshes a personalized schedule.
   if (followedOnly) ref.watch(followedTeamsProvider);
   final now = DateTime.now();
@@ -76,7 +90,7 @@ final fixturesProvider = FutureProvider.autoDispose<List<SportFixture>>((ref) as
         followedOnly: followedOnly,
       );
 
-  return cycleFixtures(fixtures, now: DateTime.now());
+  return retained.merge(fixtures, now: DateTime.now());
 }, retry: _noRetry);
 
 /// The screen has Retry and pull-to-refresh, so it fails straight away rather
