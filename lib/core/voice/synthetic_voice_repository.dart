@@ -9,19 +9,28 @@ final syntheticVoiceRepositoryProvider = Provider(
 );
 
 class SyntheticVoice {
-  const SyntheticVoice({required this.name, required this.languages, required this.gender});
+  const SyntheticVoice({
+    required this.name,
+    required this.languages,
+    required this.gender,
+    this.displayName,
+  });
 
   factory SyntheticVoice.fromJson(Json json) => SyntheticVoice(
     name: json['name'] as String,
     languages: (json['languageCodes'] as List).cast<String>(),
     gender: json['ssmlGender'] as String? ?? '',
+    displayName: json['displayName'] as String?,
   );
 
   final String name;
   final List<String> languages;
   final String gender;
+  final String? displayName;
 
-  String label(String language) => name.replaceFirst('$language-', '').replaceAll('-', ' ');
+  String label(String language) => displayName?.isNotEmpty == true
+      ? displayName!
+      : name.replaceFirst('$language-', '').replaceAll('-', ' ');
 }
 
 class GeneratedVoiceComment {
