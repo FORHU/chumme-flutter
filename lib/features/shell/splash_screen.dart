@@ -15,7 +15,7 @@ class SplashIntroDone extends Notifier<bool> {
 }
 
 /// Plays the logo intro while the stored session is being read at startup.
-/// If the session takes longer, the intro holds on its final "c".
+/// If the session takes longer, the intro holds on the finished logo.
 class SplashScreen extends ConsumerWidget {
   const SplashScreen({super.key});
 
