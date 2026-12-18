@@ -10,6 +10,7 @@ import '../../../core/api/error_message.dart';
 import '../../../core/files/device_files.dart';
 import '../../../core/files/file_upload_repository.dart';
 import '../../../core/voice/synthetic_voice_repository.dart';
+import '../../../ds/sheets.dart';
 import '../providers/voice_playback.dart';
 
 Future<void> showSyntheticVoiceSheet(
@@ -17,10 +18,8 @@ Future<void> showSyntheticVoiceSheet(
   required Future<String?> Function(GeneratedVoiceComment comment) onPost,
   int maxSeconds = 7,
   String postLabel = 'Post AI voice comment',
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
+}) => showChummeSheet<void>(
+  context,
   builder: (_) =>
       _SyntheticVoiceSheet(onPost: onPost, maxSeconds: maxSeconds, postLabel: postLabel),
 );

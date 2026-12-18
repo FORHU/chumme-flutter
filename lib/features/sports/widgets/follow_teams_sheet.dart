@@ -3,18 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/error_message.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/sheets.dart';
 import '../data/sport_models.dart';
 import '../providers/sport_engagement_providers.dart';
 import '../providers/sports_providers.dart';
 import 'team_crest.dart';
 
-Future<void> showFollowTeamsSheet(BuildContext context) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  builder: (_) => const _FollowTeamsSheet(),
-);
+Future<void> showFollowTeamsSheet(BuildContext context) =>
+    showChummeSheet<void>(context, builder: (_) => const _FollowTeamsSheet());
 
 class _FollowTeamsSheet extends ConsumerStatefulWidget {
   const _FollowTeamsSheet();

@@ -5,7 +5,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/error_message.dart';
 import '../../../core/api/json.dart';
+import '../../../ds/dialogs.dart';
 import '../../../ds/toast.dart';
+import '../../../ds/tokens.dart';
 import '../data/community_growth_repository.dart';
 import '../providers/community_growth_providers.dart';
 import '../providers/circles_providers.dart';
@@ -163,27 +165,42 @@ class _CommunityOrganizerScreenState extends ConsumerState<CommunityOrganizerScr
           if (v['limit']!.isNotEmpty) 'maxUses': int.parse(v['limit']!),
         });
         if (!mounted) return;
-        await showDialog<void>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: const Text('Invitation ready'),
-            content: SelectableText(
-              'Join ${widget.category['name']} on Chumme. Bring your voice to our next conversation!\n\n${result['shareUrl']}\n\nCopy this link now. It cannot be retrieved later.',
+        await showChummeDialog<void>(
+          context,
+          builder: (dialog) => Padding(
+            padding: const EdgeInsets.fromLTRB(
+              ChummeSpace.s6,
+              ChummeSpace.s6,
+              ChummeSpace.s6,
+              ChummeSpace.s4,
             ),
-            actions: [
-              TextButton(
-                onPressed: () async {
-                  await Clipboard.setData(
-                    ClipboardData(
-                      text:
-                          'Join ${widget.category['name']} on Chumme. Bring your voice! ${result['shareUrl']}',
-                    ),
-                  );
-                  if (dialog.mounted) Navigator.pop(dialog);
-                },
-                child: const Text('Copy invitation'),
-              ),
-            ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: ChummeSpace.s4,
+              children: [
+                Text('Invitation ready', style: Theme.of(dialog).textTheme.headlineSmall),
+                SelectableText(
+                  'Join ${widget.category['name']} on Chumme. Bring your voice to our next conversation!\n\n${result['shareUrl']}\n\nCopy this link now. It cannot be retrieved later.',
+                  style: Theme.of(dialog).textTheme.bodyMedium,
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(
+                          text:
+                              'Join ${widget.category['name']} on Chumme. Bring your voice! ${result['shareUrl']}',
+                        ),
+                      );
+                      if (dialog.mounted) Navigator.pop(dialog);
+                    },
+                    child: const Text('Copy invitation'),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },

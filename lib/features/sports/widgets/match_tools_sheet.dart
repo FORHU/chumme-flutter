@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/error_message.dart';
 import '../../../core/push/push_notifications.dart';
+import '../../../ds/sheets.dart';
 import '../data/sport_engagement.dart';
 import '../data/sport_models.dart';
 import '../data/sports_repository.dart';
@@ -14,13 +15,7 @@ class _MatchToolsNotice implements Exception {
 }
 
 Future<void> showMatchToolsSheet(BuildContext context, SportFixture fixture) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => _MatchToolsSheet(fixture: fixture),
-    );
+    showChummeSheet<void>(context, builder: (_) => _MatchToolsSheet(fixture: fixture));
 
 class _MatchToolsSheet extends ConsumerStatefulWidget {
   const _MatchToolsSheet({required this.fixture});
