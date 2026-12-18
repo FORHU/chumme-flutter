@@ -5,10 +5,13 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../../ds/chumme_theme.dart';
 import '../../../../ds/tokens.dart';
 import '../../../../ds/widgets/widgets.dart';
+import '../../data/link_preview.dart';
 import '../../data/room_message.dart';
 import '../../data/short_ago.dart';
+import '../../data/web_preview.dart';
 import '../klipy_message_bubble.dart';
 import '../link_preview/message_body.dart';
+import '../link_preview/web_link_card.dart';
 import '../message_translation_view.dart';
 import '../video_message_bubble.dart';
 import '../voice_message_bubble.dart';
@@ -416,14 +419,31 @@ class _TextPost extends StatelessWidget {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
     final text = post.content.trim();
-    if (text.length > _shortLength) {
+    final hasLink = splitMessageByLinks(text).any((s) => s is LinkSegment);
+    // A shared link reads as the words around it and a card for what it
+    // opens, not as a wall of URL on the brand tile. Video links get their
+    // player card from MessageBody; any other page gets a web card.
+    if (text.length > _shortLength || hasLink) {
+      final webLink = findPreviewableLink(text) == null ? findWebLink(text) : null;
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
-        child: MessageBody(
-          messageId: post.id,
-          content: text,
-          isOwn: false,
-          style: t.bodyLarge?.copyWith(color: c.textPrimary, height: 1.4),
+        padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: ChummeSpace.s2,
+          children: [
+            // A post that's only the link needs no copy of it over the card.
+            if (text != webLink)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s1),
+                child: MessageBody(
+                  messageId: post.id,
+                  content: text,
+                  isOwn: false,
+                  style: t.bodyLarge?.copyWith(color: c.textPrimary, height: 1.4),
+                ),
+              ),
+            if (webLink != null) WebLinkCard(url: webLink),
+          ],
         ),
       );
     }

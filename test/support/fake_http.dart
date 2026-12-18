@@ -9,6 +9,18 @@ typedef FakeReply = ({int status, Object? body, String? redirectTo});
 FakeReply reply(Object? body, {int status = 200, String? redirectTo}) =>
     (status: status, body: body, redirectTo: redirectTo);
 
+/// A body sent as is, not as JSON: a web page, say.
+class RawBody {
+  const RawBody(this.text, {this.contentType = 'text/html; charset=utf-8'});
+
+  final String text;
+  final String contentType;
+}
+
+/// A web page answering with [html].
+FakeReply webPage(String html, {int status = 200, String? redirectTo}) =>
+    reply(RawBody(html), status: status, redirectTo: redirectTo);
+
 /// Dio adapter that answers from [routes] keyed `'METHOD host/path'` (or just
 /// `'METHOD /path'` for relative requests) and records every request. An
 /// unknown route fails like a dropped connection.
@@ -36,11 +48,12 @@ class FakeHttp implements HttpClientAdapter {
         routes['${options.method} ${uri.host}${uri.path}'] ??
         routes['${options.method} ${uri.path}'];
     if (route == null) throw DioException.connectionError(requestOptions: options, reason: 'off');
+    final raw = route.body;
     final body = ResponseBody.fromString(
-      route.body == null ? '' : jsonEncode(route.body),
+      raw is RawBody ? raw.text : (raw == null ? '' : jsonEncode(raw)),
       route.status,
       headers: {
-        Headers.contentTypeHeader: [Headers.jsonContentType],
+        Headers.contentTypeHeader: [raw is RawBody ? raw.contentType : Headers.jsonContentType],
       },
     );
     if (route.redirectTo != null) {

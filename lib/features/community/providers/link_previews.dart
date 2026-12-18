@@ -3,6 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/link_preview.dart';
 import '../data/link_preview_repository.dart';
 import '../data/meta_embed.dart';
+import '../data/web_preview.dart';
+
+/// A web page's share card, by link: the same article posted twice is one
+/// request. Kept once the page answered; a network failure retries.
+final webPreviewProvider = FutureProvider.autoDispose.family<WebPreview?, String>((ref, url) async {
+  final preview = await ref.watch(linkPreviewRepositoryProvider).web(url);
+  if (preview != null) ref.keepAlive();
+  return preview;
+});
 
 /// Preview metadata per link, shared by every bubble showing it: the same
 /// video pasted twice is one request. A result is kept for the session once
