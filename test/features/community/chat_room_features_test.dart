@@ -6,7 +6,6 @@ import 'package:chumme/features/community/data/message_translation.dart';
 import 'package:chumme/features/community/data/room_message.dart';
 import 'package:chumme/features/community/providers/chat_language_provider.dart';
 import 'package:chumme/features/community/providers/message_translations.dart';
-import 'package:chumme/features/community/providers/pinned_messages.dart';
 import 'package:chumme/features/community/providers/voice_playback.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,43 +19,6 @@ RoomMessage msg(String id, {bool optimistic = false}) =>
 Future<void> settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
-  group('pins', () {
-    late ProviderContainer container;
-    PinnedMessages pins() => container.read(pinnedMessagesProvider.notifier);
-    List<String> ids(String room) =>
-        container.read(roomPinsProvider(room)).map((p) => p.message.id).toList();
-
-    setUp(() {
-      container = ProviderContainer();
-      addTearDown(container.dispose);
-    });
-
-    test('newest first, per room, up to the limit', () {
-      for (var i = 1; i <= maxPinnedMessages; i++) {
-        expect(pins().pin('r1', msg('m$i')), isTrue);
-      }
-      expect(ids('r1'), ['m5', 'm4', 'm3', 'm2', 'm1']);
-      expect(pins().pin('r1', msg('m6')), isFalse, reason: 'full');
-      expect(ids('r2'), isEmpty);
-    });
-
-    test('a message pins once; a local one not at all', () {
-      expect(pins().pin('r1', msg('a')), isTrue);
-      expect(pins().pin('r1', msg('a')), isFalse);
-      expect(pins().pin('r1', msg('local-1')), isFalse);
-      expect(pins().pin('r1', msg('x', optimistic: true)), isFalse);
-      expect(ids('r1'), ['a']);
-    });
-
-    test('unpin', () {
-      pins()
-        ..pin('r1', msg('a'))
-        ..pin('r1', msg('b'))
-        ..unpin('r1', 'a');
-      expect(ids('r1'), ['b']);
-    });
-  });
-
   group('translations', () {
     late FakeRepository repo;
     late ProviderContainer container;

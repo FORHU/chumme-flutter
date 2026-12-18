@@ -62,7 +62,14 @@ abstract final class CommunityEvents {
   /// `{room_id, messageId, emoji}`, acked with `{ok, reactions | message}`.
   static const toggleMessageReaction = 'toggle_message_reaction';
 
+  /// `{room_id, messageId, pinned}`, Community Admins only, acked with
+  /// `{ok, pins | message}`.
+  static const setMessagePinned = 'set_message_pinned';
+
   // Received
+  /// `{room_id, pins: [message]}`, newest pin first, to the whole room after
+  /// any pin or unpin.
+  static const roomPinsUpdated = 'room_pins_updated';
   /// `{room_id, messageId, reactions: [{emoji, count, userIds}]}`, to the
   /// whole room after anyone's toggle.
   static const messageReactionUpdated = 'message_reaction_updated';
@@ -107,7 +114,16 @@ class CommunityRoomSocket {
     required this.onStatusChanged,
     this.onReactions,
     this.onSendError,
+    this.onPins,
   });
+
+  /// The room's pins changed: the full list, newest pin first.
+  final void Function(List<RoomMessage> pins)? onPins;
+
+  /// The server counts this user as the room's Community Admin (it owns the
+  /// room or its Circle): they may post, upload video and pin. From
+  /// `join_room_success`; false until then.
+  bool isAdmin = false;
 
   final String roomId;
   final String roomName;
@@ -155,6 +171,7 @@ class CommunityRoomSocket {
     CommunityEvents.error: _onError,
     CommunityEvents.sendMessageToRoom: _onRoomMessage,
     CommunityEvents.messageReactionUpdated: _onReactionUpdated,
+    CommunityEvents.roomPinsUpdated: _onPinsUpdated,
     CommunityEvents.circlePresenceUpdate: _onPresence,
     CommunityEvents.connect: _onConnect,
     CommunityEvents.disconnect: _onDisconnect,
@@ -213,6 +230,10 @@ class CommunityRoomSocket {
     int? duration,
     List<double>? waveform,
     Json? attachment,
+    bool isPost = false,
+    String? imageMessageId,
+    int? imageWidth,
+    int? imageHeight,
   }) {
     _socket?.emit(CommunityEvents.sendMessageToRoom, {
       'room_id': roomId,
@@ -224,7 +245,34 @@ class CommunityRoomSocket {
       'duration': ?duration,
       'waveform': ?waveform,
       'attachment': ?attachment,
+      if (isPost) 'isPost': true,
+      'imageMessageId': ?imageMessageId,
+      'imageWidth': ?imageWidth,
+      'imageHeight': ?imageHeight,
     });
+  }
+
+  /// Pins or unpins [messageId] for the whole room. [onRefused] gets the
+  /// server's reason if it said no. Returns false, sending nothing, if there's
+  /// no socket.
+  bool setPinned({
+    required String messageId,
+    required bool pinned,
+    void Function(String reason)? onRefused,
+  }) {
+    final socket = _socket;
+    if (socket == null) return false;
+    socket.emitWithAck(
+      CommunityEvents.setMessagePinned,
+      {'room_id': roomId, 'messageId': messageId, 'pinned': pinned},
+      (response) {
+        if (!_active) return;
+        final json = _json(response is List && response.isNotEmpty ? response.first : response);
+        if (json == null || json['ok'] == true) return;
+        onRefused?.call(json['message']?.toString() ?? 'Could not update the pin.');
+      },
+    );
+    return true;
   }
 
   /// Adds or removes the user's [emoji] on [messageId]. [onRefused] gets the
@@ -283,8 +331,21 @@ class CommunityRoomSocket {
 
   void _onJoinSuccess(dynamic data) {
     if (!_active) return;
-    Log.info('[CommunitySocket] Joined room: ${_json(data)?['room_id']}');
+    final json = _json(data);
+    Log.info('[CommunitySocket] Joined room: ${json?['room_id']}');
+    final limits = json?['mediaLimits'];
+    final wasAdmin = isAdmin;
+    final alreadyJoined = joined && joinError == null;
+    isAdmin = limits is Map && limits['isAdmin'] == true;
     _setStatus(joined: true, joinError: null);
+    if (alreadyJoined && wasAdmin != isAdmin) onStatusChanged();
+  }
+
+  void _onPinsUpdated(dynamic data) {
+    if (!_active) return;
+    final json = _json(data);
+    if (json == null || json['room_id']?.toString() != roomId) return;
+    onPins?.call(unwrapList(json['pins']).map(RoomMessage.fromJson).toList());
   }
 
   void _onJoinFailed(dynamic data) {

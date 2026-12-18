@@ -17,7 +17,14 @@ import '../providers/chat_language_provider.dart';
 import '../providers/chat_room_controller.dart';
 import '../providers/circle_actions.dart';
 import '../providers/inline_video.dart';
-import '../providers/pinned_messages.dart';
+import '../data/room_message.dart';
+import '../widgets/message_actions.dart';
+import '../widgets/message_jump_controller.dart';
+import '../widgets/pinned_messages_banner.dart';
+import '../widgets/posts/post_card.dart';
+import '../widgets/posts/post_comments_sheet.dart';
+import '../widgets/posts/post_composer_sheet.dart';
+import '../widgets/posts/posts_feed.dart';
 import '../providers/voice_playback.dart';
 import '../providers/voice_recording.dart';
 import '../widgets/chat_input.dart';
@@ -32,7 +39,7 @@ import '../widgets/thread_sheet.dart';
 /// composer. Port of RN `app/(tabs)/community/chat-room.tsx`.
 ///
 /// Also: the room's YouTube live stream on top when it's live, and Leave.
-class ChatRoomScreen extends ConsumerWidget {
+class ChatRoomScreen extends ConsumerStatefulWidget {
   const ChatRoomScreen({
     super.key,
     required this.roomId,
@@ -51,6 +58,27 @@ class ChatRoomScreen extends ConsumerWidget {
 
   /// The Circle creator, who gets admin-only media tools.
   final String communityAdminId;
+
+  @override
+  ConsumerState<ChatRoomScreen> createState() => _ChatRoomScreenState();
+}
+
+class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
+  bool _showPosts = true;
+  final _chatJump = MessageJumpController();
+  final _postJump = MessageJumpController();
+  String get roomId => widget.roomId;
+  String get roomName => widget.roomName;
+  String? get circleId => widget.circleId;
+  String? get liveVideoId => widget.liveVideoId;
+  String get communityAdminId => widget.communityAdminId;
+
+  @override
+  void dispose() {
+    _chatJump.dispose();
+    _postJump.dispose();
+    super.dispose();
+  }
 
   /// Leave asks first; on success the Circle lists refresh and the room closes.
   Future<void> _leave(BuildContext context, WidgetRef ref, String title) async {
@@ -72,7 +100,7 @@ class ChatRoomScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
     final title = roomName.isEmpty ? 'Chat' : roomName;
@@ -89,14 +117,114 @@ class ChatRoomScreen extends ConsumerWidget {
 
     final provider = chatRoomControllerProvider((roomId: roomId, roomName: roomName));
     final room = ref.watch(provider);
+    ref.listen(provider.select((s) => s.postFailure), (previous, next) {
+      if (next != null) showChummeToast(context, next.reason);
+    });
     final controller = ref.read(provider.notifier);
     final me = ref.watch(currentUserProvider)?.id ?? '';
-    final isCommunityAdmin = communityAdminId.isNotEmpty && me == communityAdminId;
+    final isCommunityAdmin = room.isAdmin;
     final online = room.onlineCount;
-    final pins = ref.watch(roomPinsProvider(roomId));
+    final pins = room.pins;
+    void pin(RoomMessage m, bool value) {
+      final problem = controller.setPinned(
+        m,
+        value,
+        onRefused: (reason) {
+          if (context.mounted) showChummeToast(context, reason);
+        },
+      );
+      if (problem != null) showChummeToast(context, problem);
+    }
+
+    void profile(MessageAuthor author) =>
+        context.push(Routes.userLocation(author.id, username: author.username));
+    void report(RoomMessage m) => context.push(
+      Routes.reportLocation(
+        targetType: ReportTargetType.message,
+        targetId: m.id,
+        userId: m.author?.id ?? m.authorId,
+        name: m.author?.name,
+        username: m.author?.username,
+        preview: m.preview,
+      ),
+    );
+    Future<void> delete(RoomMessage m) async {
+      await runCircleAction(
+        context,
+        () => controller.deleteMessage(m),
+        failedTitle: 'Couldn’t delete message',
+        fallbackMessage: 'Please try again.',
+      );
+    }
+
+    void comments(RoomMessage m) => showPostComments(
+      context,
+      room: (roomId: roomId, roomName: roomName),
+      post: m,
+      onViewProfile: profile,
+      onReport: report,
+      onDelete: delete,
+    );
 
     final Widget body;
-    if (room.messages.isEmpty && room.isLoadingHistory) {
+    if (_showPosts) {
+      final user = ref.watch(currentUserProvider);
+      body = PostsFeed(
+        posts: room.posts,
+        currentUserId: me,
+        isAdmin: isCommunityAdmin,
+        isLoading: room.isLoadingHistory,
+        error: room.postsError,
+        adminName: user?.displayName,
+        adminAvatar: user?.avatarUrl,
+        pinnedIds: pins.map((p) => p.id).toSet(),
+        jump: _postJump,
+        postUpload: room.postUpload,
+        onCancelUpload: controller.cancelPostUpload,
+        onRefresh: controller.retryPosts,
+        onOpenComments: comments,
+        onViewProfile: profile,
+        onNewPost: () => showPostComposer(context, room: (roomId: roomId, roomName: roomName)),
+        onToggleLike: (m) {
+          final error = controller.toggleReaction(
+            m,
+            postLikeEmoji,
+            onRefused: (reason) {
+              if (context.mounted) showChummeToast(context, reason);
+            },
+          );
+          if (error != null) showChummeToast(context, error);
+        },
+        onMore: (m) async {
+          final action = await showMessageActions(
+            context,
+            message: m,
+            canPin: isCommunityAdmin,
+            isPinned: pins.any((p) => p.id == m.id),
+            canViewProfile: m.author != null,
+            canReport: !m.isFrom(me),
+            canDelete: m.isFrom(me),
+          );
+          if (!context.mounted) return;
+          switch (action) {
+            case MessageAction.pin:
+              pin(m, true);
+            case MessageAction.unpin:
+              pin(m, false);
+            case MessageAction.reply:
+              comments(m);
+            case MessageAction.viewProfile:
+              if (m.author != null) profile(m.author!);
+            case MessageAction.report:
+              report(m);
+            case MessageAction.delete:
+              if (await confirmDeleteMessage(context) && context.mounted) await delete(m);
+            case null:
+              break;
+          }
+        },
+      );
+    } else if (room.messages.isEmpty && room.isLoadingHistory) {
       body = const ChatMessageListSkeleton();
     } else if (room.messages.isEmpty && room.historyError != null) {
       body = ChummeStateView(
@@ -129,8 +257,11 @@ class ChatRoomScreen extends ConsumerWidget {
                 onReply: controller.startReply,
               ),
               pinned: pins,
-              onPin: (m) => ref.read(pinnedMessagesProvider.notifier).pin(roomId, m),
-              onUnpin: (id) => ref.read(pinnedMessagesProvider.notifier).unpin(roomId, id),
+              jump: _chatJump,
+              onPin: isCommunityAdmin ? (m) => pin(m, true) : null,
+              onUnpin: isCommunityAdmin
+                  ? (id) => pin(pins.firstWhere((p) => p.id == id), false)
+                  : null,
               onViewProfile: (author) =>
                   context.push(Routes.userLocation(author.id, username: author.username)),
               onToggleReaction: (m, emoji) {
@@ -217,33 +348,63 @@ class ChatRoomScreen extends ConsumerWidget {
           children: [
             if (liveVideoId case final videoId? when videoId.isNotEmpty)
               LiveStreamSection(videoId: videoId),
+            PinnedMessagesBanner(
+              pinned: pins,
+              currentUserId: me,
+              onUnpin: isCommunityAdmin ? (m) => pin(m, false) : null,
+              onJump: (m) {
+                setState(() => _showPosts = m.isPost);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) (m.isPost ? _postJump : _chatJump).jumpTo(m.id);
+                });
+              },
+            ),
+            Row(
+              children: [
+                for (final posts in [true, false])
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => setState(() => _showPosts = posts),
+                      style: TextButton.styleFrom(
+                        foregroundColor: _showPosts == posts ? c.brandPrimary : c.textMuted,
+                        shape: const RoundedRectangleBorder(),
+                        side: BorderSide(
+                          color: _showPosts == posts ? c.brandPrimary : c.hairlineFaint,
+                        ),
+                      ),
+                      child: Text(posts ? 'Posts' : 'Chat'),
+                    ),
+                  ),
+              ],
+            ),
             Expanded(child: body),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: c.hairlineFaint)),
-              ),
-              // Lift the composer above the system nav bar (3-button / gesture)
-              // when present; a no-op on devices without one.
-              child: SafeArea(
-                top: false,
-                child: ChatInput(
-                  isJoined: room.isJoined,
-                  isConnected: room.isConnected,
-                  joinError: room.joinError,
-                  isCommunityAdmin: isCommunityAdmin,
-                  onSend: controller.send,
-                  onSendVoice: controller.sendVoice,
-                  onSendVideo: controller.sendVideo,
-                  videoUpload: room.videoUpload,
-                  onCancelVideoUpload: controller.cancelVideoUpload,
-                  replyingTo: room.replyingTo,
-                  onCancelReply: controller.cancelReply,
-                  onSendKlipy: ref.watch(klipyRepositoryProvider).isEnabled
-                      ? (pick) => controller.sendKlipy(pick.item, query: pick.query)
-                      : null,
+            if (!_showPosts)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: c.hairlineFaint)),
+                ),
+                // Lift the composer above the system nav bar (3-button / gesture)
+                // when present; a no-op on devices without one.
+                child: SafeArea(
+                  top: false,
+                  child: ChatInput(
+                    isJoined: room.isJoined,
+                    isConnected: room.isConnected,
+                    joinError: room.joinError,
+                    isCommunityAdmin: isCommunityAdmin,
+                    onSend: controller.send,
+                    onSendVoice: controller.sendVoice,
+                    onSendVideo: controller.sendVideo,
+                    videoUpload: room.videoUpload,
+                    onCancelVideoUpload: controller.cancelVideoUpload,
+                    replyingTo: room.replyingTo,
+                    onCancelReply: controller.cancelReply,
+                    onSendKlipy: ref.watch(klipyRepositoryProvider).isEnabled
+                        ? (pick) => controller.sendKlipy(pick.item, query: pick.query)
+                        : null,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

@@ -12,6 +12,10 @@ import 'room_message.dart';
 
 final communityRepositoryProvider = Provider((ref) => CommunityRepository(ref.watch(dioProvider)));
 
+/// Which top-level room messages to fetch: the conversation, or the Posts
+/// feed.
+enum RoomMessageKind { chat, posts }
+
 /// Circle REST calls. RN `services/api/community.service.ts`.
 class CommunityRepository {
   CommunityRepository(this._dio);
@@ -149,12 +153,14 @@ class CommunityRepository {
   /// `GET /api/v1/room-messages/:roomId`, oldest first.
   ///
   /// Top-level messages only: the API filters on `parentMessageId: null`, so
-  /// thread replies need [parentMessageId].
+  /// thread replies need [parentMessageId]. [kind] narrows the top level to
+  /// the chat (no posts) or the Posts feed; an API without posts ignores it.
   Future<List<RoomMessage>> roomMessages(
     String roomId, {
     int page = 0,
     int limit = 50,
     String? parentMessageId,
+    RoomMessageKind? kind,
   }) async {
     final res = await guardApi(
       () => _dio.get<Object?>(
@@ -163,6 +169,7 @@ class CommunityRepository {
           'page': page,
           'limit': limit,
           'parentMessageId': ?parentMessageId,
+          'kind': ?kind?.name,
           // Cache-buster, same as RN: a cached page hides messages sent since.
           '_t': DateTime.now().millisecondsSinceEpoch,
         },
@@ -177,6 +184,13 @@ class CommunityRepository {
   /// API's paging is checked against both.
   Future<List<RoomMessage>> threadReplies(String roomId, String parentMessageId) =>
       roomMessages(roomId, page: 1, parentMessageId: parentMessageId);
+
+  /// `GET /api/v1/room-messages/:roomId/pins`: the room's pinned messages,
+  /// newest pin first. Pinning itself goes over the socket.
+  Future<List<RoomMessage>> pinnedMessages(String roomId) async {
+    final res = await guardApi(() => _dio.get<Object?>('/api/v1/room-messages/$roomId/pins'));
+    return unwrapList(res.data).map(RoomMessage.fromJson).toList();
+  }
 
   /// `DELETE /api/v1/room-messages/:id`: removes one message. The server lets
   /// only its author do this. Replies aren't deleted with it: their parent id

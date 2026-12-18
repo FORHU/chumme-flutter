@@ -35,6 +35,7 @@ void main() {
     'on error',
     'on send_message_to_room',
     'on message_reaction_updated',
+    'on room_pins_updated',
     'on circle_presence_update',
     'on connect',
     'on disconnect',

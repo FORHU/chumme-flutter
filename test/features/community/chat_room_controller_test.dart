@@ -7,7 +7,6 @@ import 'package:chumme/features/community/data/community_repository.dart';
 import 'package:chumme/features/community/data/community_socket.dart';
 import 'package:chumme/features/community/data/room_message.dart';
 import 'package:chumme/features/community/providers/chat_room_controller.dart';
-import 'package:chumme/features/community/providers/pinned_messages.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -51,6 +50,47 @@ void main() {
     await settle();
     socket.fire('join_room_success', {'room_id': 'r1'});
   }
+
+  test('only an admin can pin, with at most five shared pins', () async {
+    await joined(history: [msg('a')]);
+    final message = state().messages.single;
+    expect(controller().setPinned(message, true), contains('Only the community admin'));
+    expect(state().pins, isEmpty);
+    socket.fire('join_room_success', {
+      'room_id': 'r1',
+      'mediaLimits': {'isAdmin': true},
+    });
+    expect(controller().setPinned(message, true), isNull);
+    expect(state().pins.single.id, 'a');
+    for (var i = 1; i < 5; i++) {
+      expect(controller().setPinned(msg('pin$i'), true), isNull);
+    }
+    expect(controller().setPinned(msg('sixth'), true), contains('up to 5'));
+    expect(controller().setPinned(message, false), isNull);
+    expect(state().pins.length, 4);
+  });
+
+  test('posts and comments stay out of chat, including live events', () async {
+    repo.posts = [
+      RoomMessage(id: 'post', content: 'Owner update', createdAt: DateTime(2026), isPost: true),
+    ];
+    await joined(history: [msg('chat')]);
+    expect(state().posts.single.id, 'post');
+    socket.fire('send_message_to_room', {
+      'id': 'comment',
+      'room_id': 'r1',
+      'content': 'Great',
+      'authorId': 'u2',
+      'parentMessageId': 'post',
+      'parentIsPost': true,
+    });
+    expect(state().messages.map((m) => m.id), ['chat']);
+    expect(state().posts.single.replyCount, 1);
+    await controller().loadComments('post');
+    expect(controller().sendComment(state().posts.single, 'Thanks'), isTrue);
+    expect(state().comments['post']!.items.single.content, 'Thanks');
+    expect(state().messages.length, 1);
+  });
 
   test('history loads first; the socket attaches only after it lands', () async {
     await settle();
@@ -178,7 +218,11 @@ void main() {
   test('deleting our message removes it, clears the reply, and unpins it', () async {
     await joined(history: [msg('a', author: 'me')]);
     final message = state().messages.single;
-    container.read(pinnedMessagesProvider.notifier).pin('r1', message);
+    socket.fire('join_room_success', {
+      'room_id': 'r1',
+      'mediaLimits': {'isAdmin': true},
+    });
+    controller().setPinned(message, true);
     controller().startReply(message);
 
     await controller().deleteMessage(message);
@@ -186,7 +230,7 @@ void main() {
     expect(repo.calls, contains('delete message a'));
     expect(state().messages, isEmpty);
     expect(state().replyingTo, isNull);
-    expect(container.read(roomPinsProvider('r1')), isEmpty);
+    expect(state().pins, isEmpty);
   });
 
   test('a refused delete keeps the message', () async {

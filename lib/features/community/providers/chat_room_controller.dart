@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:clock/clock.dart';
 import 'package:dio/dio.dart' show CancelToken;
@@ -45,8 +46,45 @@ class VideoUpload {
   int get percent => ((fraction ?? 0) * 100).floor();
 }
 
+/// A post's comments, loaded when its comment sheet first opens.
+class CommentThread {
+  const CommentThread({this.items = const [], this.isLoading = true, this.error});
+
+  /// Oldest first, live ones and this device's pending ones at the end.
+  final List<RoomMessage> items;
+  final bool isLoading;
+  final String? error;
+
+  CommentThread copyWith({List<RoomMessage>? items, bool? isLoading, String? error}) =>
+      CommentThread(
+        items: items ?? this.items,
+        isLoading: isLoading ?? this.isLoading,
+        error: error,
+      );
+}
+
+/// A post on its way up. [upload] tracks the photo or video, null for a
+/// caption-only post or once the file is up and the post is being sent.
+class PostUpload {
+  const PostUpload({this.upload, this.preview});
+
+  final VideoUpload? upload;
+
+  /// A photo post's local file, for the "Posting..." bar's thumbnail.
+  final File? preview;
+}
+
+/// The server refused a post. A new object each time, so the screen hears
+/// the same reason twice.
+class PostFailure {
+  PostFailure(this.reason);
+
+  final String reason;
+}
+
 class ChatRoomState {
   const ChatRoomState({
+    this.postFailure,
     this.messages = const [],
     this.isLoadingHistory = true,
     this.historyError,
@@ -56,10 +94,39 @@ class ChatRoomState {
     this.onlineCount = 0,
     this.replyingTo,
     this.videoUpload,
+    this.posts = const [],
+    this.postsError,
+    this.pins = const [],
+    this.isAdmin = false,
+    this.comments = const {},
+    this.postUpload,
   });
 
-  /// Oldest first.
+  /// The chat, oldest first. Posts are never in it.
   final List<RoomMessage> messages;
+
+  /// The Posts feed, newest first.
+  final List<RoomMessage> posts;
+
+  /// Why the Posts feed didn't load.
+  final String? postsError;
+
+  /// Pinned messages (chat messages or posts), newest pin first. Everyone in
+  /// the room sees the same ones.
+  final List<RoomMessage> pins;
+
+  /// The server counts this user as the room's Community Admin: they may post,
+  /// pin, and upload video.
+  final bool isAdmin;
+
+  /// Loaded comment threads, by post id.
+  final Map<String, CommentThread> comments;
+
+  /// A post being uploaded and sent, if one is.
+  final PostUpload? postUpload;
+
+  /// The last post the server refused, for the screen to say why.
+  final PostFailure? postFailure;
   final bool isLoadingHistory;
 
   /// Why the history didn't load. Live messages still arrive.
@@ -92,7 +159,21 @@ class ChatRoomState {
     int? onlineCount,
     Object? replyingTo = _keep,
     Object? videoUpload = _keep,
+    List<RoomMessage>? posts,
+    Object? postsError = _keep,
+    List<RoomMessage>? pins,
+    bool? isAdmin,
+    Map<String, CommentThread>? comments,
+    Object? postUpload = _keep,
+    PostFailure? postFailure,
   }) => ChatRoomState(
+    postFailure: postFailure ?? this.postFailure,
+    posts: posts ?? this.posts,
+    postsError: identical(postsError, _keep) ? this.postsError : postsError as String?,
+    pins: pins ?? this.pins,
+    isAdmin: isAdmin ?? this.isAdmin,
+    comments: comments ?? this.comments,
+    postUpload: identical(postUpload, _keep) ? this.postUpload : postUpload as PostUpload?,
     messages: messages ?? this.messages,
     isLoadingHistory: isLoadingHistory ?? this.isLoadingHistory,
     historyError: identical(historyError, _keep) ? this.historyError : historyError as String?,
@@ -126,7 +207,10 @@ class ChatRoomController extends Notifier<ChatRoomState> {
   @override
   ChatRoomState build() {
     // Leaving the room drops the message anyway; stop spending data on it.
-    ref.onDispose(() => _videoCancel?.cancel());
+    ref.onDispose(() {
+      _videoCancel?.cancel();
+      _postCancel?.cancel();
+    });
     final socket = CommunityRoomSocket(
       roomId: args.roomId,
       roomName: args.roomName,
@@ -135,6 +219,7 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       onStatusChanged: _onSocketStatus,
       onReactions: _onReactions,
       onSendError: _onSendError,
+      onPins: _onPins,
     );
     _socket = socket;
     ref.onDispose(socket.detach);
@@ -187,7 +272,12 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     final startedAt = clock.now();
     final List<RoomMessage> fresh;
     try {
-      fresh = await ref.read(communityRepositoryProvider).roomMessages(args.roomId);
+      final repo = ref.read(communityRepositoryProvider);
+      final pages = await Future.wait([
+        repo.roomMessages(args.roomId, kind: RoomMessageKind.chat),
+        repo.roomMessages(args.roomId, kind: RoomMessageKind.posts),
+      ]);
+      fresh = [...pages[0], ...pages[1]];
     } on ApiException catch (e) {
       Log.warn('[ChatRoom] Could not refresh media links: ${e.message}');
       return;
@@ -196,11 +286,14 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     _linksFetchedAt = startedAt;
     final byId = {for (final m in fresh) m.id: m};
     var changed = false;
-    final messages = [
-      for (final m in state.messages)
+    List<RoomMessage> relink(List<RoomMessage> list) => [
+      for (final m in list)
         if (byId[m.id] case final f?) _withLinksFrom(m, f, () => changed = true) else m,
     ];
-    if (changed) state = state.copyWith(messages: messages);
+    final messages = relink(state.messages);
+    final posts = relink(state.posts);
+    final pins = relink(state.pins);
+    if (changed) state = state.copyWith(messages: messages, posts: posts, pins: pins);
   }
 
   /// [m] with the media links from [fresh], keeping what we know that the
@@ -228,9 +321,18 @@ class ChatRoomController extends Notifier<ChatRoomState> {
             audioUrl: freshVoice.audioUrl ?? voice.audioUrl,
           )
         : null;
-    if (newVideo == null && newVoice == null) return m;
+    final image = m.imageNote;
+    final freshImage = fresh.imageNote;
+    final newImage =
+        image != null && freshImage?.imageUrl != null && freshImage!.imageUrl != image.imageUrl
+        ? ImageNote(
+            imageUrl: freshImage.imageUrl,
+            aspectRatio: freshImage.aspectRatio ?? image.aspectRatio,
+          )
+        : null;
+    if (newVideo == null && newVoice == null && newImage == null) return m;
     onChange();
-    return m.copyWith(videoNote: newVideo, voiceNote: newVoice);
+    return m.copyWith(videoNote: newVideo, voiceNote: newVoice, imageNote: newImage);
   }
 
   /// Makes the next send a reply to [message]. Ignored for a message the
@@ -257,6 +359,7 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       parent: parent,
     );
     state = state.copyWith(messages: [...state.messages, optimistic], replyingTo: null);
+    _outbox.add(_toChat);
     _socket.sendMessage(message: trimmed, parentMessageId: parent?.id);
     return true;
   }
@@ -275,6 +378,7 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       attachment: item,
     );
     state = state.copyWith(messages: [...state.messages, optimistic], replyingTo: null);
+    _outbox.add(_toChat);
     _socket.sendMessage(
       message: label,
       parentMessageId: parent?.id,
@@ -320,15 +424,40 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     return null;
   }
 
-  RoomMessage? _find(String id) => state.messages.where((m) => m.id == id).firstOrNull;
+  /// [id] wherever the room shows it: chat, posts, pins or a comment thread.
+  RoomMessage? _find(String id) =>
+      [
+        ...state.messages,
+        ...state.posts,
+        ...state.pins,
+        for (final t in state.comments.values) ...t.items,
+      ].where((m) => m.id == id).firstOrNull;
 
-  void _setReactions(String messageId, List<MessageReaction> reactions) {
-    final i = state.messages.indexWhere((m) => m.id == messageId);
-    if (i == -1) return;
+  /// [list] with [update] applied to [id], or [list] itself if it isn't there.
+  static List<RoomMessage> _updated(
+    List<RoomMessage> list,
+    String id,
+    RoomMessage Function(RoomMessage) update,
+  ) {
+    final i = list.indexWhere((m) => m.id == id);
+    return i == -1 ? list : ([...list]..[i] = update(list[i]));
+  }
+
+  /// Applies [update] to [id] everywhere it's shown.
+  void _updateEverywhere(String id, RoomMessage Function(RoomMessage) update) {
     state = state.copyWith(
-      messages: [...state.messages]..[i] = state.messages[i].copyWith(reactions: reactions),
+      messages: _updated(state.messages, id, update),
+      posts: _updated(state.posts, id, update),
+      pins: _updated(state.pins, id, update),
+      comments: {
+        for (final MapEntry(:key, :value) in state.comments.entries)
+          key: value.copyWith(items: _updated(value.items, id, update), error: value.error),
+      },
     );
   }
+
+  void _setReactions(String messageId, List<MessageReaction> reactions) =>
+      _updateEverywhere(messageId, (m) => m.copyWith(reactions: reactions));
 
   void _onReactions(String messageId, List<MessageReaction> reactions) =>
       _setReactions(messageId, reactions);
@@ -379,6 +508,7 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       ),
     );
     state = state.copyWith(messages: [...state.messages, optimistic], replyingTo: null);
+    _outbox.add(_toChat);
     _socket.sendMessage(
       message: _voiceContent,
       parentMessageId: parent?.id,
@@ -453,6 +583,7 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       ),
     );
     state = state.copyWith(messages: [...state.messages, optimistic], replyingTo: null);
+    _outbox.add(_toChat);
     _socket.sendMessage(
       message: _videoContent,
       parentMessageId: parent?.id,
@@ -464,6 +595,203 @@ class ChatRoomController extends Notifier<ChatRoomState> {
 
   /// Stops the video upload, if one is running. Nothing is sent.
   void cancelVideoUpload() => _videoCancel?.cancel();
+
+  // ---------------------------------------------------------------- Posts
+
+  /// Stops the running post upload. Null when there isn't one.
+  CancelToken? _postCancel;
+
+  /// Uploads [image] or [video], if given, and posts it to the Posts feed
+  /// with [caption]. Community Admins only. Returns null once it's sent or
+  /// cancelled, or why it wasn't.
+  ///
+  /// There's no optimistic card: [ChatRoomState.postUpload] shows a
+  /// "Posting..." bar until the server's echo puts the post at the top.
+  Future<String?> createPost({String caption = '', PickedImage? image, PickedVideo? video}) async {
+    final text = caption.trim();
+    if (text.isEmpty && image == null && video == null) {
+      return 'Add a caption, a photo or a video.';
+    }
+    if (!state.isAdmin) return 'Only the community admin can post here.';
+    if (state.postUpload != null) return 'A post is already on its way.';
+    if (!state.isJoined) return 'You are offline. Try again once you reconnect.';
+
+    String? imageId;
+    String? videoId;
+    int? duration;
+    if (image != null || video != null) {
+      final cancel = _postCancel = CancelToken();
+      state = state.copyWith(
+        postUpload: PostUpload(upload: const VideoUpload(), preview: image?.file),
+      );
+      try {
+        final file = image?.file ?? video!.file;
+        final uploaded = await ref
+            .read(fileUploadRepositoryProvider)
+            .upload(
+              file,
+              category: image != null ? 'images' : 'videos',
+              contentType: image?.contentType ?? video!.contentType,
+              filename: file.path.split(RegExp(r'[/\\]')).last,
+              onProgress: _onPostProgress,
+              cancelToken: cancel,
+            );
+        if (image != null) {
+          imageId = uploaded.id;
+        } else {
+          videoId = uploaded.id;
+          final kept = video!.duration > communityAdminVideoMaxDuration
+              ? communityAdminVideoMaxDuration
+              : video.duration;
+          duration = voiceDurationSeconds(kept);
+        }
+      } on ApiException catch (e) {
+        if (ref.mounted) state = state.copyWith(postUpload: null);
+        if (e.kind == ApiErrorKind.cancelled) return null;
+        Log.warn('[ChatRoom] Post upload failed: ${e.message}');
+        return 'Could not post: ${errorMessage(e)}';
+      } catch (e, st) {
+        Log.error('[ChatRoom] Post upload failed', e, st);
+        if (ref.mounted) state = state.copyWith(postUpload: null);
+        return 'Could not post.';
+      } finally {
+        _postCancel = null;
+      }
+    }
+
+    if (!ref.mounted) return null;
+    if (!state.isJoined) {
+      state = state.copyWith(postUpload: null);
+      return 'You went offline before the post could send. Please try again.';
+    }
+    // Sending: the bar stays, without progress, until the echo.
+    state = state.copyWith(postUpload: PostUpload(preview: image?.file));
+    _outbox.add(_toPosts);
+    _socket.sendMessage(
+      message: text,
+      isPost: true,
+      imageMessageId: imageId,
+      videoMessageId: videoId,
+      duration: duration,
+    );
+    return null;
+  }
+
+  /// Stops the post's upload, if it's still uploading. Nothing is posted.
+  void cancelPostUpload() => _postCancel?.cancel();
+
+  void _onPostProgress(int sent, int total) {
+    final now = state.postUpload;
+    if (!ref.mounted || _postCancel == null || now == null) return;
+    final next = VideoUpload(sent: sent, total: total);
+    if (now.upload?.percent == next.percent && now.upload?.total == total) return;
+    state = state.copyWith(postUpload: PostUpload(upload: next, preview: now.preview));
+  }
+
+  /// Loads [post]'s Posts feed again, and the pins with it.
+  Future<void> retryPosts() => _loadHistory();
+
+  // ------------------------------------------------------------- Comments
+
+  /// Fetches [postId]'s comments, keeping any that arrived live meanwhile.
+  Future<void> loadComments(String postId) async {
+    final current = state.comments[postId];
+    _setThread(postId, (current ?? const CommentThread()).copyWith(isLoading: true));
+    try {
+      final fetched = await ref
+          .read(communityRepositoryProvider)
+          .threadReplies(args.roomId, postId);
+      if (!ref.mounted) return;
+      final now = state.comments[postId] ?? const CommentThread();
+      final ids = {for (final m in fetched) m.id};
+      _setThread(
+        postId,
+        CommentThread(
+          items: [...fetched, ...now.items.where((m) => !ids.contains(m.id))],
+          isLoading: false,
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!ref.mounted) return;
+      final now = state.comments[postId] ?? const CommentThread();
+      _setThread(postId, now.copyWith(isLoading: false, error: errorMessage(e)));
+    }
+  }
+
+  void _setThread(String postId, CommentThread thread) =>
+      state = state.copyWith(comments: {...state.comments, postId: thread});
+
+  /// Comments on [post], shown straight away. Returns false, sending nothing,
+  /// if the room isn't joined.
+  bool sendComment(RoomMessage post, String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || !state.isJoined || post.isLocal) return false;
+    final optimistic = RoomMessage.optimistic(
+      content: trimmed,
+      me: ref.read(currentUserProvider),
+      parent: post,
+    );
+    final thread = state.comments[post.id] ?? const CommentThread(isLoading: false);
+    _setThread(post.id, thread.copyWith(items: [...thread.items, optimistic], error: thread.error));
+    _outbox.add(post.id);
+    _socket.sendMessage(message: trimmed, parentMessageId: post.id);
+    return true;
+  }
+
+  // ----------------------------------------------------------------- Pins
+
+  /// Pins [message] to the top of the room for everyone, or unpins it.
+  /// Community Admins only. Shown straight away; the server's broadcast then
+  /// settles the list. Returns why nothing happened, or null. [onRefused]
+  /// gets the server's reason if it says no, after the change is rolled back.
+  String? setPinned(
+    RoomMessage message,
+    bool pinned, {
+    void Function(String reason)? onRefused,
+  }) {
+    if (!state.isAdmin) return 'Only the community admin can pin messages.';
+    if (message.isLocal) return null;
+    if (!state.isJoined) return 'You are offline. Try again once you reconnect.';
+    final before = state.pins;
+    final isPinned = before.any((p) => p.id == message.id);
+    if (pinned == isPinned) return null;
+    if (pinned && before.length >= maxPinnedMessages) {
+      return 'A room can have up to $maxPinnedMessages pinned messages. Unpin one first.';
+    }
+    state = state.copyWith(
+      pins: pinned ? [message, ...before] : before.where((p) => p.id != message.id).toList(),
+    );
+    _socket.setPinned(
+      messageId: message.id,
+      pinned: pinned,
+      onRefused: (reason) {
+        if (!ref.mounted) return;
+        unawaited(_reloadPins());
+        onRefused?.call(reason);
+      },
+    );
+    return null;
+  }
+
+  Future<void> _reloadPins() async {
+    try {
+      final pins = await ref.read(communityRepositoryProvider).pinnedMessages(args.roomId);
+      if (ref.mounted) state = state.copyWith(pins: pins);
+    } on ApiException catch (e) {
+      Log.warn('[ChatRoom] Could not load pins: ${e.message}');
+    }
+  }
+
+  void _onPins(List<RoomMessage> pins) => state = state.copyWith(pins: pins);
+
+  // --------------------------------------------------------------- Outbox
+
+  /// Where each send still waiting on the server went, oldest first: the
+  /// chat, the Posts feed, or a post's comments (by the post's id). The
+  /// server answers in order, so a refusal belongs to the first.
+  final _outbox = <String>[];
+  static const _toChat = '#chat';
+  static const _toPosts = '#posts';
 
   /// Dio reports every chunk; the room redraws when the whole percent moves,
   /// or the screen would rebuild hundreds of times per clip. On a slow link a
@@ -500,11 +828,26 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     if (!ref.mounted) return;
 
     final replyingTo = state.replyingTo;
+    List<RoomMessage> without(List<RoomMessage> list) =>
+        list.where((m) => m.id != message.id).toList();
+    // A comment: its post has one fewer.
+    final postId = message.parentMessageId;
+    final thread = postId == null ? null : state.comments[postId];
+    var posts = without(state.posts);
+    if (thread != null && thread.items.any((m) => m.id == message.id)) {
+      posts = _updated(posts, postId!, (p) => p.copyWith(replyCount: max(0, p.replyCount - 1)));
+    }
     state = state.copyWith(
-      messages: state.messages.where((m) => m.id != message.id).toList(),
+      messages: without(state.messages),
+      posts: posts,
+      // The pin goes with the message on the server.
+      pins: without(state.pins),
+      comments: {
+        for (final MapEntry(:key, :value) in state.comments.entries)
+          if (key != message.id) key: value.copyWith(items: without(value.items), error: value.error),
+      },
       replyingTo: replyingTo?.id == message.id ? null : replyingTo,
     );
-    ref.read(pinnedMessagesProvider.notifier).unpin(args.roomId, message.id);
   }
 
   /// The text RN puts on a voice message, which the server stores as content.
@@ -512,23 +855,59 @@ class ChatRoomController extends Notifier<ChatRoomState> {
   static const _voiceContentType = 'audio/mp4';
   static const _videoContent = 'Video Message';
 
+  /// The chat, the Posts feed and the pins, side by side. Each fails on its
+  /// own: a feed that won't load doesn't take the chat down with it.
   Future<void> _loadHistory() async {
-    state = state.copyWith(isLoadingHistory: true, historyError: null);
+    state = state.copyWith(isLoadingHistory: true, historyError: null, postsError: null);
+    final repo = ref.read(communityRepositoryProvider);
     try {
-      final repo = ref.read(communityRepositoryProvider);
       await repo.joinRoom(args.roomId);
-      final fetchedAt = clock.now();
-      final history = await repo.roomMessages(args.roomId);
-      if (!ref.mounted) return;
-      _linksFetchedAt = fetchedAt;
-      // On a retry the socket is already live; keep what it delivered meanwhile.
-      final ids = {for (final m in history) m.id};
-      final live = state.messages.where((m) => !ids.contains(m.id));
-      state = state.copyWith(messages: [...history, ...live], isLoadingHistory: false);
     } on ApiException catch (e) {
-      Log.warn('[ChatRoom] Failed to load history: ${e.message}');
+      Log.warn('[ChatRoom] Failed to join: ${e.message}');
       if (!ref.mounted) return;
-      state = state.copyWith(isLoadingHistory: false, historyError: errorMessage(e));
+      final reason = errorMessage(e);
+      state = state.copyWith(isLoadingHistory: false, historyError: reason, postsError: reason);
+      return;
+    }
+    final fetchedAt = clock.now();
+    final (chat, posts, pins) = await (
+      _attempt(() => repo.roomMessages(args.roomId, kind: RoomMessageKind.chat)),
+      _attempt(() => repo.roomMessages(args.roomId, kind: RoomMessageKind.posts)),
+      _attempt(() => repo.pinnedMessages(args.roomId)),
+    ).wait;
+    if (!ref.mounted) return;
+    _linksFetchedAt = fetchedAt;
+
+    // On a retry the socket is already live; keep what it delivered meanwhile.
+    var messages = state.messages;
+    if (chat.$1 case final history?) {
+      final ids = {for (final m in history) m.id};
+      messages = [...history, ...messages.where((m) => !ids.contains(m.id))];
+    }
+    var feed = state.posts;
+    if (posts.$1 case final fetched?) {
+      // History is oldest first; the feed is newest first.
+      final ids = {for (final m in fetched) m.id};
+      feed = [...feed.where((m) => !ids.contains(m.id)), ...fetched.reversed];
+    }
+    if (pins.$2 case final e?) Log.warn('[ChatRoom] Failed to load pins: ${e.message}');
+    state = state.copyWith(
+      messages: messages,
+      posts: feed,
+      pins: pins.$1,
+      isLoadingHistory: false,
+      historyError: chat.$2 == null ? null : errorMessage(chat.$2!),
+      postsError: posts.$2 == null ? null : errorMessage(posts.$2!),
+    );
+  }
+
+  static Future<(List<RoomMessage>?, ApiException?)> _attempt(
+    Future<List<RoomMessage>> Function() load,
+  ) async {
+    try {
+      return (await load(), null);
+    } on ApiException catch (e) {
+      return (null, e);
     }
   }
 
@@ -539,7 +918,19 @@ class ChatRoomController extends Notifier<ChatRoomState> {
   ///   is shown. RN dropped it.
   /// - A reply bumps its parent's reply count. History files replies under
   ///   their thread, so without this "N replies" is behind until a reload.
+  ///
+  /// Posts go to the top of the feed and comments under their post; neither
+  /// ever lands in the chat.
   void _onIncoming(RoomMessage incoming) {
+    final me = ref.read(currentUserProvider)?.id;
+    final own = me != null && incoming.isFrom(me);
+    if (incoming.isPost) return _onIncomingPost(incoming, own);
+    final postId = incoming.parentMessageId;
+    if (postId != null &&
+        (incoming.parentIsPost || state.posts.any((p) => p.id == postId))) {
+      return _onIncomingComment(incoming, postId, own);
+    }
+
     var messages = state.messages;
     if (messages.any((m) => m.id == incoming.id)) return;
 
@@ -552,11 +943,11 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       messages = [...messages]..[p] = parent.copyWith(replyCount: parent.replyCount + 1);
     }
 
-    final me = ref.read(currentUserProvider)?.id;
-    if (me != null && message.isFrom(me)) {
+    if (own) {
       // Not a failed one: the server refused it, so this echo isn't it.
       final i = messages.indexWhere((m) => m.isPending);
       if (i != -1) {
+        _outbox.remove(_toChat);
         // The server's shape needs its poster; without one, keep ours.
         final sent = messages[i].videoNote;
         final echoed = message.videoNote;
@@ -581,6 +972,12 @@ class ChatRoomController extends Notifier<ChatRoomState> {
   /// echo does, so it's the oldest one still pending. That bubble stays,
   /// marked as not sent with the server's reason, until [removeFailed].
   void _onSendError(String reason) {
+    final target = _outbox.isEmpty ? _toChat : _outbox.removeAt(0);
+    if (target == _toPosts) {
+      state = state.copyWith(postUpload: null, postFailure: PostFailure(reason));
+      return;
+    }
+    if (target != _toChat) return _onCommentRefused(target, reason);
     final messages = state.messages;
     final i = messages.indexWhere((m) => m.isPending);
     if (i == -1) {
@@ -604,11 +1001,67 @@ class ChatRoomController extends Notifier<ChatRoomState> {
   /// Takes a message the server refused off the screen. Nothing else can be
   /// removed this way.
   void removeFailed(String messageId) {
-    final messages = state.messages;
-    if (!messages.any((m) => m.id == messageId && m.sendError != null)) return;
+    bool failed(RoomMessage m) => m.id == messageId && m.sendError != null;
+    List<RoomMessage> without(List<RoomMessage> list) => list.where((m) => !failed(m)).toList();
+    final inChat = state.messages.any(failed);
+    final inThreads = state.comments.values.any((t) => t.items.any(failed));
+    if (!inChat && !inThreads) return;
     state = state.copyWith(
-      messages: messages.where((m) => m.id != messageId).toList(),
+      messages: inChat ? without(state.messages) : null,
+      comments: inThreads
+          ? {
+              for (final MapEntry(:key, :value) in state.comments.entries)
+                key: value.copyWith(items: without(value.items), error: value.error),
+            }
+          : null,
     );
+  }
+
+  void _onIncomingPost(RoomMessage post, bool own) {
+    if (state.posts.any((p) => p.id == post.id)) return;
+    if (own) _outbox.remove(_toPosts);
+    // Ours, and the bar is waiting on it (not still uploading another).
+    final done = own && state.postUpload?.upload == null;
+    state = state.copyWith(
+      posts: [post, ...state.posts],
+      postUpload: done ? null : state.postUpload,
+    );
+  }
+
+  void _onIncomingComment(RoomMessage comment, String postId, bool own) {
+    final thread = state.comments[postId];
+    if (thread != null && thread.items.any((c) => c.id == comment.id)) return;
+    if (own) _outbox.remove(postId);
+    Map<String, CommentThread>? comments;
+    if (thread != null) {
+      final items = [...thread.items];
+      final i = own ? items.indexWhere((c) => c.isPending) : -1;
+      if (i != -1) {
+        items[i] = comment;
+      } else {
+        items.add(comment);
+      }
+      comments = {...state.comments, postId: thread.copyWith(items: items, error: thread.error)};
+    }
+    RoomMessage bump(RoomMessage p) => p.copyWith(replyCount: p.replyCount + 1);
+    state = state.copyWith(
+      posts: _updated(state.posts, postId, bump),
+      pins: _updated(state.pins, postId, bump),
+      comments: comments,
+    );
+  }
+
+  /// The server refused a comment on [postId]: the oldest one still pending
+  /// there stays, marked as not sent.
+  void _onCommentRefused(String postId, String reason) {
+    final thread = state.comments[postId];
+    final i = thread?.items.indexWhere((m) => m.isPending) ?? -1;
+    if (thread == null || i == -1) {
+      Log.warn('[ChatRoom] Comment refused with nothing pending: $reason');
+      return;
+    }
+    final items = [...thread.items]..[i] = thread.items[i].copyWith(sendError: reason);
+    _setThread(postId, thread.copyWith(items: items, error: thread.error));
   }
 
   void _onPresence(Json data) {
@@ -622,6 +1075,7 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       isConnected: _socket.connected,
       isJoined: _socket.joined,
       joinError: _socket.joinError,
+      isAdmin: _socket.isAdmin,
     );
   }
 }

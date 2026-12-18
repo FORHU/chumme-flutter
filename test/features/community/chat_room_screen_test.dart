@@ -64,6 +64,7 @@ void main() {
     String communityAdminId = '',
     KlipyRepository? klipy,
   }) => ProviderScope(
+    key: UniqueKey(),
     overrides: [
       if (klipy != null) klipyRepositoryProvider.overrideWithValue(klipy),
       voiceRecorderFactoryProvider.overrideWithValue(() => recorder ?? FakeVoiceRecorder()),
@@ -96,6 +97,12 @@ void main() {
     ),
   );
 
+  Future<void> pumpChat(WidgetTester tester, Widget widget) async {
+    await tester.pumpWidget(widget);
+    await tester.tap(find.widgetWithText(TextButton, 'Chat'));
+    await tester.pump();
+  }
+
   /// Opens the room with [history] loaded and the join acked.
   Future<(FakeRepository, FakeRoomSocket)> openRoom(
     WidgetTester tester,
@@ -110,7 +117,8 @@ void main() {
   }) async {
     final repo = FakeRepository()..history.complete(history);
     final socket = FakeRoomSocket(connected: true);
-    await tester.pumpWidget(
+    await pumpChat(
+      tester,
       app(
         repo: repo,
         socket: socket,
@@ -124,7 +132,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    socket.fire('join_room_success', {'room_id': 'r1'});
+    socket.fire('join_room_success', {
+      'room_id': 'r1',
+      'mediaLimits': {'isAdmin': communityAdminId == 'me'},
+    });
     await tester.pump();
     return (repo, socket);
   }
@@ -132,11 +143,62 @@ void main() {
   Finder sendButton() =>
       find.ancestor(of: find.byTooltip('Send message'), matching: find.byType(IconButton));
 
+  testWidgets('room opens on owner posts and tapping a post opens comments', (tester) async {
+    final post = RoomMessage(
+      id: 'p1',
+      content: 'Tour update',
+      createdAt: DateTime(2026),
+      isPost: true,
+      author: jiwoo,
+      authorId: 'u2',
+      replyCount: 1,
+    );
+    final repo = FakeRepository()
+      ..history.complete([])
+      ..posts = [post];
+    repo.onThread = (_) async => [fromJiwoo('c1', 'See you there')];
+    await tester.pumpWidget(app(repo: repo, socket: FakeRoomSocket(connected: true)));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Tour update', findRichText: true), findsOneWidget);
+    expect(find.byTooltip('Send message'), findsNothing);
+    await tester.tap(find.text('View 1 comment'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('See you there', findRichText: true), findsOneWidget);
+    expect(find.text('Comments'), findsOneWidget);
+    expect(repo.calls, contains('thread p1'));
+  });
+
+  testWidgets('member cannot pin a chat message', (tester) async {
+    await openRoom(tester, [fromJiwoo('a', 'Hello')]);
+    await tester.longPress(find.text('Hello'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pin'), findsNothing);
+  });
+
+  testWidgets('owner can publish a caption from the feed', (tester) async {
+    final repo = FakeRepository()..history.complete([]);
+    final socket = FakeRoomSocket(connected: true);
+    await tester.pumpWidget(app(repo: repo, socket: socket));
+    await tester.pumpAndSettle();
+    socket.fire('join_room_success', {
+      'room_id': 'r1',
+      'mediaLimits': {'isAdmin': true},
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create post'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Doors open at 7');
+    await tester.tap(find.text('Share'));
+    await tester.pump();
+    expect(socket.emitted.last.$1, 'send_message_to_room');
+    expect((socket.emitted.last.$2 as Map)['isPost'], isTrue);
+  });
+
   testWidgets('shows history, then sends once the room is joined', (tester) async {
     final repo = FakeRepository();
     final socket = FakeRoomSocket(connected: true);
 
-    await tester.pumpWidget(app(repo: repo, socket: socket));
+    await pumpChat(tester, app(repo: repo, socket: socket));
     expect(find.byType(ChatMessageListSkeleton), findsOneWidget);
     expect(find.text('Connecting...'), findsOneWidget);
 
@@ -170,10 +232,10 @@ void main() {
 
   testWidgets('empty room', (tester) async {
     final repo = FakeRepository()..history.complete([]);
-    await tester.pumpWidget(app(repo: repo, socket: FakeRoomSocket(), online: false, roomName: ''));
+    await pumpChat(tester, app(repo: repo, socket: FakeRoomSocket(), online: false, roomName: ''));
     await tester.pumpAndSettle();
     expect(find.text('No messages yet'), findsOneWidget);
-    expect(find.text('Chat'), findsOneWidget);
+    expect(find.text('Chat'), findsNWidgets(2));
     expect(find.text('No internet connection — messages can’t be sent'), findsOneWidget);
   });
 
@@ -457,8 +519,8 @@ void main() {
     expect(find.text('opened /user?userId=u2&username=jiwoo'), findsOneWidget);
   });
 
-  testWidgets('pin from the menu shows the banner; unpinning asks first', (tester) async {
-    await openRoom(tester, [fromJiwoo('a', 'Rehearsal at 8')]);
+  testWidgets('owner pin stays above the feed and chat; unpin removes it', (tester) async {
+    await openRoom(tester, [fromJiwoo('a', 'Rehearsal at 8')], communityAdminId: 'me');
 
     await tester.longPress(find.text('Rehearsal at 8'));
     await tester.pumpAndSettle();
@@ -468,15 +530,6 @@ void main() {
     expect(find.text('Pinned'), findsOneWidget, reason: 'tag under the bubble');
 
     await tester.tap(find.byTooltip('Unpin message'));
-    await tester.pumpAndSettle();
-    expect(find.text('Unpin message?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pinned message'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Unpin message'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Unpin'));
     await tester.pumpAndSettle();
     expect(find.text('Pinned message'), findsNothing);
     expect(find.text('Pinned'), findsNothing);
@@ -561,7 +614,8 @@ void main() {
       ..history.complete([
         fromJiwoo('v', '', voice: const VoiceNote(duration: 4, audioUrl: 'https://cdn/v.m4a')),
       ]);
-    await tester.pumpWidget(
+    await pumpChat(
+      tester,
       ProviderScope(
         overrides: [
           communityRepositoryProvider.overrideWithValue(repo),
@@ -675,7 +729,7 @@ void main() {
 
     testWidgets('the mic is off until the room is joined', (tester) async {
       final repo = FakeRepository()..history.complete(const []);
-      await tester.pumpWidget(app(repo: repo, socket: FakeRoomSocket(connected: true)));
+      await pumpChat(tester, app(repo: repo, socket: FakeRoomSocket(connected: true)));
       await tester.pumpAndSettle();
 
       expect(
@@ -700,7 +754,8 @@ void main() {
       addTearDown(visible.dispose);
       final repo = FakeRepository()..history.complete(const []);
       final socket = FakeRoomSocket(connected: true);
-      await tester.pumpWidget(
+      await pumpChat(
+        tester,
         ProviderScope(
           overrides: [
             voiceRecorderFactoryProvider.overrideWithValue(() => recorder),

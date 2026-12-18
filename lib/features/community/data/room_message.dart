@@ -212,6 +212,40 @@ class MessageReaction {
   }
 }
 
+/// A post's photo. The server sends `imageNote` with a signed link on both
+/// history and broadcasts.
+class ImageNote {
+  const ImageNote({this.imageUrl, this.aspectRatio});
+
+  final String? imageUrl;
+
+  /// Width over height, when the poster's phone reported the size.
+  final double? aspectRatio;
+
+  static ImageNote? fromMessageJson(Json json) {
+    final note = json['imageNote'];
+    if (note is Map) {
+      return ImageNote(
+        imageUrl: note['imageUrl'] as String?,
+        aspectRatio: _ratio(note['width'], note['height']),
+      );
+    }
+    // History without the signed note: the raw file row.
+    final raw = json['imageMessage'];
+    if (raw is Map) {
+      final meta = raw['metaData'] is Map ? raw['metaData'] as Map : const {};
+      return ImageNote(
+        imageUrl: raw['fileUrl'] as String?,
+        aspectRatio: _ratio(meta['width'], meta['height']),
+      );
+    }
+    return null;
+  }
+
+  static double? _ratio(Object? w, Object? h) =>
+      w is num && h is num && w > 0 && h > 0 ? w / h : null;
+}
+
 /// One chat message in a Circle room. RN `Message` in `types/api.types.ts`.
 ///
 /// The same parser reads REST history and socket broadcasts. A broadcast is
@@ -233,6 +267,10 @@ class RoomMessage {
     this.reactions = const [],
     this.isOptimistic = false,
     this.sendError,
+    this.isPost = false,
+    this.imageNote,
+    this.pinnedAt,
+    this.parentIsPost = false,
   });
 
   factory RoomMessage.fromJson(Json json) {
@@ -255,6 +293,10 @@ class RoomMessage {
       videoNote: VideoNote.fromMessageJson(json),
       attachment: KlipyItem.fromAttachment(json['attachment']),
       reactions: MessageReaction.listFromJson(json['reactions']),
+      isPost: json['isPost'] == true,
+      imageNote: ImageNote.fromMessageJson(json),
+      pinnedAt: DateTime.tryParse(json['pinnedAt'] as String? ?? '')?.toLocal(),
+      parentIsPost: json['parentIsPost'] == true,
     );
   }
 
@@ -279,6 +321,7 @@ class RoomMessage {
     videoNote: videoNote,
     attachment: attachment,
     isOptimistic: true,
+    parentIsPost: parent?.isPost ?? false,
   );
 
   final String id;
@@ -305,6 +348,20 @@ class RoomMessage {
   /// marked as not sent, until removed; no echo will replace it.
   final String? sendError;
 
+  /// A Community Admin's post, shown in the Posts feed rather than the chat.
+  /// Its replies are its comments.
+  final bool isPost;
+
+  /// A post's photo.
+  final ImageNote? imageNote;
+
+  /// When a Community Admin pinned it to the top of the room, if they did.
+  final DateTime? pinnedAt;
+
+  /// A comment: a reply whose parent is a post. Set on live broadcasts, so a
+  /// comment never lands in the chat.
+  final bool parentIsPost;
+
   /// Optimistic and still waiting for its echo.
   bool get isPending => isOptimistic && sendError == null;
 
@@ -329,8 +386,10 @@ class RoomMessage {
       ? attachment!.kind.label
       : content.isNotEmpty
       ? content
+      : imageNote != null
+      ? 'Photo'
       : videoNote != null
-      ? 'Video message'
+      ? (isPost ? 'Video' : 'Video message')
       : voiceNote != null
       ? 'Voice message'
       : '';
@@ -347,6 +406,7 @@ class RoomMessage {
     List<MessageReaction>? reactions,
     VoiceNote? voiceNote,
     VideoNote? videoNote,
+    ImageNote? imageNote,
     String? sendError,
   }) => RoomMessage(
     id: id,
@@ -365,6 +425,10 @@ class RoomMessage {
     reactions: reactions ?? this.reactions,
     isOptimistic: isOptimistic,
     sendError: sendError ?? this.sendError,
+    isPost: isPost,
+    imageNote: imageNote ?? this.imageNote,
+    pinnedAt: pinnedAt,
+    parentIsPost: parentIsPost,
   );
 
   static int _seq = 0;

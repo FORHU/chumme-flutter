@@ -123,7 +123,7 @@ void main() {
 
     repo.history.complete([]);
     await transition();
-    expect(find.text('No messages yet'), findsOneWidget);
+    expect(find.text('No posts yet'), findsOneWidget);
     expect(socket.emitted.last.$1, 'join_room');
   });
 

@@ -11,10 +11,10 @@ import '../data/room_message.dart';
 import '../providers/pinned_messages.dart';
 import 'chat_message_bubble.dart';
 import 'message_actions.dart';
-import 'pinned_messages_banner.dart';
+import 'message_jump_controller.dart';
 
-/// The message list, newest at the bottom, with the pinned banner above it.
-/// Port of RN `ChatMessageList.tsx`.
+/// The message list, newest at the bottom. Port of RN `ChatMessageList.tsx`.
+/// The room's pinned banner is the screen's, above the tabs.
 ///
 /// A new message scrolls into view if it's yours or you're already at the
 /// bottom. Otherwise it counts towards the "N new messages" jump bar.
@@ -32,6 +32,7 @@ class ChatMessageList extends StatefulWidget {
     this.pinned = const [],
     this.onPin,
     this.onUnpin,
+    this.jump,
     this.onViewProfile,
     this.onReport,
     this.onDelete,
@@ -45,11 +46,15 @@ class ChatMessageList extends StatefulWidget {
   final ValueChanged<RoomMessage>? onReply;
   final ValueChanged<RoomMessage>? onOpenThread;
 
-  /// Newest first. Pinning is offered only when [onPin] and [onUnpin] are both
-  /// passed.
-  final List<PinnedMessage> pinned;
+  /// The room's pins, newest first, to mark pinned bubbles. Pinning is
+  /// offered only when [onPin] and [onUnpin] are both passed, which the
+  /// screen does for Community Admins.
+  final List<RoomMessage> pinned;
   final ValueChanged<RoomMessage>? onPin;
   final ValueChanged<String>? onUnpin;
+
+  /// Scroll requests from outside the list, such as the pinned banner.
+  final MessageJumpController? jump;
 
   /// The sender of someone else's message: tapping their photo or name, or
   /// "View profile" in the menu.
@@ -95,13 +100,23 @@ class _ChatMessageListState extends State<ChatMessageList> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    widget.jump?.addListener(_onJumpRequest);
   }
 
   @override
   void dispose() {
+    widget.jump?.removeListener(_onJumpRequest);
     _highlightTimer?.cancel();
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _onJumpRequest() {
+    // After the frame: the list may have only just come into view.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final id = widget.jump?.take();
+      if (mounted && id != null) _scrollToMessage(id);
+    });
   }
 
   void _onScroll() {
@@ -116,6 +131,10 @@ class _ChatMessageListState extends State<ChatMessageList> {
   @override
   void didUpdateWidget(ChatMessageList old) {
     super.didUpdateWidget(old);
+    if (old.jump != widget.jump) {
+      old.jump?.removeListener(_onJumpRequest);
+      widget.jump?.addListener(_onJumpRequest);
+    }
     final messages = widget.messages;
     // Only a new message at the bottom counts: not an optimistic bubble being
     // swapped for its echo, nor history arriving above.
@@ -183,7 +202,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
   }
 
   Future<void> _showActions(RoomMessage message) async {
-    final isPinned = widget.pinned.any((p) => p.message.id == message.id);
+    final isPinned = widget.pinned.any((p) => p.id == message.id);
     final author = message.author;
     final isOwn = message.isFrom(widget.currentUserId);
     final action = await showMessageActions(
@@ -229,23 +248,12 @@ class _ChatMessageListState extends State<ChatMessageList> {
 
   static bool _hasProfile(MessageAuthor? author) => author != null && author.id.isNotEmpty;
 
-  Future<void> _confirmUnpin(RoomMessage message) async {
-    if (await confirmUnpin(context)) widget.onUnpin?.call(message.id);
-  }
-
   @override
   Widget build(BuildContext context) {
     final messages = widget.messages;
-    final pinnedIds = {for (final p in widget.pinned) p.message.id};
+    final pinnedIds = {for (final p in widget.pinned) p.id};
     return Column(
       children: [
-        if (_canPin)
-          PinnedMessagesBanner(
-            pinned: widget.pinned,
-            currentUserId: widget.currentUserId,
-            onJump: (m) => _scrollToMessage(m.id),
-            onUnpin: _confirmUnpin,
-          ),
         Expanded(
           child: Stack(
             children: [
