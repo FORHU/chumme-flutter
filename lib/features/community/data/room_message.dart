@@ -36,21 +36,43 @@ class MessageAuthor {
 
 /// An uploaded video attached to a message.
 class VideoNote {
-  const VideoNote({required this.duration, this.videoUrl});
+  const VideoNote({
+    required this.duration,
+    this.videoUrl,
+    this.posterUrl,
+    this.aspectRatio,
+    this.processing = false,
+  });
 
   /// Seconds.
   final double duration;
+
+  /// Null while [processing], and on a video that failed to send.
   final String? videoUrl;
 
+  /// Ours, sent over the length limit: the server is cutting it down. There's
+  /// nothing to play until its echo brings the cut; the upload is the whole
+  /// clip, so playing that would show what the room never gets.
+  final bool processing;
+
+  /// A still the server took from the video, shown until it plays. Null on
+  /// videos sent before posters existed, and while ours is still sending.
+  final String? posterUrl;
+
+  /// Width over height, the right way up. Null when the server didn't say.
+  final double? aspectRatio;
+
   /// Takes the frontend shape (`videoNote`) or the raw DB shape
-  /// (`videoMessage: { fileUrl, metaData: { duration } }`), mirroring
-  /// [VoiceNote.fromMessageJson].
+  /// (`videoMessage: { fileUrl, metaData: { duration, posterUrl, width, height } }`),
+  /// mirroring [VoiceNote.fromMessageJson].
   static VideoNote? fromMessageJson(Json json) {
     final note = json['videoNote'];
     if (note is Map) {
       return VideoNote(
         duration: VoiceNote._number(note['duration']),
         videoUrl: note['videoUrl'] as String?,
+        posterUrl: _nonEmpty(note['posterUrl']),
+        aspectRatio: _ratio(note['width'], note['height']),
       );
     }
     final raw = json['videoMessage'];
@@ -59,20 +81,33 @@ class VideoNote {
       return VideoNote(
         duration: VoiceNote._number(meta['duration']),
         videoUrl: raw['fileUrl'] as String?,
+        posterUrl: _nonEmpty(meta['posterUrl']),
+        aspectRatio: _ratio(meta['width'], meta['height']),
       );
     }
     return null;
   }
+
+  static String? _nonEmpty(Object? value) => value is String && value.isNotEmpty ? value : null;
+
+  static double? _ratio(Object? width, Object? height) =>
+      width is num && height is num && width > 0 && height > 0 ? width / height : null;
 }
 
 /// A voice note attached to a message.
 class VoiceNote {
-  const VoiceNote({required this.duration, this.waveform = const [], this.audioUrl});
+  const VoiceNote({
+    required this.duration,
+    this.waveform = const [],
+    this.audioUrl,
+    this.isSynthetic = false,
+  });
 
   /// Seconds.
   final double duration;
   final List<double> waveform;
   final String? audioUrl;
+  final bool isSynthetic;
 
   /// Takes the frontend shape (`voiceNote`) or the raw DB shape
   /// (`voiceMessage: { fileUrl, metaData: { duration, waveform } }`), like RN
@@ -84,6 +119,7 @@ class VoiceNote {
         duration: _number(note['duration']),
         waveform: _waveform(note['waveform']),
         audioUrl: note['audioUrl'] as String?,
+        isSynthetic: note['isSynthetic'] == true || _isSynthetic(json['voiceMessage']),
       );
     }
     final raw = json['voiceMessage'];
@@ -93,12 +129,21 @@ class VoiceNote {
         duration: _number(meta['duration']),
         waveform: _waveform(meta['waveform']),
         audioUrl: raw['fileUrl'] as String?,
+        isSynthetic: _isSynthetic(raw),
       );
     }
     return null;
   }
 
   static double _number(Object? value) => value is num ? value.toDouble() : 0;
+
+  static bool _isSynthetic(Object? raw) {
+    if (raw is! Map) return false;
+    final meta = raw['metaData'];
+    if (meta is! Map) return false;
+    final provenance = meta['syntheticVoice'];
+    return provenance is Map && provenance['version'] == 1;
+  }
 
   static List<double> _waveform(Object? value) =>
       value is List ? value.whereType<num>().map((n) => n.toDouble()).toList() : const [];
@@ -167,6 +212,40 @@ class MessageReaction {
   }
 }
 
+/// A post's photo. The server sends `imageNote` with a signed link on both
+/// history and broadcasts.
+class ImageNote {
+  const ImageNote({this.imageUrl, this.aspectRatio});
+
+  final String? imageUrl;
+
+  /// Width over height, when the poster's phone reported the size.
+  final double? aspectRatio;
+
+  static ImageNote? fromMessageJson(Json json) {
+    final note = json['imageNote'];
+    if (note is Map) {
+      return ImageNote(
+        imageUrl: note['imageUrl'] as String?,
+        aspectRatio: _ratio(note['width'], note['height']),
+      );
+    }
+    // History without the signed note: the raw file row.
+    final raw = json['imageMessage'];
+    if (raw is Map) {
+      final meta = raw['metaData'] is Map ? raw['metaData'] as Map : const {};
+      return ImageNote(
+        imageUrl: raw['fileUrl'] as String?,
+        aspectRatio: _ratio(meta['width'], meta['height']),
+      );
+    }
+    return null;
+  }
+
+  static double? _ratio(Object? w, Object? h) =>
+      w is num && h is num && w > 0 && h > 0 ? w / h : null;
+}
+
 /// One chat message in a Circle room. RN `Message` in `types/api.types.ts`.
 ///
 /// The same parser reads REST history and socket broadcasts. A broadcast is
@@ -187,6 +266,9 @@ class RoomMessage {
     this.attachment,
     this.reactions = const [],
     this.isOptimistic = false,
+    this.sendError,
+    this.imageNote,
+    this.pinnedAt,
   });
 
   factory RoomMessage.fromJson(Json json) {
@@ -209,6 +291,8 @@ class RoomMessage {
       videoNote: VideoNote.fromMessageJson(json),
       attachment: KlipyItem.fromAttachment(json['attachment']),
       reactions: MessageReaction.listFromJson(json['reactions']),
+      imageNote: ImageNote.fromMessageJson(json),
+      pinnedAt: DateTime.tryParse(json['pinnedAt'] as String? ?? '')?.toLocal(),
     );
   }
 
@@ -255,6 +339,20 @@ class RoomMessage {
   /// Sent from this device and not yet echoed back by the server.
   final bool isOptimistic;
 
+  /// Why the server refused this optimistic message. It stays on screen,
+  /// marked as not sent, until removed; no echo will replace it.
+  final String? sendError;
+
+  /// A post's photo. Every top-level message is a post in the room's feed;
+  /// its replies are its comments.
+  final ImageNote? imageNote;
+
+  /// When a Community Admin pinned it to the top of the room, if they did.
+  final DateTime? pinnedAt;
+
+  /// Optimistic and still waiting for its echo.
+  bool get isPending => isOptimistic && sendError == null;
+
   /// RN `isOwnMessage` in ChatMessageList.
   bool isFrom(String userId) => authorId == userId || author?.id == userId;
 
@@ -276,6 +374,8 @@ class RoomMessage {
       ? attachment!.kind.label
       : content.isNotEmpty
       ? content
+      : imageNote != null
+      ? 'Photo'
       : videoNote != null
       ? 'Video message'
       : voiceNote != null
@@ -292,6 +392,10 @@ class RoomMessage {
     Object? parentMessage = _keep,
     int? replyCount,
     List<MessageReaction>? reactions,
+    VoiceNote? voiceNote,
+    VideoNote? videoNote,
+    ImageNote? imageNote,
+    String? sendError,
   }) => RoomMessage(
     id: id,
     content: content,
@@ -303,11 +407,14 @@ class RoomMessage {
         ? this.parentMessage
         : parentMessage as RoomMessage?,
     replyCount: replyCount ?? this.replyCount,
-    voiceNote: voiceNote,
-    videoNote: videoNote,
+    voiceNote: voiceNote ?? this.voiceNote,
+    videoNote: videoNote ?? this.videoNote,
     attachment: attachment,
     reactions: reactions ?? this.reactions,
     isOptimistic: isOptimistic,
+    sendError: sendError ?? this.sendError,
+    imageNote: imageNote ?? this.imageNote,
+    pinnedAt: pinnedAt,
   );
 
   static int _seq = 0;

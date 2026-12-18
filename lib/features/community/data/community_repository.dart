@@ -18,9 +18,27 @@ class CommunityRepository {
 
   final Dio _dio;
 
-  /// `GET /api/v1/chumme-categories`: every Circle.
-  Future<List<RoomCategory>> categories() async {
-    final res = await guardApi(() => _dio.get<Object?>('/api/v1/chumme-categories'));
+  /// Bounded discovery; local searches and map windows query the full catalogue.
+  Future<List<RoomCategory>> categories({
+    int limit = 1000,
+    String? search,
+    String? country,
+    String? after,
+    ({double west, double south, double east, double north})? bounds,
+  }) async {
+    final res = await guardApi(
+      () => _dio.get<Object?>(
+        '/api/v1/chumme-categories',
+        queryParameters: {
+          'limit': limit,
+          if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+          'country': ?country,
+          'after': ?after,
+          if (bounds != null)
+            'bounds': '${bounds.west},${bounds.south},${bounds.east},${bounds.north}',
+        },
+      ),
+    );
     return parseCategories(res.data);
   }
 
@@ -131,7 +149,8 @@ class CommunityRepository {
   /// `GET /api/v1/room-messages/:roomId`, oldest first.
   ///
   /// Top-level messages only: the API filters on `parentMessageId: null`, so
-  /// thread replies need [parentMessageId].
+  /// thread replies need [parentMessageId]. In the room's feed every
+  /// top-level message is a post and its replies are its comments.
   Future<List<RoomMessage>> roomMessages(
     String roomId, {
     int page = 0,
@@ -159,6 +178,13 @@ class CommunityRepository {
   /// API's paging is checked against both.
   Future<List<RoomMessage>> threadReplies(String roomId, String parentMessageId) =>
       roomMessages(roomId, page: 1, parentMessageId: parentMessageId);
+
+  /// `GET /api/v1/room-messages/:roomId/pins`: the room's pinned messages,
+  /// newest pin first. Pinning itself goes over the socket.
+  Future<List<RoomMessage>> pinnedMessages(String roomId) async {
+    final res = await guardApi(() => _dio.get<Object?>('/api/v1/room-messages/$roomId/pins'));
+    return unwrapList(res.data).map(RoomMessage.fromJson).toList();
+  }
 
   /// `DELETE /api/v1/room-messages/:id`: removes one message. The server lets
   /// only its author do this. Replies aren't deleted with it: their parent id

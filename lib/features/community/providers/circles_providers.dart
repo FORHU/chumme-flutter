@@ -9,12 +9,59 @@ import '../data/community_repository.dart';
 import '../data/community_socket.dart';
 import '../data/room_category.dart';
 
+typedef CircleBounds = ({double west, double south, double east, double north});
+
+class CircleBrowseBounds extends Notifier<CircleBounds?> {
+  @override
+  CircleBounds? build() => null;
+
+  void set(CircleBounds? bounds) {
+    if (state != bounds) state = bounds;
+  }
+}
+
+final circleBrowseBoundsProvider = NotifierProvider<CircleBrowseBounds, CircleBounds?>(
+  CircleBrowseBounds.new,
+);
+
+class FocusedCircle extends Notifier<RoomCategory?> {
+  @override
+  RoomCategory? build() {
+    ref.watch(currentUserProvider.select((user) => user?.id));
+    return null;
+  }
+
+  void set(RoomCategory? circle) => state = circle;
+}
+
+final focusedCircleProvider = NotifierProvider<FocusedCircle, RoomCategory?>(FocusedCircle.new);
+
+final circleOverviewProvider = FutureProvider.autoDispose<List<RoomCategory>>((ref) {
+  ref.watch(currentUserProvider.select((user) => user?.id));
+  return ref.watch(communityRepositoryProvider).categories();
+}, retry: _noRetry);
+
+final circleViewportProvider = FutureProvider.autoDispose<List<RoomCategory>>((ref) {
+  ref.watch(currentUserProvider.select((user) => user?.id));
+  final bounds = ref.watch(circleBrowseBoundsProvider);
+  if (bounds == null) return <RoomCategory>[];
+  return ref.watch(communityRepositoryProvider).categories(bounds: bounds);
+}, retry: _noRetry);
+
 /// Every Circle the signed-in user may see, for the Circles tab. The server
 /// leaves out other people's personal Circles; the filter backs that up.
 final categoriesProvider = FutureProvider.autoDispose<List<RoomCategory>>((ref) async {
   final userId = ref.watch(currentUserProvider.select((u) => u?.id));
-  final circles = await ref.watch(communityRepositoryProvider).categories();
-  return circles.where((c) => c.isVisibleTo(userId)).toList();
+  final overview = ref.watch(circleOverviewProvider.future);
+  final nearby = ref.watch(circleViewportProvider.future);
+  final focused = ref.watch(focusedCircleProvider);
+  final pages = await Future.wait([overview, nearby]);
+  final circles = <String, RoomCategory>{
+    for (final page in pages)
+      for (final circle in page) circle.id: circle,
+  };
+  if (focused != null) circles[focused.id] = focused;
+  return circles.values.where((c) => c.isVisibleTo(userId)).toList();
 }, retry: _noRetry);
 
 /// Who the owner let into a personal Circle.
@@ -48,7 +95,11 @@ final circleLiveUpdatesProvider = Provider.autoDispose<void>((ref) {
 
   void categoriesChanged(dynamic _) {
     debounce?.cancel();
-    debounce = Timer(const Duration(milliseconds: 500), () => ref.invalidate(categoriesProvider));
+    debounce = Timer(const Duration(milliseconds: 500), () {
+      ref.invalidate(circleOverviewProvider);
+      ref.invalidate(circleViewportProvider);
+      ref.invalidate(categoriesProvider);
+    });
   }
 
   // Invalidates every Circle's list; only the open ones refetch.

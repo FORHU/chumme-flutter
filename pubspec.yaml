@@ -97,9 +97,10 @@ flutter_launcher_icons:
   android: true
   ios: true
   remove_alpha_ios: true
-  adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: assets/images/icon.png
-  # icon.png already has padding around the logo, so skip the extra inset.
+  adaptive_icon_background: "#4A1036"
+  # icon_foreground.png is the Chorus mark alone on transparent, already sized
+  # to Android's 66% safe zone, so skip the extra inset.
+  adaptive_icon_foreground: assets/images/icon_foreground.png
   adaptive_icon_foreground_inset: 0
 
 # For information on the generic Dart part of this file, see the
@@ -113,10 +114,10 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # assets/images/icon.png is only the launcher-icon source (see
-  # flutter_launcher_icons above), so it isn't bundled.
+  # assets/images/icon*.png are only the launcher-icon sources (see
+  # flutter_launcher_icons above), so they aren't bundled. The in-app logo
+  # is drawn in code (lib/ds/widgets/chummee_logo_intro.dart).
   assets:
-    - assets/logo/
     # The quick reactions (chat_limits.dart quickReactions), bundled so the
     # menu animates at once and offline. Any other emoji streams from
     # fonts.gstatic.com and falls back to the plain glyph if that fails.

@@ -123,7 +123,7 @@ void main() {
 
     repo.history.complete([]);
     await transition();
-    expect(find.text('No messages yet'), findsOneWidget);
+    expect(find.text('No posts yet'), findsOneWidget);
     expect(socket.emitted.last.$1, 'join_room');
   });
 
@@ -195,6 +195,9 @@ void main() {
 
     await pumpCircles(tester);
     await tester.longPress(find.text('K-pop'));
+    await tester.pumpAndSettle();
+    expect(find.text('Community conversations and tools'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, 'Delete'));
     await tester.pumpAndSettle();
     expect(find.text('Delete Category?'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Delete'));

@@ -33,12 +33,12 @@ class PreviewTarget {
 /// Portrait frames are capped narrower so a 9:16 video doesn't fill the screen.
 const double _portraitMaxWidth = 230;
 
-/// Players need concrete sizes, so this mirrors the bubble's geometry: row
-/// padding 12×2, content max 75%, bubble padding 14×2. Keep in sync with
-/// `ChatMessageBubble`.
+/// Players need concrete sizes, so this mirrors the message card's geometry:
+/// card margin 12×2, card border 1×2, content inset 12×2. A landscape video
+/// fills the card's whole content width. Keep in sync with `ChatMessageBubble`.
 Size previewMediaSize(BuildContext context, {required bool portrait}) {
   final windowWidth = MediaQuery.sizeOf(context).width;
-  final bubbleWidth = math.max(180.0, ((windowWidth - 24) * 0.75).floorToDouble() - 28);
+  final bubbleWidth = math.max(180.0, (windowWidth - 50).floorToDouble());
   if (portrait) {
     final width = math.min(bubbleWidth, _portraitMaxWidth);
     return Size(width, (width * 16 / 9).roundToDouble());

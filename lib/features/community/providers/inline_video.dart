@@ -19,9 +19,44 @@ class InlineVideo extends Notifier<String?> {
   }
 }
 
-/// Live Instagram/Facebook embeds allowed on screen at once (RN
-/// `MAX_LIVE_META_PREVIEWS`). Each is a full WebView running Meta's script;
-/// past this a card shows its placeholder, which opens the post in the app.
+/// How much of a video must be on screen before it autoplays.
+const autoplayVisibleFraction = 0.6;
+
+/// The one uploaded video that autoplays (with sound): the most visible of those
+/// at least [autoplayVisibleFraction] on screen. Null when none is.
+final videoAutoplayProvider = NotifierProvider.autoDispose<VideoAutoplay, String?>(
+  VideoAutoplay.new,
+);
+
+class VideoAutoplay extends Notifier<String?> {
+  final _visible = <String, double>{};
+
+  @override
+  String? build() => null;
+
+  /// [messageId]'s video is now [fraction] (0..1) on screen.
+  void report(String messageId, double fraction) {
+    if (fraction >= autoplayVisibleFraction) {
+      _visible[messageId] = fraction;
+    } else {
+      _visible.remove(messageId);
+    }
+    String? best;
+    var bestFraction = 0.0;
+    for (final MapEntry(key: id, value: f) in _visible.entries) {
+      // Ties keep the current one, so two fully visible clips don't swap.
+      if (f > bestFraction || (f == bestFraction && id == state)) {
+        best = id;
+        bestFraction = f;
+      }
+    }
+    if (best != state) state = best;
+  }
+}
+
+/// Live embeds allowed on screen at once (RN `MAX_LIVE_META_PREVIEWS`):
+/// Instagram/Facebook posts and TikTok players resting on their first frame.
+/// Each is a full WebView; past this a card shows its placeholder instead.
 const maxLiveMetaPreviews = 3;
 
 /// Which bubbles hold a live-embed slot (RN `useMetaInlineSlotsStore`).

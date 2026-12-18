@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/external_http.dart';
 import 'link_preview.dart';
 import 'meta_embed.dart';
+import 'web_preview.dart';
 
 final linkPreviewRepositoryProvider = Provider(
   (ref) => LinkPreviewRepository(ref.watch(externalDioProvider)),
@@ -41,6 +42,38 @@ class LinkPreviewRepository {
     } catch (_) {
       return null;
     }
+  }
+
+  /// A share card for any web page: its Open Graph tags, read from the page
+  /// after redirects. A page that answers but isn't HTML (or says nothing
+  /// about itself) still gets a bare card with its host; null only when the
+  /// page couldn't be reached, so a later build retries.
+  Future<WebPreview?> web(String url) async {
+    final Response<String> res;
+    try {
+      res = await _dio.get<String>(
+        url,
+        options: Options(
+          responseType: ResponseType.plain,
+          headers: const {
+            'Accept': 'text/html,application/xhtml+xml',
+            // Some sites serve an empty shell, or nothing, to unknown clients.
+            'User-Agent':
+                'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
+                '(KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
+          },
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+    final pageUrl = res.realUri.hasScheme ? res.realUri : Uri.parse(url);
+    final type = res.headers.value('content-type') ?? 'text/html';
+    final html = res.data;
+    if (res.statusCode != 200 || html == null || !type.contains('html')) {
+      return WebPreview(url: url, host: hostOf(pageUrl.toString()));
+    }
+    return parseWebPreview(url: url, pageUrl: pageUrl, html: html);
   }
 
   /// Video id (or photo-post flag), caption, author and thumbnail, expanding

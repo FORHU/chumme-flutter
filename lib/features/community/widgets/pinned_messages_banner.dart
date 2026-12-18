@@ -4,10 +4,10 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
 import '../data/room_message.dart';
-import '../providers/pinned_messages.dart';
 
-/// The Circle's pinned announcements, one at a time, above the messages. Port
-/// of RN `PinnedMessagesBanner.tsx`.
+/// The room's pinned announcements, one at a time, at the top of the room.
+/// Port of RN `PinnedMessagesBanner.tsx`. Every member sees it; only a
+/// Community Admin gets the unpin button.
 ///
 /// Tapping jumps to the message shown, then moves on to the next pin, so
 /// repeated taps walk them all. The segments on the left say how many there
@@ -18,14 +18,16 @@ class PinnedMessagesBanner extends StatefulWidget {
     required this.pinned,
     required this.currentUserId,
     required this.onJump,
-    required this.onUnpin,
+    this.onUnpin,
   });
 
   /// Newest first.
-  final List<PinnedMessage> pinned;
+  final List<RoomMessage> pinned;
   final String currentUserId;
   final ValueChanged<RoomMessage> onJump;
-  final ValueChanged<RoomMessage> onUnpin;
+
+  /// Null hides the unpin button.
+  final ValueChanged<RoomMessage>? onUnpin;
 
   @override
   State<PinnedMessagesBanner> createState() => _PinnedMessagesBannerState();
@@ -37,7 +39,7 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner> {
   @override
   void initState() {
     super.initState();
-    _activeId = widget.pinned.firstOrNull?.message.id;
+    _activeId = widget.pinned.firstOrNull?.id;
   }
 
   @override
@@ -45,8 +47,8 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner> {
     super.didUpdateWidget(old);
     // A new pin goes to the front: show it, since whoever pinned it will be
     // looking for it.
-    final newest = widget.pinned.firstOrNull?.message.id;
-    if (newest != old.pinned.firstOrNull?.message.id) _activeId = newest;
+    final newest = widget.pinned.firstOrNull?.id;
+    if (newest != old.pinned.firstOrNull?.id) _activeId = newest;
   }
 
   String _sender(RoomMessage m) {
@@ -63,15 +65,16 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner> {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
     // Fall back to the first pin if the one shown was just unpinned.
-    final found = pinned.indexWhere((p) => p.message.id == _activeId);
+    final found = pinned.indexWhere((p) => p.id == _activeId);
     final index = found == -1 ? 0 : found;
-    final message = pinned[index].message;
+    final message = pinned[index];
     final count = pinned.length;
     final sender = _sender(message);
+    final onUnpin = widget.onUnpin;
 
     void onTap() {
       widget.onJump(message);
-      if (count > 1) setState(() => _activeId = pinned[(index + 1) % count].message.id);
+      if (count > 1) setState(() => _activeId = pinned[(index + 1) % count].id);
     }
 
     return Material(
@@ -171,15 +174,18 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner> {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(right: ChummeSpace.s1),
-              child: IconButton(
-                tooltip: 'Unpin message',
-                onPressed: () => widget.onUnpin(message),
-                color: c.textMuted,
-                icon: const Icon(PhosphorIconsBold.x, size: 18),
-              ),
-            ),
+            if (onUnpin != null)
+              Padding(
+                padding: const EdgeInsets.only(right: ChummeSpace.s1),
+                child: IconButton(
+                  tooltip: 'Unpin message',
+                  onPressed: () => onUnpin(message),
+                  color: c.textMuted,
+                  icon: const Icon(PhosphorIconsBold.x, size: 18),
+                ),
+              )
+            else
+              const SizedBox(width: ChummeSpace.s4),
           ],
         ),
       ),

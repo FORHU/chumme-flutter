@@ -30,6 +30,8 @@ import '../features/collab/screens/song_list_screen.dart';
 import '../features/collab/screens/upload_song_screen.dart';
 import '../features/community/screens/chat_room_screen.dart';
 import '../features/community/screens/circles_screen.dart';
+import '../features/community/screens/community_hub_screen.dart';
+import '../features/community/screens/community_discussion_screen.dart';
 import '../features/dev/api_check_screen.dart';
 import '../features/dev/design_system_screen.dart';
 import '../features/dev/large_text_screen.dart';
@@ -74,6 +76,14 @@ abstract final class Routes {
 
   // Bottom tabs: same order and labels as RN app/(tabs)/_layout.tsx.
   static const community = '/community'; // "Circles", the landing tab
+  static const communityHub = '/community-hub';
+  static const communityInvite = '/community-invite';
+  static const communityDiscussion = '/community-discussion';
+  static String communityHubLocation(String id) => withQuery(communityHub, {'circleId': id});
+  static String communityInviteLocation(String token) =>
+      withQuery(communityInvite, {'token': token});
+  static String communityDiscussionLocation(String circleId, String discussionId) =>
+      withQuery(communityDiscussion, {'circleId': circleId, 'discussionId': discussionId});
   static const chatRoom = '/community/chat-room'; // ?roomId=&roomName=, as RN
   static const sports = '/sports';
   static const collab = '/collab';
@@ -125,9 +135,11 @@ abstract final class Routes {
     required String roomName,
     String? liveVideoId,
     String? communityAdminId,
+    String? circleId,
   }) => withQuery(chatRoom, {
     'roomId': roomId,
     'roomName': roomName,
+    if (circleId != null && circleId.isNotEmpty) 'circleId': circleId,
     if (liveVideoId != null && liveVideoId.isNotEmpty) ...{
       'activeVideoId': liveVideoId,
       'isLive': 'true',
@@ -430,8 +442,26 @@ final routerProvider = Provider<GoRouter>((ref) {
             roomName: q['roomName'] ?? '',
             liveVideoId: q['isLive'] == 'true' ? q['activeVideoId'] : null,
             communityAdminId: q['communityAdminId'] ?? '',
+            circleId: q['circleId'],
           );
         },
+      ),
+      GoRoute(
+        path: Routes.communityHub,
+        builder: (_, state) =>
+            CommunityHubScreen(circleId: state.uri.queryParameters['circleId'] ?? ''),
+      ),
+      GoRoute(
+        path: Routes.communityInvite,
+        builder: (_, state) =>
+            CommunityInviteScreen(token: state.uri.queryParameters['token'] ?? ''),
+      ),
+      GoRoute(
+        path: Routes.communityDiscussion,
+        builder: (_, state) => CommunityDiscussionScreen(
+          circleId: state.uri.queryParameters['circleId'] ?? '',
+          discussionId: state.uri.queryParameters['discussionId'] ?? '',
+        ),
       ),
       if (kDebugMode) GoRoute(path: Routes.apiCheck, builder: (_, _) => const ApiCheckScreen()),
       if (kDebugMode)

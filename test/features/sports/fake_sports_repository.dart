@@ -21,6 +21,7 @@ class FakeSportsRepository extends SportsRepository {
     String? leagueId,
     String? teamId,
     int? limit,
+    bool followedOnly = false,
   }) async => fixtureList;
 
   @override

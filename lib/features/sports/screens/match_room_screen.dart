@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../core/auth/auth_session.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
+import '../../community/widgets/synthetic_voice_sheet.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../community/widgets/chat_message_list_skeleton.dart';
 import '../data/fixture_format.dart';
@@ -18,6 +20,8 @@ import '../widgets/match_message_row.dart';
 import '../widgets/match_scoreboard.dart';
 import '../widgets/side_picker.dart';
 import '../widgets/team_crest.dart';
+import '../widgets/match_tools_sheet.dart';
+import '../data/sport_engagement.dart';
 
 /// A fixture's match room: the scoreboard, the two sides' voice notes in two
 /// columns (yours on the right), and the sports bot's commentary between
@@ -170,6 +174,23 @@ class _RoomState extends ConsumerState<_Room> {
           ],
         ),
         actions: [
+          if (mine?.id != null && ref.watch(currentUserProvider) != null)
+            IconButton(
+              tooltip: 'Create AI voice comment',
+              onPressed: !isOnline || !room.isConnected
+                  ? null
+                  : () => showSyntheticVoiceSheet(
+                      context,
+                      maxSeconds: ref.read(currentUserProvider)?.syntheticVoiceMaxSeconds ?? 7,
+                      onPost: (comment) => controller.sendGeneratedVoice(
+                        fileId: comment.fileId,
+                        duration: comment.duration,
+                        waveform: comment.waveform,
+                        sportTeamId: mine!.id!,
+                      ),
+                    ),
+              icon: const Icon(Icons.record_voice_over_outlined),
+            ),
           if (mine != null)
             Padding(
               padding: const EdgeInsets.only(right: ChummeSpace.s3),
@@ -208,6 +229,11 @@ class _RoomState extends ConsumerState<_Room> {
                     onNearOldest: room.hasMore ? controller.loadMore : null,
                   ),
           ),
+          TextButton.icon(
+            onPressed: () => showMatchToolsSheet(context, fixture),
+            icon: const Icon(Icons.sports_outlined, size: 18),
+            label: const Text('Predictions, reminders & teams'),
+          ),
           // The docks draw their own background down to the screen's edge, so
           // only the placeholder needs the safe area.
           if (!sideLoaded)
@@ -224,6 +250,7 @@ class _RoomState extends ConsumerState<_Room> {
             MatchComposer(
               accent: sideColors[mine.id] ?? c.brandPrimary,
               sideName: mine.displayName,
+              conversationPrompt: matchVoicePrompt(fixture),
               offlineNotice: offlineNotice,
               onSendVoice: (take) => controller.sendVoice(take, sportTeamId: mine.id!),
             ),

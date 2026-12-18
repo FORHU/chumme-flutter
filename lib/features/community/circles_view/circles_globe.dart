@@ -34,6 +34,7 @@ class CirclesGlobe extends StatefulWidget {
     this.topInset = 0,
     this.idleSpin = false,
     this.onZoomedOutChanged,
+    this.onBrowseBoundsChanged,
   });
 
   final List<CommunityPoint> points;
@@ -66,6 +67,9 @@ class CirclesGlobe extends StatefulWidget {
   /// Whether the camera is at (or near) the whole-globe opening zoom, each
   /// time that flips; starts true.
   final ValueChanged<bool>? onZoomedOutChanged;
+
+  final ValueChanged<({double west, double south, double east, double north})?>?
+  onBrowseBoundsChanged;
 
   @override
   State<CirclesGlobe> createState() => CirclesGlobeState();
@@ -117,6 +121,8 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
   GlobeCamera _camera = (lng: _home.lng, lat: _home.lat, zoom: GlobeConfig.defaultZoom, bearing: 0);
   Size _size = Size.zero;
   List<String> _lastInView = const [];
+  String? _lastPointsJson;
+  Future<void> _pointsUpdate = Future.value();
 
   Timer? _spinWait;
   Timer? _settleTimer;
@@ -359,6 +365,7 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
     await _addDotImage(map);
     if (!mounted) return;
     setState(() => _ready = true);
+    _lastPointsJson = null;
     _syncMotion();
     await _pushPoints();
     await _pushSelected();
@@ -386,8 +393,20 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
     }
   }
 
-  Future<void> _pushPoints() =>
-      _setSource(CirclesGlobeIds.circles, circlesPointsGeoJson(widget.points, widget.colorOf));
+  Future<void> _pushPoints() {
+    // Serialize source writes: a previous camera area's update must not land
+    // after the newest one. Compute from the latest camera when dequeued.
+    return _pointsUpdate = _pointsUpdate.then((_) async {
+      if (!mounted || !_ready) return;
+      final local = _zoomedOut || _viewSize.isEmpty
+          ? null
+          : pointsInView(widget.points, _camera, _viewSize).map((v) => v.point).toList();
+      final json = circlesPointsGeoJson(widget.points, widget.colorOf, rankingPoints: local);
+      if (json == _lastPointsJson) return;
+      await _setSource(CirclesGlobeIds.circles, json);
+      if (mounted && _ready) _lastPointsJson = json;
+    });
+  }
 
   Future<void> _pushSelected() =>
       _setSource(CirclesGlobeIds.selected, circlesSelectedGeoJson(_selected, widget.colorOf));
@@ -464,12 +483,40 @@ class CirclesGlobeState extends State<CirclesGlobe> with TickerProviderStateMixi
     // Straight away, not after a frame: with the zoom flip above, the parent
     // rebuilds once for both instead of twice in a row.
     _reportInView(deferred: false);
+    if (widget.onBrowseBoundsChanged != null && moved) {
+      if (zoomedOut) {
+        widget.onBrowseBoundsChanged!(null);
+      } else {
+        final bounds = await map.coordinateBoundsForCamera(
+          CameraOptions(
+            center: state.center,
+            zoom: state.zoom,
+            bearing: state.bearing,
+            pitch: state.pitch,
+            padding: state.padding,
+          ),
+        );
+        if (!mounted) return moved;
+        if (bounds.infiniteBounds) {
+          widget.onBrowseBoundsChanged!(null);
+        } else {
+          double wrap(num longitude) => ((longitude + 180) % 360 - 180).toDouble();
+          widget.onBrowseBoundsChanged!((
+            west: wrap(bounds.southwest.coordinates.lng),
+            south: bounds.southwest.coordinates.lat.toDouble().clamp(-90, 90),
+            east: wrap(bounds.northeast.coordinates.lng),
+            north: bounds.northeast.coordinates.lat.toDouble().clamp(-90, 90),
+          ));
+        }
+      }
+    }
     return moved;
   }
 
   /// [deferred] waits for the end of the frame, for calls made mid-build.
   void _reportInView({bool deferred = true}) {
     if (!_ready || _size.isEmpty) return;
+    unawaited(_pushPoints());
     final found = pointsInView(widget.points, _camera, _viewSize).map((v) => v.point).toList()
       ..sort((a, b) => b.category.membersCount.compareTo(a.category.membersCount));
     final ids = [for (final p in found) p.id];

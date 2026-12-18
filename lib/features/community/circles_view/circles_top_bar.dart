@@ -97,7 +97,7 @@ class _CirclesTopBarState extends State<CirclesTopBar> with SingleTickerProvider
     final d1 = CirclesColors.of(context);
     final members = widget.points.fold(0, (sum, p) => sum + p.category.membersCount);
     final pulse =
-        '${widget.points.length} ${widget.points.length == 1 ? 'circle' : 'circles'} · '
+        '${widget.points.length} ${widget.points.length == 1 ? 'circle shown' : 'circles shown'} · '
         '${compactMembers(members)}';
 
     return LayoutBuilder(

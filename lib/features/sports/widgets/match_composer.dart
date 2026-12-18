@@ -26,6 +26,7 @@ class MatchComposer extends ConsumerStatefulWidget {
     required this.onSendVoice,
     this.sideName,
     this.offlineNotice,
+    this.conversationPrompt,
   });
 
   /// Your side's colour.
@@ -39,6 +40,7 @@ class MatchComposer extends ConsumerStatefulWidget {
 
   /// Why nothing can be sent right now, if so.
   final String? offlineNotice;
+  final String? conversationPrompt;
 
   @override
   ConsumerState<MatchComposer> createState() => _MatchComposerState();
@@ -114,6 +116,7 @@ class _MatchComposerState extends ConsumerState<MatchComposer> {
                 secondsLeft: seconds,
                 maxSeconds: maxSeconds,
                 sideName: widget.sideName,
+                conversationPrompt: widget.conversationPrompt,
               ),
             ),
             Row(
@@ -156,6 +159,7 @@ class _Status extends StatelessWidget {
     required this.secondsLeft,
     required this.maxSeconds,
     required this.sideName,
+    this.conversationPrompt,
   });
 
   final String? offlineNotice;
@@ -164,6 +168,7 @@ class _Status extends StatelessWidget {
   final int secondsLeft;
   final int maxSeconds;
   final String? sideName;
+  final String? conversationPrompt;
 
   @override
   Widget build(BuildContext context) {
@@ -215,6 +220,13 @@ class _Status extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: ChummeType.caption, color: c.textMuted),
+          ),
+        if (conversationPrompt != null && offlineNotice == null && !uploading && !recording)
+          Text(
+            conversationPrompt!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: ChummeType.caption, color: c.textSecondary),
           ),
       ],
     );

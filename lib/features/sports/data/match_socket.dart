@@ -88,7 +88,7 @@ class MatchRoomSocket {
   void sendVoice({
     required String sportTeamId,
     required String voiceMessageId,
-    required int duration,
+    required num duration,
     required List<double> waveform,
   }) {
     _socket?.emit(MatchEvents.message, {

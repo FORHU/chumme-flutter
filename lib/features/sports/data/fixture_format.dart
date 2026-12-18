@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 import '../../../ds/color_utils.dart';
 import '../../../ds/dates.dart';
 import 'sport_models.dart';
+import 'fixture_cycle.dart';
 
 /// How fixtures read on screen. Port of the presentation helpers in RN
 /// `services/api/sports.service.ts`.
@@ -116,7 +117,7 @@ List<FixtureSection> fixtureSections(List<SportFixture> fixtures, {DateTime? now
 
 /// The Sports tab's day tabs.
 enum FixtureDay {
-  yesterday('Yesterday'),
+  recent('Latest'),
   today('Today'),
   upcoming('Upcoming');
 
@@ -124,8 +125,8 @@ enum FixtureDay {
   final String label;
 }
 
-/// The fixtures [day] lists: yesterday's and today's by local date (a match
-/// still live from yesterday counts as today), upcoming from tomorrow on.
+/// Recent results cover the past week. Today includes overnight live games;
+/// upcoming starts at tomorrow's local midnight.
 List<SportFixture> fixturesOn(FixtureDay day, List<SportFixture> fixtures, {DateTime? now}) {
   final n = now ?? DateTime.now();
   final today = DateTime(n.year, n.month, n.day);
@@ -133,7 +134,10 @@ List<SportFixture> fixturesOn(FixtureDay day, List<SportFixture> fixtures, {Date
   return fixtures.where((f) {
     final d = f.gameDate;
     return switch (day) {
-      FixtureDay.yesterday => d.isBefore(today) && !f.isLive,
+      FixtureDay.recent =>
+        f.isLive ||
+            (f.isFinished && !d.isAfter(n) && d.isAfter(n.subtract(fixtureRetention))) ||
+            (!f.isFinished && !d.isBefore(today) && d.isBefore(tomorrow)),
       FixtureDay.today => f.isLive || (!d.isBefore(today) && d.isBefore(tomorrow)),
       FixtureDay.upcoming => !d.isBefore(tomorrow) && !f.isLive,
     };
@@ -141,13 +145,12 @@ List<SportFixture> fixturesOn(FixtureDay day, List<SportFixture> fixtures, {Date
 }
 
 /// Sections for one day tab. Today is "Live Now", "Later Today", then
-/// "Final"; yesterday is one run; upcoming goes by day.
+/// "Final"; recent results and upcoming games are grouped by date.
 List<FixtureSection> daySections(FixtureDay day, List<SportFixture> fixtures, {DateTime? now}) {
   final list = fixturesOn(day, fixtures, now: now);
   if (list.isEmpty) return const [];
   switch (day) {
-    case FixtureDay.yesterday:
-      return [(title: 'Results', isLive: false, fixtures: list)];
+    case FixtureDay.recent:
     case FixtureDay.upcoming:
       return fixtureSections(list, now: now);
     case FixtureDay.today:

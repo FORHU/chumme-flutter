@@ -1,8 +1,26 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../../ds/tokens.dart';
+
+/// The video's shape as it appears on screen.
+///
+/// [VideoPlayerValue.size] already is that shape: for a portrait phone clip,
+/// stored landscape with a quarter-turn flag, video_player_android reports
+/// the upright size. [VideoPlayerValue.rotationCorrection] only says how far
+/// [VideoPlayer] turns the picture inside its box, so it must not flip the
+/// size again (that turned portrait clips landscape).
+extension VideoDisplayShape on VideoPlayerValue {
+  Size get displaySize => size;
+
+  /// Width over height on screen, or null before the size is known.
+  double? get displayAspectRatio {
+    final s = displaySize;
+    return isInitialized && s.width > 0 && s.height > 0 ? s.width / s.height : null;
+  }
+}
 
 /// Video controls that fade out while the video plays and nobody touches it.
 /// Paused, they stay up.

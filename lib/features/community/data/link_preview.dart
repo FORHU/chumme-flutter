@@ -219,12 +219,17 @@ String? findPreviewableLink(String text) {
 );
 
 /// TikTok's official embed player, chrome trimmed to fit a chat bubble.
-String tiktokPlayerUrl(String videoId) => Uri.https('www.tiktok.com', '/player/v1/$videoId', {
-  'autoplay': '1',
-  'loop': '0',
-  'music_info': '0',
-  'description': '0',
-  'rel': '0',
-  'native_context_menu': '0',
-  'closed_caption': '0',
-}).toString();
+///
+/// Without [autoplay] it sits on the video's first frame with its own play
+/// button, which is the bubble's thumbnail: TikTok's oEmbed stopped returning
+/// `thumbnail_url` (checked 2026-11-18), so there is no image to show instead.
+String tiktokPlayerUrl(String videoId, {bool autoplay = true}) =>
+    Uri.https('www.tiktok.com', '/player/v1/$videoId', {
+      'autoplay': autoplay ? '1' : '0',
+      'loop': '0',
+      'music_info': '0',
+      'description': '0',
+      'rel': '0',
+      'native_context_menu': '0',
+      'closed_caption': '0',
+    }).toString();

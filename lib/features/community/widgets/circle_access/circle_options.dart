@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../../core/auth/auth_session.dart';
+import '../../../../app/router.dart';
 import '../../../../ds/chumme_theme.dart';
 import '../../../../ds/sheets.dart';
 import '../../../../ds/tokens.dart';
@@ -45,7 +47,7 @@ class CircleVisibilityIcon extends StatelessWidget {
 /// goes straight to Delete, which the server refuses for them.
 Future<void> showCircleOptions(BuildContext context, WidgetRef ref, RoomCategory circle) async {
   final userId = ref.read(currentUserProvider)?.id;
-  if (!circle.isOwnedBy(userId) || circle.visibility == CircleVisibility.public) {
+  if (!circle.isOwnedBy(userId)) {
     return confirmDeleteCircle(context, ref, circle);
   }
   final picked = await showChummeSheet<_Option>(
@@ -54,6 +56,8 @@ Future<void> showCircleOptions(BuildContext context, WidgetRef ref, RoomCategory
   );
   if (picked == null || !context.mounted) return;
   switch (picked) {
+    case _Option.community:
+      await context.push(Routes.communityHubLocation(circle.id));
     case _Option.code:
       await showCircleCode(context, circle);
     case _Option.guests:
@@ -63,7 +67,7 @@ Future<void> showCircleOptions(BuildContext context, WidgetRef ref, RoomCategory
   }
 }
 
-enum _Option { code, guests, delete }
+enum _Option { community, code, guests, delete }
 
 class _OptionsSheet extends StatelessWidget {
   const _OptionsSheet({required this.circle});
@@ -96,6 +100,11 @@ class _OptionsSheet extends StatelessWidget {
                 CircleVisibilityIcon(circle.visibility, size: 16),
               ],
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.forum_outlined),
+            title: const Text('Community conversations and tools'),
+            onTap: () => Navigator.pop(context, _Option.community),
           ),
           if (circle.visibility == CircleVisibility.private)
             ListTile(

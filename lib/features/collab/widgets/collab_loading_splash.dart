@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/tokens.dart';
+import '../../../ds/widgets/chummee_logo_intro.dart';
 
 /// Full-screen "one moment" cover for the collab flow: a pulsing pink glow, the
 /// Chumme "c" breathing in the middle, three dots rippling beneath. Port of RN
@@ -124,12 +125,7 @@ class _CollabLoadingSplashState extends State<CollabLoadingSplash> with TickerPr
                             stops: const [0, 0.4, 1],
                             alphas: const [0.7, 0.4, 0],
                           ),
-                          Image.asset(
-                            'assets/logo/chummee_c.png',
-                            width: 160,
-                            height: 160,
-                            fit: BoxFit.contain,
-                          ),
+                          const ChummeMark(size: 150),
                         ],
                       ),
                     ),

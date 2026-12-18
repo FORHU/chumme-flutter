@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../ds/chumme_theme.dart';
@@ -7,6 +8,7 @@ import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../data/circle_search.dart';
 import '../data/room_category.dart';
+import '../data/community_repository.dart';
 import '../widgets/circle_row.dart';
 
 /// What the person did in the search.
@@ -29,18 +31,22 @@ Future<CircleSearchOutcome?> showCircleSearch(
   MaterialPageRoute(fullscreenDialog: true, builder: (_) => _CircleSearchScreen(circles: circles)),
 );
 
-class _CircleSearchScreen extends StatefulWidget {
+class _CircleSearchScreen extends ConsumerStatefulWidget {
   const _CircleSearchScreen({required this.circles});
 
   final List<RoomCategory> circles;
 
   @override
-  State<_CircleSearchScreen> createState() => _CircleSearchScreenState();
+  ConsumerState<_CircleSearchScreen> createState() => _CircleSearchScreenState();
 }
 
-class _CircleSearchScreenState extends State<_CircleSearchScreen> {
+class _CircleSearchScreenState extends ConsumerState<_CircleSearchScreen> {
   final _query = TextEditingController();
   final _debounce = Debouncer();
+  List<RoomCategory> _remote = const [];
+  bool _loading = false;
+  String? _error;
+  int _request = 0;
 
   @override
   void initState() {
@@ -49,11 +55,45 @@ class _CircleSearchScreenState extends State<_CircleSearchScreen> {
       // Typing waits for the last key; clearing shows the full list at once.
       if (_query.text.isEmpty) {
         _debounce.cancel();
-        setState(() {});
+        _search();
       } else {
-        _debounce(() => setState(() {}));
+        _debounce(_search);
       }
     });
+  }
+
+  Future<void> _search() async {
+    final request = ++_request;
+    final query = _query.text.trim();
+    if (query.length < 2) {
+      setState(() {
+        _remote = const [];
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+      _remote = const [];
+    });
+    try {
+      final results = await ref
+          .read(communityRepositoryProvider)
+          .categories(search: query, limit: 100);
+      if (!mounted || request != _request || _query.text.trim() != query) return;
+      setState(() {
+        _remote = results;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted || request != _request || _query.text.trim() != query) return;
+      setState(() {
+        _loading = false;
+        _error = 'Couldn’t search all communities. Please try again.';
+      });
+    }
   }
 
   @override
@@ -71,7 +111,11 @@ class _CircleSearchScreenState extends State<_CircleSearchScreen> {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
     final q = _query.text.trim();
-    final results = searchCircles(widget.circles, q);
+    final candidates = <String, RoomCategory>{
+      for (final circle in widget.circles) circle.id: circle,
+      for (final circle in _remote) circle.id: circle,
+    };
+    final results = searchCircles(candidates.values.toList(), q);
     final busiest = q.isEmpty ? busiestCircles(widget.circles) : const <RoomCategory>[];
 
     Widget row(RoomCategory circle) => Padding(
@@ -124,7 +168,19 @@ class _CircleSearchScreenState extends State<_CircleSearchScreen> {
           const SizedBox(width: ChummeSpace.s2),
         ],
       ),
-      body: q.isNotEmpty && results.isEmpty
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_error!, textAlign: TextAlign.center),
+                  TextButton(onPressed: _search, child: const Text('Try again')),
+                ],
+              ),
+            )
+          : q.isNotEmpty && results.isEmpty
           ? Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [

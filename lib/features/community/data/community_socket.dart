@@ -62,13 +62,26 @@ abstract final class CommunityEvents {
   /// `{room_id, messageId, emoji}`, acked with `{ok, reactions | message}`.
   static const toggleMessageReaction = 'toggle_message_reaction';
 
+  /// `{room_id, messageId, pinned}`, Community Admins only, acked with
+  /// `{ok, pins | message}`.
+  static const setMessagePinned = 'set_message_pinned';
+
   // Received
+  /// `{room_id, pins: [message]}`, newest pin first, to the whole room after
+  /// any pin or unpin.
+  static const roomPinsUpdated = 'room_pins_updated';
+
   /// `{room_id, messageId, reactions: [{emoji, count, userIds}]}`, to the
   /// whole room after anyone's toggle.
   static const messageReactionUpdated = 'message_reaction_updated';
   static const joinRoomSuccess = 'join_room_success';
   static const joinRoomFailed = 'join_room_failed';
   static const notAllowed = 'not_allowed';
+
+  /// `{message}`: the server couldn't take a `send_message_to_room` (no room
+  /// membership, a video it couldn't cut down, ...). Also used for a failed
+  /// `@chumme` reply, which isn't about anything this device sent.
+  static const error = 'error';
   static const circlePresenceUpdate = 'circle_presence_update';
   static const connect = 'connect';
   static const disconnect = 'disconnect';
@@ -101,7 +114,17 @@ class CommunityRoomSocket {
     required this.onPresence,
     required this.onStatusChanged,
     this.onReactions,
+    this.onSendError,
+    this.onPins,
   });
+
+  /// The room's pins changed: the full list, newest pin first.
+  final void Function(List<RoomMessage> pins)? onPins;
+
+  /// The server counts this user as the room's Community Admin (it owns the
+  /// room or its Circle): they may post, upload video and pin. From
+  /// `join_room_success`; false until then.
+  bool isAdmin = false;
 
   final String roomId;
   final String roomName;
@@ -110,6 +133,14 @@ class CommunityRoomSocket {
 
   /// A message's reactions changed: the full list, as the server has it.
   final void Function(String messageId, List<MessageReaction> reactions)? onReactions;
+
+  /// The server refused a message this device sent, with its reason. The
+  /// server doesn't say which one; sends are answered in order.
+  final void Function(String reason)? onSendError;
+
+  /// The server's `error` for a failed `@chumme` reply. The message that
+  /// mentioned it was sent fine, so this mustn't fail a pending one.
+  static const _chummeReplyError = 'Chumme failed to respond';
 
   /// Called whenever [connected] or [joined] changes. Never called from
   /// [detach].
@@ -138,8 +169,10 @@ class CommunityRoomSocket {
     CommunityEvents.joinRoomSuccess: _onJoinSuccess,
     CommunityEvents.joinRoomFailed: _onJoinFailed,
     CommunityEvents.notAllowed: _onNotAllowed,
+    CommunityEvents.error: _onError,
     CommunityEvents.sendMessageToRoom: _onRoomMessage,
     CommunityEvents.messageReactionUpdated: _onReactionUpdated,
+    CommunityEvents.roomPinsUpdated: _onPinsUpdated,
     CommunityEvents.circlePresenceUpdate: _onPresence,
     CommunityEvents.connect: _onConnect,
     CommunityEvents.disconnect: _onDisconnect,
@@ -198,6 +231,9 @@ class CommunityRoomSocket {
     int? duration,
     List<double>? waveform,
     Json? attachment,
+    String? imageMessageId,
+    int? imageWidth,
+    int? imageHeight,
   }) {
     _socket?.emit(CommunityEvents.sendMessageToRoom, {
       'room_id': roomId,
@@ -209,7 +245,33 @@ class CommunityRoomSocket {
       'duration': ?duration,
       'waveform': ?waveform,
       'attachment': ?attachment,
+      'imageMessageId': ?imageMessageId,
+      'imageWidth': ?imageWidth,
+      'imageHeight': ?imageHeight,
     });
+  }
+
+  /// Pins or unpins [messageId] for the whole room. [onRefused] gets the
+  /// server's reason if it said no. Returns false, sending nothing, if there's
+  /// no socket.
+  bool setPinned({
+    required String messageId,
+    required bool pinned,
+    void Function(String reason)? onRefused,
+  }) {
+    final socket = _socket;
+    if (socket == null) return false;
+    socket.emitWithAck(
+      CommunityEvents.setMessagePinned,
+      {'room_id': roomId, 'messageId': messageId, 'pinned': pinned},
+      (response) {
+        if (!_active) return;
+        final json = _json(response is List && response.isNotEmpty ? response.first : response);
+        if (json == null || json['ok'] == true) return;
+        onRefused?.call(json['message']?.toString() ?? 'Could not update the pin.');
+      },
+    );
+    return true;
   }
 
   /// Adds or removes the user's [emoji] on [messageId]. [onRefused] gets the
@@ -268,8 +330,21 @@ class CommunityRoomSocket {
 
   void _onJoinSuccess(dynamic data) {
     if (!_active) return;
-    Log.info('[CommunitySocket] Joined room: ${_json(data)?['room_id']}');
+    final json = _json(data);
+    Log.info('[CommunitySocket] Joined room: ${json?['room_id']}');
+    final limits = json?['mediaLimits'];
+    final wasAdmin = isAdmin;
+    final alreadyJoined = joined && joinError == null;
+    isAdmin = limits is Map && limits['isAdmin'] == true;
     _setStatus(joined: true, joinError: null);
+    if (alreadyJoined && wasAdmin != isAdmin) onStatusChanged();
+  }
+
+  void _onPinsUpdated(dynamic data) {
+    if (!_active) return;
+    final json = _json(data);
+    if (json == null || json['room_id']?.toString() != roomId) return;
+    onPins?.call(unwrapList(json['pins']).map(RoomMessage.fromJson).toList());
   }
 
   void _onJoinFailed(dynamic data) {
@@ -284,7 +359,26 @@ class CommunityRoomSocket {
     final message = _json(data)?['message']?.toString();
     Log.warn('[CommunitySocket] Not allowed: $message');
     // Also the reply to a refused join; without this the composer just waits.
-    if (!joined) _setStatus(joinError: message ?? 'Not allowed in this room');
+    if (!joined) {
+      _setStatus(joinError: message ?? 'Not allowed in this room');
+    } else {
+      // In the room already, so it's a send the server turned down.
+      onSendError?.call(message ?? 'Message not sent.');
+    }
+  }
+
+  void _onError(dynamic data) {
+    if (!_active) return;
+    // The server sends `{message}`; socket.io's own errors arrive here too,
+    // in other shapes, and aren't about a send.
+    final message = _json(data)?['message']?.toString();
+    if (message == null || message.isEmpty) {
+      Log.warn('[CommunitySocket] Socket error: $data');
+      return;
+    }
+    Log.warn('[CommunitySocket] Server error: $message');
+    if (message == _chummeReplyError) return;
+    onSendError?.call(message);
   }
 
   void _onRoomMessage(dynamic data) {

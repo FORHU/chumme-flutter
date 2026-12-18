@@ -13,13 +13,29 @@ import 'embed_web_view.dart';
 /// The player is iframed by a tiny wrapper page because its control API is
 /// postMessage between parent and iframe: the wrapper relays commands in and
 /// the player's events out.
+///
+/// With [autoplay] off it rests on the video's first frame and the viewer
+/// starts it with TikTok's own play button; [onPlaying] says when they do.
 class TikTokPlayer extends StatefulWidget {
-  const TikTokPlayer({super.key, required this.videoId, required this.silenced, this.onEnded});
+  const TikTokPlayer({
+    super.key,
+    required this.videoId,
+    required this.silenced,
+    this.autoplay = true,
+    this.active = true,
+    this.onPlaying,
+    this.onEnded,
+  });
 
   final String videoId;
 
   /// A voice note owns the room's audio: pause and mute.
   final bool silenced;
+  final bool autoplay;
+
+  /// False once another bubble's video has taken over: pause.
+  final bool active;
+  final VoidCallback? onPlaying;
   final VoidCallback? onEnded;
 
   @override
@@ -30,17 +46,22 @@ class TikTokPlayer extends StatefulWidget {
 /// on TikTok's own embeds. Only this exact URL may load in the top frame.
 const _baseUrl = 'https://www.tiktok.com/';
 
-/// TikTok player `onStateChange` value for "ended".
+/// TikTok player `onStateChange` values.
 const _stateEnded = 0;
+const _statePlaying = 1;
 
 class _TikTokPlayerState extends State<TikTokPlayer> {
   late final WebViewController _controller = embedWebViewController(
-    html: _wrapperHtml(tiktokPlayerUrl(widget.videoId)),
+    html: _wrapperHtml(tiktokPlayerUrl(widget.videoId, autoplay: widget.autoplay)),
     baseUrl: _baseUrl,
     background: ChummePalette.black,
     onMessage: _onMessage,
   );
   bool _ready = false;
+  bool _playing = false;
+
+  /// Paused by a voice note, so it picks up again when the note ends.
+  bool _pausedForVoice = false;
 
   void _send(List<String> commands) {
     if (!_ready) return;
@@ -52,17 +73,26 @@ class _TikTokPlayerState extends State<TikTokPlayer> {
       _ready = true;
       // A voice note may have started while the player was loading.
       if (widget.silenced) _send(['pause', 'mute']);
-    } else if (data['type'] == 'onStateChange' && data['value'] == _stateEnded) {
-      widget.onEnded?.call();
+    } else if (data['type'] == 'onStateChange') {
+      final playing = data['value'] == _statePlaying;
+      if (playing && !_playing) widget.onPlaying?.call();
+      _playing = playing;
+      if (data['value'] == _stateEnded) widget.onEnded?.call();
     }
   }
 
   @override
   void didUpdateWidget(TikTokPlayer old) {
     super.didUpdateWidget(old);
-    // Autoplay covers the first play; after that, follow voice-note silencing.
+    if (old.active && !widget.active && _playing) _send(['pause']);
     if (old.silenced != widget.silenced) {
-      _send(widget.silenced ? ['pause', 'mute'] : ['unMute', 'play']);
+      if (widget.silenced) {
+        _pausedForVoice = _playing || widget.autoplay;
+        _send(['pause', 'mute']);
+      } else {
+        _send(['unMute', if (_pausedForVoice && widget.active) 'play']);
+        _pausedForVoice = false;
+      }
     }
   }
 

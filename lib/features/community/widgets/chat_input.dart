@@ -5,13 +5,16 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/files/device_files.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../ds/chumme_theme.dart';
+import '../../../ds/dialogs.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../data/chat_limits.dart';
 import '../data/room_message.dart';
+import '../providers/chat_room_controller.dart' show VideoUpload;
 import '../providers/voice_playback.dart';
 import '../providers/voice_recording.dart';
 import 'klipy_picker_sheet.dart';
+import 'video_upload_bar.dart';
 
 /// RN `INPUT_LIMITS.chatMessage.max`.
 const chatMessageMaxLength = 2000;
@@ -29,13 +32,23 @@ class ChatInput extends ConsumerStatefulWidget {
     required this.onSend,
     required this.onSendVoice,
     required this.onSendVideo,
+    this.videoUpload,
+    this.onCancelVideoUpload,
     this.isCommunityAdmin = false,
     this.isConnected = false,
     this.joinError,
     this.replyingTo,
     this.onCancelReply,
     this.onSendKlipy,
+    this.onPickPhoto,
+    this.hintText = 'Message...',
   });
+
+  /// The photo button, for a Community Admin. Null hides it.
+  final VoidCallback? onPickPhoto;
+
+  /// The empty box's placeholder once the room is joined.
+  final String hintText;
 
   final bool isJoined;
 
@@ -58,6 +71,10 @@ class ChatInput extends ConsumerStatefulWidget {
 
   /// Uploads and sends a picked video. Returns null once sent, or why not.
   final Future<String?> Function(PickedVideo video) onSendVideo;
+
+  /// How far the video [onSendVideo] started has got, while it uploads.
+  final VideoUpload? videoUpload;
+  final VoidCallback? onCancelVideoUpload;
 
   /// The message the next send replies to, shown above the box.
   final RoomMessage? replyingTo;
@@ -153,12 +170,20 @@ class _ChatInputState extends ConsumerState<ChatInput> {
       return;
     }
     if (!mounted) return;
-    if (video == null) {
+    // A longer clip is sent anyway and the server keeps its first 30 seconds;
+    // said up front, so the cut isn't a surprise. The composer stops showing
+    // the upload while it asks.
+    if (video == null || video.duration > communityAdminVideoMaxDuration) {
       setState(() {
         _isUploading = false;
         _uploadingVideo = false;
       });
-      return;
+      if (video == null || !await confirmVideoTrim(context, video.duration)) return;
+      if (!mounted) return;
+      setState(() {
+        _isUploading = true;
+        _uploadingVideo = true;
+      });
     }
 
     final error = await widget.onSendVideo(video);
@@ -219,6 +244,8 @@ class _ChatInputState extends ConsumerState<ChatInput> {
               if (reply != null) _ReplyPreview(message: reply, onCancel: widget.onCancelReply),
               if (recording.isRecording)
                 _RecordingBar(remaining: recording.remaining ?? Duration.zero),
+              if (widget.videoUpload case final upload?)
+                VideoUploadBar(upload: upload, onCancel: widget.onCancelVideoUpload),
               // Not while recording: one status line at a time.
               if (!widget.isJoined && !recording.isActive)
                 Semantics(
@@ -251,6 +278,19 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
+                    if (widget.onPickPhoto case final pickPhoto?)
+                      SizedBox.square(
+                        dimension: 48,
+                        child: IconButton(
+                          tooltip: 'Share a photo',
+                          onPressed: widget.isJoined && !_isUploading && !recording.isActive
+                              ? pickPhoto
+                              : null,
+                          color: c.textPrimary.withValues(alpha: 0.5),
+                          disabledColor: c.textPrimary.withValues(alpha: 0.2),
+                          icon: const Icon(PhosphorIconsRegular.image, size: 22),
+                        ),
+                      ),
                     if (widget.isCommunityAdmin)
                       SizedBox.square(
                         dimension: 48,
@@ -296,7 +336,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                         textCapitalization: TextCapitalization.sentences,
                         style: t.bodyLarge?.copyWith(fontSize: ChummeType.subtitle),
                         decoration: InputDecoration(
-                          hintText: widget.isJoined ? 'Message...' : 'Joining room...',
+                          hintText: widget.isJoined ? widget.hintText : 'Joining room...',
                           filled: false,
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
@@ -366,6 +406,23 @@ class _ChatInputState extends ConsumerState<ChatInput> {
       ),
     );
   }
+}
+
+/// Asks the admin whether a clip over the limit may go out as its first 30
+/// seconds (the server does the cut). True to send it.
+Future<bool> confirmVideoTrim(BuildContext context, Duration length) {
+  final limit = communityAdminVideoMaxDuration.inSeconds;
+  // Rounded up: a 30.4 s clip is over a 30 s limit, so it mustn't read "0:30".
+  final seconds = (length.inMilliseconds / 1000).ceil();
+  final shown = '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+  return showChummeConfirm(
+    context,
+    title: 'Send the first $limit seconds?',
+    message:
+        'This video is $shown long. Videos in a Circle can be up to $limit seconds, '
+        'so only its first $limit seconds will be sent.',
+    confirmLabel: 'Send',
+  );
 }
 
 /// The status line while a take runs.

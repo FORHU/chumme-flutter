@@ -11,14 +11,17 @@ import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
 import '../../shell/tab_reselect.dart';
 import '../data/fixture_format.dart';
+import '../data/fixture_cycle.dart';
 import '../data/sport_models.dart';
 import '../providers/sports_providers.dart';
 import '../widgets/day_tabs.dart';
 import '../widgets/fixture_card.dart';
 import '../widgets/fixture_list_skeleton.dart';
 import '../widgets/league_filter.dart';
+import '../widgets/follow_teams_sheet.dart';
+import '../providers/sport_engagement_providers.dart';
 
-/// The Sports tab: Yesterday / Today / Upcoming tabs of scoreboard strips
+/// The Sports tab: Latest / Today / Upcoming tabs of scoreboard strips
 /// (today: live, later, final), a league filter that's remembered, and search
 /// by team, league or stadium.
 /// Port of RN `app/(tabs)/sports/index.tsx`.
@@ -37,7 +40,7 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
   final _scroll = ScrollController();
   final _search = GlobalKey<ChummeSearchAppBarState>();
   String _query = '';
-  FixtureDay _day = FixtureDay.today;
+  FixtureDay _day = FixtureDay.recent;
 
   /// Sections folded shut, by title; reset when the tab changes.
   final _collapsed = <String>{};
@@ -102,6 +105,39 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
       body: Column(
         children: [
           DayTabs(selected: _day, onSelect: _selectDay, anyLive: anyLive),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('All matches'),
+                        selected: !ref.watch(followedMatchesOnlyProvider),
+                        onSelected: (_) =>
+                            ref.read(followedMatchesOnlyProvider.notifier).select(false),
+                      ),
+                      ChoiceChip(
+                        label: const Text('My teams'),
+                        selected: ref.watch(followedMatchesOnlyProvider),
+                        onSelected: (_) =>
+                            ref.read(followedMatchesOnlyProvider.notifier).select(true),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Follow teams',
+                  onPressed: () => showFollowTeamsSheet(context),
+                  icon: const Icon(Icons.star_border),
+                ),
+              ],
+            ),
+          ),
           Expanded(child: _body(fixtures)),
         ],
       ),
@@ -109,6 +145,37 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
   }
 
   Widget _body(AsyncValue<List<SportFixture>> fixtures) {
+    final followedOnly = ref.watch(followedMatchesOnlyProvider);
+    final follows = followedOnly ? ref.watch(followedTeamsProvider) : null;
+    if (followedOnly && follows?.hasValue != true) {
+      if (follows?.hasError == true) {
+        return ChummeStateView(
+          icon: PhosphorIconsRegular.cloudSlash,
+          title: 'Couldn’t load your teams',
+          subtitle: 'Try again to see your saved teams and their matches.',
+          onRetry: () => ref.invalidate(followedTeamsProvider),
+        );
+      }
+      return const FixtureListSkeleton();
+    }
+    if (followedOnly && follows?.hasValue == true && follows!.value!.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Follow your teams'),
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('Their matches will appear here.'),
+            ),
+            FilledButton(
+              onPressed: () => showFollowTeamsSheet(context),
+              child: const Text('Choose teams'),
+            ),
+          ],
+        ),
+      );
+    }
     // A failed background refresh keeps showing the last list.
     final all = fixtures.value;
     if (all == null) {
@@ -122,7 +189,19 @@ class _SportsScreenState extends ConsumerState<SportsScreen> {
       );
     }
 
-    final visible = all.where((f) => matchesQuery(f, _query)).toList();
+    // Apply the cycle before search so hiding the new game cannot revive old
+    // results. Recheck cached results when a background request fails, too.
+    final followedIds =
+        follows?.value?.map((team) => team.id).whereType<String>().toSet() ?? const <String>{};
+    final visible = cycleFixtures(all)
+        .where(
+          (f) =>
+              matchesQuery(f, _query) &&
+              (!followedOnly ||
+                  followedIds.contains(f.homeTeam.id) ||
+                  followedIds.contains(f.awayTeam.id)),
+        )
+        .toList();
     final sections = daySections(_day, visible);
     final Widget content = sections.isEmpty
         ? _EmptyFixtures(
@@ -201,7 +280,7 @@ class _EmptyFixtures extends StatelessWidget {
     final searching = query.isNotEmpty;
     final inLeague = league == null ? '' : ' in ${league!.name}';
     final when = switch (day) {
-      FixtureDay.yesterday => 'yesterday',
+      FixtureDay.recent => 'in the past 7 days',
       FixtureDay.today => 'today',
       FixtureDay.upcoming => 'over the next $fixtureWindowDays days',
     };
@@ -222,7 +301,7 @@ class _EmptyFixtures extends StatelessWidget {
     }
     return ChummeStateView(
       icon: PhosphorIconsRegular.calendarBlank,
-      title: day == FixtureDay.yesterday ? 'No results' : 'No matches scheduled',
+      title: day == FixtureDay.recent ? 'No recent results' : 'No matches scheduled',
       subtitle: league != null
           ? 'Nothing for ${league!.name} $when. Try “All leagues” in the filter.'
           : 'Nothing $when. Pull down to refresh.',

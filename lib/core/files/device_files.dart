@@ -78,11 +78,29 @@ final imagePickerDeviceProvider = Provider((ref) => const ImagePickerDevice());
 
 /// A video from the device, with the length the composer enforces.
 class PickedVideo {
-  const PickedVideo({required this.file, required this.contentType, required this.duration});
+  const PickedVideo({
+    required this.file,
+    required this.contentType,
+    required this.duration,
+    this.aspectRatio,
+  });
 
   final File file;
   final String contentType;
   final Duration duration;
+
+  /// Width over height the right way up, so a portrait clip's bubble is tall
+  /// from the moment it's sent. Null when the player didn't report a size.
+  final double? aspectRatio;
+}
+
+/// [value]'s on-screen shape. Phone clips are often stored landscape with a
+/// quarter-turn flag; the player's [VideoPlayerValue.size] is already the
+/// upright shape, and [VideoPlayerValue.rotationCorrection] only turns the
+/// picture inside it, so it isn't applied here.
+double? uprightAspectRatio(VideoPlayerValue value) {
+  final size = value.size;
+  return size.width > 0 && size.height > 0 ? size.width / size.height : null;
 }
 
 /// Picks a video from the gallery and reads its length. Swapped in tests.
@@ -104,7 +122,12 @@ class VideoPickerDevice {
       await controller.initialize();
       final duration = controller.value.duration;
       if (duration <= Duration.zero) throw const FormatException('Could not read that video.');
-      return PickedVideo(file: file, contentType: contentType, duration: duration);
+      return PickedVideo(
+        file: file,
+        contentType: contentType,
+        duration: duration,
+        aspectRatio: uprightAspectRatio(controller.value),
+      );
     } on FormatException {
       rethrow;
     } on Object catch (e) {

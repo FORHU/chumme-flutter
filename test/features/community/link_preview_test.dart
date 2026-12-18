@@ -60,6 +60,14 @@ void main() {
       expect(parseTikTokId(photo), isNull); // not playable inline
       expect(videoPlatformOf(photo), VideoPlatform.tiktok);
     });
+
+    test('the resting player holds the first frame; a tapped one plays at once', () {
+      const id = '7234567890123456789';
+      final resting = Uri.parse(tiktokPlayerUrl(id, autoplay: false));
+      expect(resting.path, '/player/v1/$id');
+      expect(resting.queryParameters['autoplay'], '0');
+      expect(Uri.parse(tiktokPlayerUrl(id)).queryParameters['autoplay'], '1');
+    });
   });
 
   group('Instagram / Facebook', () {

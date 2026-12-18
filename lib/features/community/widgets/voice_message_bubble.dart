@@ -112,74 +112,91 @@ class VoiceMessageBubble extends ConsumerWidget {
             horizontal: dense ? ChummeSpace.s2 : ChummeSpace.s3,
             vertical: dense ? ChummeSpace.s2 : 10,
           ),
-          child: Row(
-            spacing: gap,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Semantics(
-                button: true,
-                enabled: canPlay,
-                label: semantic,
-                excludeSemantics: true,
-                child: Material(
-                  color: tint == null
-                      ? ChummePalette.pinkLegacy.withValues(alpha: canPlay ? 0.6 : 0.25)
-                      : Color.alphaBlend(tint.withValues(alpha: canPlay ? 0.55 : 0.2), c.bgCanvas),
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: canPlay ? toggle : null,
-                    child: SizedBox.square(
-                      dimension: playSize,
-                      child: IconTheme(
-                        data: IconThemeData(
-                          color: c.textPrimary.withValues(alpha: canPlay ? 1 : 0.5),
-                        ),
-                        child: Center(child: glyph),
-                      ),
-                    ),
+              if (note.isSynthetic)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    'AI-generated',
+                    style: t.labelSmall?.copyWith(color: c.textSecondary),
                   ),
                 ),
-              ),
-              Expanded(
-                child: ExcludeSemantics(
-                  child: LayoutBuilder(
-                    builder: (context, box) => GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: playback == null
-                          ? null
-                          : (d) => ref
-                                .read(voicePlaybackProvider.notifier)
-                                .seek(messageId, d.localPosition.dx / box.maxWidth, noteLength),
-                      child: CustomPaint(
-                        size: Size(box.maxWidth, dense ? 28 : 32),
-                        painter: _WaveformPainter(
-                          values: note.waveform.isEmpty ? _flat : note.waveform,
-                          progress: progress,
-                          played: tint == null
-                              ? c.brandPrimary
-                              : Color.lerp(tint, c.textPrimary, 0.5)!,
-                          unplayed: tint == null
-                              ? c.brandPrimary.withValues(alpha: 0.45)
-                              : c.textPrimary.withValues(alpha: 0.38),
+              Row(
+                spacing: gap,
+                children: [
+                  Semantics(
+                    button: true,
+                    enabled: canPlay,
+                    label: '${note.isSynthetic ? 'AI-generated, ' : ''}$semantic',
+                    excludeSemantics: true,
+                    child: Material(
+                      color: tint == null
+                          ? ChummePalette.pinkLegacy.withValues(alpha: canPlay ? 0.6 : 0.25)
+                          : Color.alphaBlend(
+                              tint.withValues(alpha: canPlay ? 0.55 : 0.2),
+                              c.bgCanvas,
+                            ),
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: canPlay ? toggle : null,
+                        child: SizedBox.square(
+                          dimension: playSize,
+                          child: IconTheme(
+                            data: IconThemeData(
+                              color: c.textPrimary.withValues(alpha: canPlay ? 1 : 0.5),
+                            ),
+                            child: Center(child: glyph),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
-              ConstrainedBox(
-                constraints: BoxConstraints(minWidth: dense ? 30 : 36),
-                child: Text(
-                  _format(label),
-                  textAlign: TextAlign.right,
-                  style: t.labelSmall?.copyWith(
-                    fontSize: dense ? 12 : ChummeType.bodySm,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0,
-                    color: c.textPrimary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: LayoutBuilder(
+                        builder: (context, box) => GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapDown: playback == null
+                              ? null
+                              : (d) => ref
+                                    .read(voicePlaybackProvider.notifier)
+                                    .seek(messageId, d.localPosition.dx / box.maxWidth, noteLength),
+                          child: CustomPaint(
+                            size: Size(box.maxWidth, dense ? 28 : 32),
+                            painter: _WaveformPainter(
+                              values: note.waveform.isEmpty ? _flat : note.waveform,
+                              progress: progress,
+                              played: tint == null
+                                  ? c.brandPrimary
+                                  : Color.lerp(tint, c.textPrimary, 0.5)!,
+                              unplayed: tint == null
+                                  ? c.brandPrimary.withValues(alpha: 0.45)
+                                  : c.textPrimary.withValues(alpha: 0.38),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minWidth: dense ? 30 : 36),
+                    child: Text(
+                      _format(label),
+                      textAlign: TextAlign.right,
+                      style: t.labelSmall?.copyWith(
+                        fontSize: dense ? 12 : ChummeType.bodySm,
+                        fontWeight: FontWeight.w400,
+                        letterSpacing: 0,
+                        color: c.textPrimary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

@@ -11,7 +11,8 @@ String redactSecrets(String text) => text
     .replaceAll(_jwt, _mask)
     .replaceAllMapped(_jsonField, (m) => '${m[1]}"$_mask"')
     .replaceAllMapped(_field, (m) => '${m[1]}$_mask')
-    .replaceAllMapped(_inviteCode, (m) => '${m[1]}$_mask');
+    .replaceAllMapped(_inviteCode, (m) => '${m[1]}$_mask')
+    .replaceAllMapped(_communityInvite, (m) => '${m[1]}$_mask');
 
 const _mask = '[REDACTED]';
 const _secretKey = r'[\w-]*(?:token|password|passwd|secret|otp|api[_-]?key)[\w-]*';
@@ -27,6 +28,9 @@ final _field = RegExp(
 );
 // `code` alone is too common a word; only the invite link's query is a secret.
 final _inviteCode = RegExp(r'([?&]code=)[^&#\s]+');
+final _communityInvite = RegExp(
+  r'((?:circle-invite|/community/(?:join|invites))/)[A-Za-z0-9_-]{43}',
+);
 
 /// [SentryOptions.beforeSend]: redacts what [Log] can't reach, such as the
 /// text of a captured exception (a socket error carries its `?token=` URL).

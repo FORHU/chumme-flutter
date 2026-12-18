@@ -89,13 +89,43 @@ class _YouTubeCard extends ConsumerWidget {
   }
 }
 
-class _TikTokCard extends ConsumerWidget {
+/// A TikTok video is shown as TikTok's own player resting on its first frame,
+/// played in place: TikTok's oEmbed has no thumbnail any more, so a card of
+/// our own would be a black box. The player is a WebView, so it takes one of
+/// the [maxLiveMetaPreviews] live-embed slots; without one (or for a photo
+/// post, or a share link still expanding) the card is the placeholder frame.
+class _TikTokCard extends ConsumerStatefulWidget {
   const _TikTokCard({required this.target});
 
   final PreviewTarget target;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_TikTokCard> createState() => _TikTokCardState();
+}
+
+class _TikTokCardState extends ConsumerState<_TikTokCard> {
+  late final MetaInlineSlots _slots = ref.read(metaInlineSlotsProvider.notifier);
+
+  String get _id => widget.target.messageId;
+
+  @override
+  void dispose() {
+    // Not during the tree's teardown: providers can't change mid-build.
+    final slots = _slots;
+    final id = _id;
+    Future.microtask(() {
+      try {
+        slots.release(id);
+      } catch (_) {
+        // The room (and its slots) went away with this card.
+      }
+    });
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final target = widget.target;
     final url = target.url;
     final lookup = ref.watch(tikTokPreviewProvider(url));
     final preview = lookup.value;
@@ -103,10 +133,49 @@ class _TikTokCard extends ConsumerWidget {
     final isPhoto = preview?.isPhoto ?? isTikTokPhoto(url);
     final videoId = isPhoto ? null : (preview?.videoId ?? parseTikTokId(url));
     final title = preview?.title;
+    final size = previewMediaSize(context, portrait: true);
+
+    final holders = ref.watch(metaInlineSlotsProvider);
+    final hasSlot = holders.contains(_id);
+    if (videoId != null && !hasSlot && holders.length < maxLiveMetaPreviews) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _slots.acquire(_id);
+      });
+    }
+
+    if (videoId != null && hasSlot) {
+      final current = ref.watch(inlineVideoProvider);
+      return Semantics(
+        label: title != null ? 'TikTok video: $title' : 'TikTok video',
+        child: GestureDetector(
+          onLongPress: target.onLongPress,
+          child: Container(
+            width: size.width,
+            height: size.height,
+            margin: EdgeInsets.only(bottom: target.hasTextBelow ? 6 : 0),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: ChummePalette.black,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: TikTokPlayer(
+              key: ValueKey(videoId),
+              videoId: videoId,
+              autoplay: false,
+              silenced: playback.silenced,
+              // Another bubble's video started: this one pauses.
+              active: current == null || current == target.messageId,
+              onPlaying: playback.play,
+              onEnded: playback.stop,
+            ),
+          ),
+        ),
+      );
+    }
 
     return VideoCardFrame(
       target: target,
-      size: previewMediaSize(context, portrait: true),
+      size: size,
       title: title ?? (isPhoto ? 'TikTok photo' : 'TikTok video'),
       source: PreviewSource(
         icon: PhosphorIconsFill.tiktokLogo,

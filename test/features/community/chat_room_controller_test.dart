@@ -7,7 +7,6 @@ import 'package:chumme/features/community/data/community_repository.dart';
 import 'package:chumme/features/community/data/community_socket.dart';
 import 'package:chumme/features/community/data/room_message.dart';
 import 'package:chumme/features/community/providers/chat_room_controller.dart';
-import 'package:chumme/features/community/providers/pinned_messages.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -51,6 +50,57 @@ void main() {
     await settle();
     socket.fire('join_room_success', {'room_id': 'r1'});
   }
+
+  test('only an admin can pin, with at most five shared pins', () async {
+    await joined(history: [msg('a')]);
+    final message = state().messages.single;
+    expect(controller().setPinned(message, true), contains('Only the community admin'));
+    expect(state().pins, isEmpty);
+    socket.fire('join_room_success', {
+      'room_id': 'r1',
+      'mediaLimits': {'isAdmin': true},
+    });
+    expect(controller().setPinned(message, true), isNull);
+    expect(state().pins.single.id, 'a');
+    for (var i = 1; i < 5; i++) {
+      expect(controller().setPinned(msg('pin$i'), true), isNull);
+    }
+    expect(controller().setPinned(msg('sixth'), true), contains('up to 5'));
+    expect(controller().setPinned(message, false), isNull);
+    expect(state().pins.length, 4);
+  });
+
+  test('every message is a post; replies are its comments, live ones too', () async {
+    await joined(history: [msg('post', content: 'Owner update')]);
+    socket.fire('send_message_to_room', {
+      'id': 'comment',
+      'room_id': 'r1',
+      'content': 'Great',
+      'authorId': 'u2',
+      'parentMessageId': 'post',
+    });
+    expect(state().messages.map((m) => m.id), ['post'], reason: 'comments stay off the feed');
+    expect(state().messages.single.replyCount, 1);
+
+    await controller().loadComments('post');
+    expect(repo.calls, contains('thread post'));
+    expect(controller().sendComment(state().messages.single, 'Thanks'), isTrue);
+    expect(state().comments['post']!.items.last.content, 'Thanks');
+    final sent = socket.emitted.last.$2! as Map;
+    expect(sent['parentMessageId'], 'post');
+
+    // Our comment's echo replaces its pending row and counts once.
+    socket.fire('send_message_to_room', {
+      'id': 'c2',
+      'room_id': 'r1',
+      'content': 'Thanks',
+      'authorId': 'me',
+      'parentMessageId': 'post',
+    });
+    expect(state().comments['post']!.items.last.id, 'c2');
+    expect(state().messages.single.replyCount, 2);
+    expect(state().messages.length, 1);
+  });
 
   test('history loads first; the socket attaches only after it lands', () async {
     await settle();
@@ -115,78 +165,27 @@ void main() {
     expect(state().messages.map((m) => m.id), ['a', 'b']);
   });
 
-  test('a reply without parentMessage is linked to the parent in the list', () async {
-    await joined(history: [msg('a', content: 'original')]);
-    socket.fire('send_message_to_room', {
-      'id': 'b',
-      'room_id': 'r1',
-      'content': 'reply',
-      'parentMessageId': 'a',
-    });
-    expect(state().messages.last.parentMessage?.content, 'original');
-  });
-
-  test('a reply goes out with its parent, quoted, and clears the reply', () async {
-    await joined(history: [msg('a', content: 'original')]);
-    controller().startReply(state().messages.single);
-    expect(state().replyingTo?.id, 'a');
-
-    expect(controller().send('agreed'), isTrue);
-    expect(state().replyingTo, isNull);
-    expect(state().messages.last.parentMessage?.content, 'original');
-    final sent = socket.emitted.last.$2! as Map;
-    expect(sent['parentMessageId'], 'a');
-    expect(sent['message'], 'agreed');
-  });
-
-  test('an unsent reply stays pending; a local message can’t be replied to', () async {
+  test('a comment can’t go out before the room is joined', () async {
     repo.history.complete([msg('a')]);
     await settle();
-    controller().startReply(state().messages.single);
-    expect(controller().send('later'), isFalse, reason: 'not joined');
-    expect(state().replyingTo?.id, 'a');
-
-    controller().cancelReply();
-    controller().startReply(RoomMessage.optimistic(content: 'mine'));
-    expect(state().replyingTo, isNull);
+    expect(controller().sendComment(state().messages.single, 'later'), isFalse);
+    expect(state().messages.single.replyCount, 0);
   });
 
-  test('a live reply bumps its parent’s reply count', () async {
-    await joined(history: [msg('a')]);
-    socket.fire('send_message_to_room', {
-      'id': 'b',
-      'room_id': 'r1',
-      'content': 'reply',
-      'parentMessageId': 'a',
-    });
-    expect(state().messages.first.replyCount, 1);
-
-    // Our own reply's echo replaces its bubble and counts too.
-    controller().startReply(state().messages.first);
-    controller().send('me too');
-    socket.fire('send_message_to_room', {
-      'id': 'c',
-      'room_id': 'r1',
-      'content': 'me too',
-      'authorId': 'me',
-      'parentMessageId': 'a',
-    });
-    expect(state().messages.map((m) => m.id), ['a', 'b', 'c']);
-    expect(state().messages.first.replyCount, 2);
-  });
-
-  test('deleting our message removes it, clears the reply, and unpins it', () async {
+  test('deleting our post removes it and unpins it', () async {
     await joined(history: [msg('a', author: 'me')]);
     final message = state().messages.single;
-    container.read(pinnedMessagesProvider.notifier).pin('r1', message);
-    controller().startReply(message);
+    socket.fire('join_room_success', {
+      'room_id': 'r1',
+      'mediaLimits': {'isAdmin': true},
+    });
+    controller().setPinned(message, true);
 
     await controller().deleteMessage(message);
 
     expect(repo.calls, contains('delete message a'));
     expect(state().messages, isEmpty);
-    expect(state().replyingTo, isNull);
-    expect(container.read(roomPinsProvider('r1')), isEmpty);
+    expect(state().pins, isEmpty);
   });
 
   test('a refused delete keeps the message', () async {
