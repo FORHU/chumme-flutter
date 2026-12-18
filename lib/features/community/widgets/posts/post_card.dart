@@ -7,10 +7,14 @@ import '../../../../ds/tokens.dart';
 import '../../../../ds/widgets/widgets.dart';
 import '../../data/room_message.dart';
 import '../../data/short_ago.dart';
+import '../klipy_message_bubble.dart';
+import '../link_preview/message_body.dart';
+import '../message_translation_view.dart';
 import '../video_message_bubble.dart';
+import '../voice_message_bubble.dart';
 
-/// The emoji a like is. Likes are ordinary reactions, so a heart from the chat
-/// menu counts too.
+/// The emoji a like is. Likes are ordinary reactions, so a heart added any
+/// other way counts too.
 const postLikeEmoji = '❤️';
 
 /// Likes on [message]: how many, and whether [userId] is one of them.
@@ -19,28 +23,46 @@ const postLikeEmoji = '❤️';
   return (count: heart?.userIds.length ?? 0, mine: heart?.by(userId) ?? false);
 }
 
-/// One post in a room's Posts feed: who posted it and when, its photo or
-/// video, then likes, comments and the caption.
+/// The text the app stores on a voice note, video or GIF so older builds show
+/// something. It isn't a caption.
+const _mediaPlaceholders = {'Voice Message', 'Video Message', 'GIF', 'Sticker'};
+
+/// [post]'s caption: its text, unless the text only names its media.
+String captionOf(RoomMessage post) {
+  final text = post.content.trim();
+  final hasMedia =
+      post.imageNote != null ||
+      post.videoNote != null ||
+      post.voiceNote != null ||
+      post.attachment != null;
+  return hasMedia && _mediaPlaceholders.contains(text) ? '' : text;
+}
+
+/// One post in the room's feed, Instagram style: who posted and when, the
+/// post itself, then likes, comments and the caption.
 ///
-/// Tapping the photo, the comment button or "View all comments" opens the
-/// comments. Double-tapping the photo likes it, with a heart over the photo.
-class PostCard extends StatefulWidget {
+/// Tapping the post, the comment button or "View all comments" opens it with
+/// its comments. Double-tapping a photo or text post likes it.
+class PostCard extends StatelessWidget {
   const PostCard({
     super.key,
     required this.post,
     required this.currentUserId,
     required this.onToggleLike,
-    required this.onOpenComments,
+    required this.onOpen,
     this.isPinned = false,
     this.highlighted = false,
     this.onMore,
     this.onPressAuthor,
+    this.onRemoveFailed,
   });
 
   final RoomMessage post;
   final String currentUserId;
   final VoidCallback onToggleLike;
-  final VoidCallback onOpenComments;
+
+  /// Opens the post with its comments.
+  final VoidCallback onOpen;
   final bool isPinned;
 
   /// Flashed after a jump from the pinned banner.
@@ -50,93 +72,76 @@ class PostCard extends StatefulWidget {
   final VoidCallback? onMore;
   final ValueChanged<MessageAuthor>? onPressAuthor;
 
-  @override
-  State<PostCard> createState() => _PostCardState();
-}
-
-class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin {
-  late final _burst = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
-  bool _captionOpen = false;
-
-  @override
-  void dispose() {
-    _burst.dispose();
-    super.dispose();
-  }
-
-  void _doubleTapLike() {
-    if (!likesOf(widget.post, widget.currentUserId).mine) widget.onToggleLike();
-    if (!MediaQuery.disableAnimationsOf(context)) _burst.forward(from: 0);
-  }
+  /// "Remove" on our post the server refused.
+  final VoidCallback? onRemoveFailed;
 
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
-    final post = widget.post;
-    final author = post.author;
-    final name = author?.displayName ?? 'Admin';
-    final likes = likesOf(post, widget.currentUserId);
+    final likes = likesOf(post, currentUserId);
     final comments = post.replyCount;
+    final caption = captionOf(post);
+    final name = post.author?.displayName ?? 'User';
+    final isTextPost = PostBody.isTextOnly(post);
+    final failed = post.sendError;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       margin: const EdgeInsets.only(bottom: ChummeSpace.s2),
       decoration: BoxDecoration(
-        color: widget.highlighted ? c.brandPrimary.withValues(alpha: 0.10) : c.surfaceCard,
+        color: highlighted ? c.brandPrimary.withValues(alpha: 0.10) : c.surfaceCard,
         border: Border.symmetric(horizontal: BorderSide(color: c.hairlineFaint)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _Header(
-            author: author,
-            name: name,
-            when: shortAgo(post.createdAt),
-            isPinned: widget.isPinned,
-            onMore: widget.onMore,
-            onPressAuthor: widget.onPressAuthor,
-          ),
-          if (post.imageNote case final image?)
-            GestureDetector(
-              onTap: widget.onOpenComments,
-              onDoubleTap: _doubleTapLike,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  _PostImage(postId: post.id, note: image),
-                  _HeartBurst(animation: _burst),
-                ],
-              ),
-            )
-          else if (post.videoNote case final video?)
-            VideoMessageBubble(messageId: post.id, note: video, isOwn: false, fullWidth: true),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(ChummeSpace.s1, ChummeSpace.s1, ChummeSpace.s3, 0),
-            child: Row(
-              children: [
-                _ActionButton(
-                  icon: likes.mine ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
-                  color: likes.mine ? c.brandPrimary : c.textPrimary,
-                  label: likes.mine ? 'Unlike' : 'Like',
-                  count: likes.count,
-                  onPressed: widget.onToggleLike,
-                ),
-                _ActionButton(
-                  icon: PhosphorIconsRegular.chatCircle,
-                  color: c.textPrimary,
-                  label: 'Comments',
-                  count: comments,
-                  onPressed: widget.onOpenComments,
-                ),
-              ],
+      child: Opacity(
+        opacity: post.isPending ? 0.6 : 1,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PostHeader(
+              post: post,
+              isPinned: isPinned,
+              onMore: onMore,
+              onPressAuthor: onPressAuthor,
             ),
-          ),
-          if (post.content.trim().isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
-              child: GestureDetector(
-                onTap: () => setState(() => _captionOpen = !_captionOpen),
+            PostBody(
+              post: post,
+              currentUserId: currentUserId,
+              onTap: onOpen,
+              onDoubleTap: onToggleLike,
+            ),
+            if (failed != null)
+              _NotSent(reason: failed, onRemove: onRemoveFailed)
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  ChummeSpace.s1,
+                  ChummeSpace.s1,
+                  ChummeSpace.s3,
+                  0,
+                ),
+                child: Row(
+                  children: [
+                    PostActionButton(
+                      icon: likes.mine ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
+                      color: likes.mine ? c.brandPrimary : c.textPrimary,
+                      label: likes.mine ? 'Unlike' : 'Like',
+                      count: likes.count,
+                      onPressed: post.isLocal ? null : onToggleLike,
+                    ),
+                    PostActionButton(
+                      icon: PhosphorIconsRegular.chatCircle,
+                      color: c.textPrimary,
+                      label: 'Comments',
+                      count: comments,
+                      onPressed: post.isLocal ? null : onOpen,
+                    ),
+                  ],
+                ),
+              ),
+            if (caption.isNotEmpty && !isTextPost)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
                 child: Text.rich(
                   TextSpan(
                     children: [
@@ -144,60 +149,70 @@ class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin
                         text: '$name ',
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      TextSpan(text: post.content.trim()),
+                      TextSpan(text: caption),
                     ],
                   ),
-                  maxLines: _captionOpen ? null : 3,
-                  overflow: _captionOpen ? null : TextOverflow.ellipsis,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                   style: t.bodyMedium?.copyWith(color: c.textPrimary, height: 1.35),
                 ),
               ),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              ChummeSpace.s4,
-              ChummeSpace.s1,
-              ChummeSpace.s4,
-              ChummeSpace.s3,
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: InkWell(
-                onTap: widget.onOpenComments,
-                borderRadius: BorderRadius.circular(ChummeRadius.sm),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: ChummeSpace.s1),
-                  child: Text(
-                    comments == 0
-                        ? 'Add a comment...'
-                        : comments == 1
-                        ? 'View 1 comment'
-                        : 'View all ${groupedCount(comments)} comments',
-                    style: t.bodySmall?.copyWith(fontSize: ChummeType.bodySm, color: c.textMuted),
+            // Someone else's words, in the language picked in the room header.
+            if (caption.isNotEmpty && !post.isFrom(currentUserId))
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3),
+                child: MessageTranslationView(message: post),
+              ),
+            if (!post.isLocal)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  ChummeSpace.s4,
+                  ChummeSpace.s1,
+                  ChummeSpace.s4,
+                  ChummeSpace.s3,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: InkWell(
+                    onTap: onOpen,
+                    borderRadius: BorderRadius.circular(ChummeRadius.sm),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: ChummeSpace.s1),
+                      child: Text(
+                        comments == 0
+                            ? 'Add a comment...'
+                            : comments == 1
+                            ? 'View 1 comment'
+                            : 'View all ${groupedCount(comments)} comments',
+                        style: t.bodySmall?.copyWith(
+                          fontSize: ChummeType.bodySm,
+                          color: c.textMuted,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ),
-        ],
+              )
+            else
+              const SizedBox(height: ChummeSpace.s3),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.author,
-    required this.name,
-    required this.when,
-    required this.isPinned,
+/// Who posted, when, and whether it's pinned; the ⋯ menu on the right.
+class PostHeader extends StatelessWidget {
+  const PostHeader({
+    super.key,
+    required this.post,
+    this.isPinned = false,
     this.onMore,
     this.onPressAuthor,
   });
 
-  final MessageAuthor? author;
-  final String name;
-  final String when;
+  final RoomMessage post;
   final bool isPinned;
   final VoidCallback? onMore;
   final ValueChanged<MessageAuthor>? onPressAuthor;
@@ -206,7 +221,9 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
-    final author = this.author;
+    final author = post.author;
+    final name = author?.displayName ?? 'User';
+    final when = post.isPending ? 'Posting...' : shortAgo(post.createdAt);
     final pressAuthor = onPressAuthor;
     final who = Row(
       mainAxisSize: MainAxisSize.min,
@@ -275,6 +292,167 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// The post itself: a photo, a video, a voice note, a GIF, or, for a post
+/// that's only words, the words, large.
+///
+/// [onTap] opens the post; [onDoubleTap] likes it, with a heart over it, on
+/// a photo or text post. Video and voice keep their own taps for playback.
+class PostBody extends StatefulWidget {
+  const PostBody({
+    super.key,
+    required this.post,
+    required this.currentUserId,
+    this.onTap,
+    this.onDoubleTap,
+    this.maxMediaHeight,
+  });
+
+  final RoomMessage post;
+  final String currentUserId;
+  final VoidCallback? onTap;
+  final VoidCallback? onDoubleTap;
+
+  /// Caps a tall photo or video, as on the post's own page.
+  final double? maxMediaHeight;
+
+  /// A post with nothing but its text.
+  static bool isTextOnly(RoomMessage post) =>
+      post.imageNote == null &&
+      post.videoNote == null &&
+      post.voiceNote == null &&
+      post.attachment == null;
+
+  @override
+  State<PostBody> createState() => _PostBodyState();
+}
+
+class _PostBodyState extends State<PostBody> with SingleTickerProviderStateMixin {
+  late final _burst = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+
+  @override
+  void dispose() {
+    _burst.dispose();
+    super.dispose();
+  }
+
+  void _doubleTap() {
+    final like = widget.onDoubleTap;
+    if (like == null || widget.post.isLocal) return;
+    if (!likesOf(widget.post, widget.currentUserId).mine) like();
+    if (!MediaQuery.disableAnimationsOf(context)) _burst.forward(from: 0);
+  }
+
+  Widget _tappable(Widget child) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: widget.onTap,
+    onDoubleTap: widget.onDoubleTap == null ? null : _doubleTap,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        child,
+        _HeartBurst(animation: _burst),
+      ],
+    ),
+  );
+
+  Widget _capped(Widget child) {
+    final max = widget.maxMediaHeight;
+    return max == null
+        ? child
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: max),
+            child: child,
+          );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.chumme.colors;
+    final post = widget.post;
+
+    if (post.imageNote case final image?) {
+      return _tappable(_capped(_PostImage(postId: post.id, note: image)));
+    }
+    if (post.videoNote case final video?) {
+      return _capped(
+        VideoMessageBubble(messageId: post.id, note: video, isOwn: false, fullWidth: true),
+      );
+    }
+    if (post.attachment case final gif?) {
+      return _tappable(
+        ColoredBox(
+          color: c.bgCanvas,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: ChummeSpace.s4),
+            child: Center(child: KlipyMessageBubble(item: gif)),
+          ),
+        ),
+      );
+    }
+    if (post.voiceNote case final voice?) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: VoiceMessageBubble(messageId: post.id, note: voice, isOwn: false),
+        ),
+      );
+    }
+    return _tappable(_TextPost(post: post));
+  }
+}
+
+/// Words with nothing else: short ones large on the brand colour, the way a
+/// text post reads in a feed; long ones as plain readable text.
+class _TextPost extends StatelessWidget {
+  const _TextPost({required this.post});
+
+  final RoomMessage post;
+
+  static const _shortLength = 140;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.chumme.colors;
+    final t = Theme.of(context).textTheme;
+    final text = post.content.trim();
+    if (text.length > _shortLength) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
+        child: MessageBody(
+          messageId: post.id,
+          content: text,
+          isOwn: false,
+          style: t.bodyLarge?.copyWith(color: c.textPrimary, height: 1.4),
+        ),
+      );
+    }
+    return Container(
+      constraints: const BoxConstraints(minHeight: 180),
+      margin: const EdgeInsets.symmetric(horizontal: ChummeSpace.s3),
+      padding: const EdgeInsets.all(ChummeSpace.s6),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(ChummeRadius.md),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [c.brandIconGradStart, c.brandIconGradEnd],
+        ),
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: t.titleLarge?.copyWith(
+          color: ChummePalette.white,
+          fontWeight: FontWeight.w600,
+          height: 1.3,
+        ),
+      ),
+    );
+  }
+}
+
 /// The photo, at its own shape when known, held between 4:5 and 1.91:1 like
 /// a feed photo. Cached by post, since the signed link changes every hour.
 class _PostImage extends StatelessWidget {
@@ -294,7 +472,7 @@ class _PostImage extends StatelessWidget {
     final ratio = (note.aspectRatio ?? 1).clamp(0.8, 1.91);
     return Semantics(
       image: true,
-      label: 'Post photo',
+      label: 'Photo',
       child: AspectRatio(
         aspectRatio: ratio,
         child: url == null
@@ -315,7 +493,7 @@ class _PostImage extends StatelessWidget {
   }
 }
 
-/// The heart that pops over a photo on a double-tap like.
+/// The heart that pops over a post on a double-tap like.
 class _HeartBurst extends StatelessWidget {
   const _HeartBurst({required this.animation});
 
@@ -340,7 +518,7 @@ class _HeartBurst extends StatelessWidget {
                 PhosphorIconsFill.heart,
                 size: 96,
                 color: ChummePalette.white,
-                shadows: [Shadow(blurRadius: 24, color: Color(0x66000000))],
+                shadows: [Shadow(blurRadius: 24, color: ChummePalette.shadow40)],
               ),
             ),
           );
@@ -350,8 +528,10 @@ class _HeartBurst extends StatelessWidget {
   }
 }
 
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
+/// A heart or comment button with its count.
+class PostActionButton extends StatelessWidget {
+  const PostActionButton({
+    super.key,
     required this.icon,
     required this.color,
     required this.label,
@@ -363,7 +543,7 @@ class _ActionButton extends StatelessWidget {
   final Color color;
   final String label;
   final int count;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -390,6 +570,34 @@ class _ActionButton extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _NotSent extends StatelessWidget {
+  const _NotSent({required this.reason, this.onRemove});
+
+  final String reason;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(ChummeSpace.s4, ChummeSpace.s2, ChummeSpace.s2, 0),
+      child: Row(
+        children: [
+          const Icon(PhosphorIconsRegular.warningCircle, size: 16, color: ChummePalette.coral400),
+          const SizedBox(width: ChummeSpace.s2),
+          Expanded(
+            child: Text(
+              'Not posted: $reason',
+              style: t.bodySmall?.copyWith(color: ChummePalette.coral400),
+            ),
+          ),
+          if (onRemove != null) TextButton(onPressed: onRemove, child: const Text('Remove')),
+        ],
       ),
     );
   }

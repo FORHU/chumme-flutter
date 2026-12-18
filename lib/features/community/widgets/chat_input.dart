@@ -40,7 +40,15 @@ class ChatInput extends ConsumerStatefulWidget {
     this.replyingTo,
     this.onCancelReply,
     this.onSendKlipy,
+    this.onPickPhoto,
+    this.hintText = 'Message...',
   });
+
+  /// The photo button, for a Community Admin. Null hides it.
+  final VoidCallback? onPickPhoto;
+
+  /// The empty box's placeholder once the room is joined.
+  final String hintText;
 
   final bool isJoined;
 
@@ -270,6 +278,19 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
+                    if (widget.onPickPhoto case final pickPhoto?)
+                      SizedBox.square(
+                        dimension: 48,
+                        child: IconButton(
+                          tooltip: 'Share a photo',
+                          onPressed: widget.isJoined && !_isUploading && !recording.isActive
+                              ? pickPhoto
+                              : null,
+                          color: c.textPrimary.withValues(alpha: 0.5),
+                          disabledColor: c.textPrimary.withValues(alpha: 0.2),
+                          icon: const Icon(PhosphorIconsRegular.image, size: 22),
+                        ),
+                      ),
                     if (widget.isCommunityAdmin)
                       SizedBox.square(
                         dimension: 48,
@@ -315,7 +336,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                         textCapitalization: TextCapitalization.sentences,
                         style: t.bodyLarge?.copyWith(fontSize: ChummeType.subtitle),
                         decoration: InputDecoration(
-                          hintText: widget.isJoined ? 'Message...' : 'Joining room...',
+                          hintText: widget.isJoined ? widget.hintText : 'Joining room...',
                           filled: false,
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,

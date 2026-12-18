@@ -412,74 +412,74 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
         : 'Play video message, ${_format(duration)}';
 
     final media = Stack(
-                fit: StackFit.expand,
-                children: [
-                  Semantics(
-                    button: canPlay,
-                    label: label,
-                    excludeSemantics: true,
-                    onTap: canPlay ? _toggle : null,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: canPlay ? _onTap : null,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (_controller case final controller?) _CoverVideo(controller),
-                          if (widget.note.posterUrl case final poster? when !_started && !_failed)
-                            Image.network(
-                              poster,
-                              fit: BoxFit.cover,
-                              gaplessPlayback: true,
-                              excludeFromSemantics: true,
-                              // A poster that won't load leaves the plain black
-                              // box, which still plays on tap. Its link may
-                              // have run out; the room fetches new ones.
-                              errorBuilder: (_, _, _) {
-                                _reportDeadLink(poster);
-                                return const SizedBox.shrink();
-                              },
-                            ),
-                          _centerOverlay(context, atEnd: atEnd),
-                          if (!_loading && !_failed)
-                            Positioned(
-                              right: 8,
-                              bottom: 8,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: ChummePalette.black.withValues(alpha: 0.65),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  _format(duration),
-                                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: ChummePalette.white,
-                                    letterSpacing: 0,
-                                    fontFeatures: const [FontFeature.tabularFigures()],
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+      fit: StackFit.expand,
+      children: [
+        Semantics(
+          button: canPlay,
+          label: label,
+          excludeSemantics: true,
+          onTap: canPlay ? _toggle : null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: canPlay ? _onTap : null,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (_controller case final controller?) _CoverVideo(controller),
+                if (widget.note.posterUrl case final poster? when !_started && !_failed)
+                  Image.network(
+                    poster,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    excludeFromSemantics: true,
+                    // A poster that won't load leaves the plain black
+                    // box, which still plays on tap. Its link may
+                    // have run out; the room fetches new ones.
+                    errorBuilder: (_, _, _) {
+                      _reportDeadLink(poster);
+                      return const SizedBox.shrink();
+                    },
                   ),
-                  if (_controller != null && !_failed)
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      child: FadingControls(
-                        visible: controlsVisible,
-                        child: VideoOverlayButton(
-                          icon: PhosphorIconsBold.cornersOut,
-                          label: 'Full screen',
-                          onPressed: _openFullscreen,
+                _centerOverlay(context, atEnd: atEnd),
+                if (!_loading && !_failed)
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: ChummePalette.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        _format(duration),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: ChummePalette.white,
+                          letterSpacing: 0,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
-                ],
-              );
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (_controller != null && !_failed)
+          Positioned(
+            top: 0,
+            right: 0,
+            child: FadingControls(
+              visible: controlsVisible,
+              child: VideoOverlayButton(
+                icon: PhosphorIconsBold.cornersOut,
+                label: 'Full screen',
+                onPressed: _openFullscreen,
+              ),
+            ),
+          ),
+      ],
+    );
 
     if (widget.fullWidth) {
       return ViewportVisibility(
@@ -520,10 +520,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
                 color: (widget.isOwn ? c.brandPrimary : c.hairlineLight).withValues(alpha: 0.5),
               ),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(ChummeRadius.md),
-              child: media,
-            ),
+            child: ClipRRect(borderRadius: BorderRadius.circular(ChummeRadius.md), child: media),
           ),
         ),
       ),

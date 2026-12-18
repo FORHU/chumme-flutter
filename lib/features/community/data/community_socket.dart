@@ -70,6 +70,7 @@ abstract final class CommunityEvents {
   /// `{room_id, pins: [message]}`, newest pin first, to the whole room after
   /// any pin or unpin.
   static const roomPinsUpdated = 'room_pins_updated';
+
   /// `{room_id, messageId, reactions: [{emoji, count, userIds}]}`, to the
   /// whole room after anyone's toggle.
   static const messageReactionUpdated = 'message_reaction_updated';
@@ -230,7 +231,6 @@ class CommunityRoomSocket {
     int? duration,
     List<double>? waveform,
     Json? attachment,
-    bool isPost = false,
     String? imageMessageId,
     int? imageWidth,
     int? imageHeight,
@@ -245,7 +245,6 @@ class CommunityRoomSocket {
       'duration': ?duration,
       'waveform': ?waveform,
       'attachment': ?attachment,
-      if (isPost) 'isPost': true,
       'imageMessageId': ?imageMessageId,
       'imageWidth': ?imageWidth,
       'imageHeight': ?imageHeight,

@@ -16,7 +16,6 @@ import 'package:dio/dio.dart';
 class FakeRepository extends CommunityRepository {
   FakeRepository() : super(Dio());
 
-  List<RoomMessage> posts = [];
   List<RoomMessage> pins = [];
 
   @override
@@ -70,9 +69,7 @@ class FakeRepository extends CommunityRepository {
     int page = 0,
     int limit = 50,
     String? parentMessageId,
-    RoomMessageKind? kind,
   }) {
-    if (kind == RoomMessageKind.posts) return Future.value(posts);
     calls.add('messages $roomId');
     return history.future;
   }

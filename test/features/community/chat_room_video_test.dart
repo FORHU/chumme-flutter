@@ -10,7 +10,6 @@ import 'package:chumme/core/files/file_upload_repository.dart';
 import 'package:chumme/features/community/data/chat_limits.dart';
 import 'package:chumme/features/community/data/community_repository.dart';
 import 'package:chumme/features/community/data/community_socket.dart';
-import 'package:chumme/features/community/data/room_message.dart';
 import 'package:chumme/features/community/providers/chat_room_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -150,15 +149,11 @@ void main() {
     });
   });
 
-  test('a pending reply is used, and cleared', () async {
-    final parent = RoomMessage(id: 'p1', content: 'hi', createdAt: DateTime(2026), authorId: 'u2');
-    controller().startReply(parent);
-
+  test('it goes out as a post of its own, not a comment', () async {
     await controller().sendVideo(video);
 
-    expect((socket.emitted.last.$2 as Map)['parentMessageId'], 'p1');
-    expect(state().messages.single.parentMessageId, 'p1');
-    expect(state().replyingTo, isNull);
+    expect((socket.emitted.last.$2 as Map)['parentMessageId'], isNull);
+    expect(state().messages.single.parentMessageId, isNull);
   });
 
   test('a clip over the admin limit is sent, shown at the length the server keeps', () async {

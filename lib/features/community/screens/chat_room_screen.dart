@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/router.dart';
 import '../../../core/auth/auth_session.dart';
+import '../../../core/files/device_files.dart';
 import '../../../ds/chumme_theme.dart';
 import '../../../ds/dialogs.dart';
 import '../../../ds/toast.dart';
@@ -13,32 +14,30 @@ import '../../../ds/widgets/widgets.dart';
 import '../../moderation/data/moderation_models.dart';
 import '../data/chat_languages.dart';
 import '../data/klipy_repository.dart';
+import '../data/room_message.dart';
 import '../providers/chat_language_provider.dart';
 import '../providers/chat_room_controller.dart';
 import '../providers/circle_actions.dart';
 import '../providers/inline_video.dart';
-import '../data/room_message.dart';
-import '../widgets/message_actions.dart';
-import '../widgets/message_jump_controller.dart';
-import '../widgets/pinned_messages_banner.dart';
-import '../widgets/posts/post_card.dart';
-import '../widgets/posts/post_comments_sheet.dart';
-import '../widgets/posts/post_composer_sheet.dart';
-import '../widgets/posts/posts_feed.dart';
 import '../providers/voice_playback.dart';
 import '../providers/voice_recording.dart';
 import '../widgets/chat_input.dart';
-import '../widgets/chat_message_list.dart';
-import '../widgets/chat_message_list_skeleton.dart';
 import '../widgets/language_picker_dialog.dart';
 import '../widgets/live_stream_section.dart';
-import '../widgets/thread_sheet.dart';
+import '../widgets/message_actions.dart';
+import '../widgets/message_jump_controller.dart';
+import '../widgets/pinned_messages_banner.dart';
+import '../widgets/posts/post_sheets.dart';
+import '../widgets/posts/posts_feed.dart';
+import '../widgets/posts/post_card.dart';
+import 'post_detail_page.dart';
 
-/// A Circle chat room: history, live messages, replies and threads, pinned
-/// messages, translation, voice notes (play and record), reporting, and the
-/// composer. Port of RN `app/(tabs)/community/chat-room.tsx`.
+/// A Circle room, Instagram style: everything anyone sends (words, a voice
+/// note, a GIF, the admin's photos and videos) is a post in the room's feed,
+/// newest at the top. Tapping a post opens it with its comments below.
 ///
-/// Also: the room's YouTube live stream on top when it's live, and Leave.
+/// The Community Admin can pin posts to the top for everyone. Also: the
+/// room's YouTube live stream on top when it's live, translation, and Leave.
 class ChatRoomScreen extends ConsumerStatefulWidget {
   const ChatRoomScreen({
     super.key,
@@ -56,7 +55,8 @@ class ChatRoomScreen extends ConsumerStatefulWidget {
   /// The YouTube video streaming in the room, when it's live.
   final String? liveVideoId;
 
-  /// The Circle creator, who gets admin-only media tools.
+  /// The Circle creator, who gets admin-only media tools. The server's own
+  /// answer (`join_room_success`) also counts the room's owner.
   final String communityAdminId;
 
   @override
@@ -64,50 +64,155 @@ class ChatRoomScreen extends ConsumerStatefulWidget {
 }
 
 class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
-  bool _showPosts = true;
-  final _chatJump = MessageJumpController();
-  final _postJump = MessageJumpController();
-  String get roomId => widget.roomId;
-  String get roomName => widget.roomName;
-  String? get circleId => widget.circleId;
-  String? get liveVideoId => widget.liveVideoId;
-  String get communityAdminId => widget.communityAdminId;
+  final _jump = MessageJumpController();
+
+  ChatRoomArgs get _args => (roomId: widget.roomId, roomName: widget.roomName);
+  String get _title => widget.roomName.isEmpty ? 'Room' : widget.roomName;
 
   @override
   void dispose() {
-    _chatJump.dispose();
-    _postJump.dispose();
+    _jump.dispose();
     super.dispose();
   }
 
   /// Leave asks first; on success the Circle lists refresh and the room closes.
-  Future<void> _leave(BuildContext context, WidgetRef ref, String title) async {
+  Future<void> _leave() async {
     final ok = await showChummeConfirm(
       context,
       title: 'Leave Circle',
-      message: 'Are you sure you want to leave $title?',
+      message: 'Are you sure you want to leave $_title?',
       confirmLabel: 'Leave',
       destructive: true,
     );
-    if (!ok || !context.mounted) return;
+    if (!ok || !mounted) return;
     final left = await runCircleAction(
       context,
-      () => ref.read(circleActionsProvider).leaveRoom(roomId),
+      () => ref.read(circleActionsProvider).leaveRoom(widget.roomId),
       failedTitle: 'Couldn’t leave',
       fallbackMessage: 'Could not leave circle.',
     );
-    if (left && context.mounted) context.pop();
+    if (left && mounted) context.pop();
+  }
+
+  ChatRoomController get _controller => ref.read(chatRoomControllerProvider(_args).notifier);
+
+  void _toggleLike(RoomMessage post) {
+    final problem = _controller.toggleReaction(
+      post,
+      postLikeEmoji,
+      onRefused: (reason) {
+        if (mounted) showChummeToast(context, reason);
+      },
+    );
+    if (problem != null) showChummeToast(context, problem);
+  }
+
+  void _viewProfile(MessageAuthor author) =>
+      context.push(Routes.userLocation(author.id, username: author.username));
+
+  void _report(RoomMessage m) => context.push(
+    Routes.reportLocation(
+      targetType: ReportTargetType.message,
+      targetId: m.id,
+      userId: m.author?.id ?? m.authorId,
+      name: m.author?.name,
+      username: m.author?.username,
+      preview: m.preview,
+    ),
+  );
+
+  Future<void> _delete(RoomMessage m) async {
+    await runCircleAction(
+      context,
+      () => _controller.deleteMessage(m),
+      failedTitle: 'Couldn’t delete',
+      fallbackMessage: 'Please try again.',
+    );
+  }
+
+  void _setPinned(RoomMessage post, bool pinned) {
+    final problem = _controller.setPinned(
+      post,
+      pinned,
+      onRefused: (reason) {
+        if (mounted) showChummeToast(context, reason);
+      },
+    );
+    if (problem != null) showChummeToast(context, problem);
+  }
+
+  /// The ⋯ menu on a post, here or on its own page.
+  Future<void> _postOptions(BuildContext context, RoomMessage post) async {
+    final room = ref.read(chatRoomControllerProvider(_args));
+    final me = ref.read(currentUserProvider)?.id ?? '';
+    final isOwn = post.isFrom(me);
+    final action = await showPostOptions(
+      context,
+      isOwn: isOwn,
+      canPin: room.isAdmin,
+      isPinned: room.pins.any((p) => p.id == post.id),
+    );
+    if (!context.mounted) return;
+    switch (action) {
+      case PostAction.pin:
+        _setPinned(post, true);
+      case PostAction.unpin:
+        _setPinned(post, false);
+      case PostAction.viewProfile:
+        if (post.author case final author? when author.id.isNotEmpty) _viewProfile(author);
+      case PostAction.report:
+        _report(post);
+      case PostAction.delete:
+        if (!await confirmDeleteMessage(context) || !context.mounted) return;
+        await _delete(post);
+        // Gone: leave its page, if we're on it.
+        if (context.mounted && Navigator.of(context).canPop() && context != this.context) {
+          Navigator.of(context).pop();
+        }
+      case null:
+        break;
+    }
+  }
+
+  void _open(RoomMessage post) {
+    if (post.isLocal) return;
+    openPost(
+      context,
+      room: _args,
+      post: post,
+      onMore: null,
+      onViewProfile: _viewProfile,
+      onReport: _report,
+      onDelete: _delete,
+    );
+  }
+
+  /// A pinned post: scroll the feed to it.
+  void _onPinTap(RoomMessage post) => _jump.jumpTo(post.id);
+
+  Future<void> _pickPhoto() async {
+    final PickedImage? image;
+    try {
+      image = await ref.read(imagePickerDeviceProvider).pick();
+    } on FormatException catch (e) {
+      if (mounted) showChummeToast(context, e.message);
+      return;
+    }
+    if (image == null || !mounted) return;
+    final caption = await showPhotoPostSheet(context, image);
+    if (caption == null || !mounted) return;
+    final problem = await _controller.sendPhoto(image, caption: caption);
+    if (problem != null && mounted) showChummeToast(context, problem);
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
-    final title = roomName.isEmpty ? 'Chat' : roomName;
 
-    if (roomId.isEmpty) {
+    if (widget.roomId.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        appBar: AppBar(title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis)),
         body: const ChummeStateView(
           icon: PhosphorIconsRegular.warningCircle,
           title: 'Room not found',
@@ -115,184 +220,52 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
       );
     }
 
-    final provider = chatRoomControllerProvider((roomId: roomId, roomName: roomName));
+    final provider = chatRoomControllerProvider(_args);
     final room = ref.watch(provider);
-    ref.listen(provider.select((s) => s.postFailure), (previous, next) {
-      if (next != null) showChummeToast(context, next.reason);
-    });
     final controller = ref.read(provider.notifier);
     final me = ref.watch(currentUserProvider)?.id ?? '';
-    final isCommunityAdmin = room.isAdmin;
+    final isAdmin =
+        room.isAdmin || (widget.communityAdminId.isNotEmpty && me == widget.communityAdminId);
     final online = room.onlineCount;
-    final pins = room.pins;
-    void pin(RoomMessage m, bool value) {
-      final problem = controller.setPinned(
-        m,
-        value,
-        onRefused: (reason) {
-          if (context.mounted) showChummeToast(context, reason);
-        },
-      );
-      if (problem != null) showChummeToast(context, problem);
-    }
 
-    void profile(MessageAuthor author) =>
-        context.push(Routes.userLocation(author.id, username: author.username));
-    void report(RoomMessage m) => context.push(
-      Routes.reportLocation(
-        targetType: ReportTargetType.message,
-        targetId: m.id,
-        userId: m.author?.id ?? m.authorId,
-        name: m.author?.name,
-        username: m.author?.username,
-        preview: m.preview,
-      ),
-    );
-    Future<void> delete(RoomMessage m) async {
-      await runCircleAction(
-        context,
-        () => controller.deleteMessage(m),
-        failedTitle: 'Couldn’t delete message',
-        fallbackMessage: 'Please try again.',
-      );
-    }
-
-    void comments(RoomMessage m) => showPostComments(
-      context,
-      room: (roomId: roomId, roomName: roomName),
-      post: m,
-      onViewProfile: profile,
-      onReport: report,
-      onDelete: delete,
-    );
+    ref.listen(provider.select((s) => s.postFailure), (_, failure) {
+      if (failure != null) showChummeToast(context, failure.reason, title: 'Photo not posted');
+    });
 
     final Widget body;
-    if (_showPosts) {
-      final user = ref.watch(currentUserProvider);
-      body = PostsFeed(
-        posts: room.posts,
-        currentUserId: me,
-        isAdmin: isCommunityAdmin,
-        isLoading: room.isLoadingHistory,
-        error: room.postsError,
-        adminName: user?.displayName,
-        adminAvatar: user?.avatarUrl,
-        pinnedIds: pins.map((p) => p.id).toSet(),
-        jump: _postJump,
-        postUpload: room.postUpload,
-        onCancelUpload: controller.cancelPostUpload,
-        onRefresh: controller.retryPosts,
-        onOpenComments: comments,
-        onViewProfile: profile,
-        onNewPost: () => showPostComposer(context, room: (roomId: roomId, roomName: roomName)),
-        onToggleLike: (m) {
-          final error = controller.toggleReaction(
-            m,
-            postLikeEmoji,
-            onRefused: (reason) {
-              if (context.mounted) showChummeToast(context, reason);
-            },
-          );
-          if (error != null) showChummeToast(context, error);
-        },
-        onMore: (m) async {
-          final action = await showMessageActions(
-            context,
-            message: m,
-            canPin: isCommunityAdmin,
-            isPinned: pins.any((p) => p.id == m.id),
-            canViewProfile: m.author != null,
-            canReport: !m.isFrom(me),
-            canDelete: m.isFrom(me),
-          );
-          if (!context.mounted) return;
-          switch (action) {
-            case MessageAction.pin:
-              pin(m, true);
-            case MessageAction.unpin:
-              pin(m, false);
-            case MessageAction.reply:
-              comments(m);
-            case MessageAction.viewProfile:
-              if (m.author != null) profile(m.author!);
-            case MessageAction.report:
-              report(m);
-            case MessageAction.delete:
-              if (await confirmDeleteMessage(context) && context.mounted) await delete(m);
-            case null:
-              break;
-          }
-        },
-      );
-    } else if (room.messages.isEmpty && room.isLoadingHistory) {
-      body = const ChatMessageListSkeleton();
+    if (room.messages.isEmpty && room.isLoadingHistory) {
+      body = const PostsFeedSkeleton();
     } else if (room.messages.isEmpty && room.historyError != null) {
       body = ChummeStateView(
         icon: PhosphorIconsRegular.warningCircle,
-        title: 'Couldn’t load messages',
+        title: 'Couldn’t load posts',
         subtitle: room.historyError,
-        onRetry: () => ref.read(provider.notifier).retryHistory(),
+        onRetry: controller.retryHistory,
       );
-    } else if (room.messages.isEmpty) {
+    } else if (room.messages.isEmpty && room.postUpload == null) {
       body = const ChummeStateView(
-        icon: PhosphorIconsRegular.chatsCircle,
-        title: 'No messages yet',
-        subtitle: 'Be the first to say something!',
+        icon: PhosphorIconsRegular.imageSquare,
+        title: 'No posts yet',
+        subtitle: 'Anything you send here is posted for the whole room. Be the first!',
       );
     } else {
       body = Column(
         children: [
-          if (room.historyError != null)
-            _HistoryBanner(onRetry: () => ref.read(provider.notifier).retryHistory()),
+          if (room.historyError != null) _HistoryBanner(onRetry: controller.retryHistory),
           Expanded(
-            child: ChatMessageList(
-              messages: room.messages,
+            child: PostsFeed(
+              posts: room.messages,
               currentUserId: me,
-              onReply: controller.startReply,
-              onOpenThread: (parent) => showThreadSheet(
-                context,
-                roomId: roomId,
-                parent: parent,
-                currentUserId: me,
-                onReply: controller.startReply,
-              ),
-              pinned: pins,
-              jump: _chatJump,
-              onPin: isCommunityAdmin ? (m) => pin(m, true) : null,
-              onUnpin: isCommunityAdmin
-                  ? (id) => pin(pins.firstWhere((p) => p.id == id), false)
-                  : null,
-              onViewProfile: (author) =>
-                  context.push(Routes.userLocation(author.id, username: author.username)),
-              onToggleReaction: (m, emoji) {
-                final problem = controller.toggleReaction(
-                  m,
-                  emoji,
-                  onRefused: (reason) {
-                    if (context.mounted) showChummeToast(context, reason);
-                  },
-                );
-                if (problem != null) showChummeToast(context, problem);
-              },
+              pinnedIds: {for (final p in room.pins) p.id},
+              postUpload: room.postUpload,
+              jump: _jump,
+              onRefresh: controller.retryHistory,
+              onToggleLike: _toggleLike,
+              onOpen: _open,
+              onCancelUpload: controller.cancelPhotoUpload,
+              onMore: (post) => _postOptions(context, post),
+              onViewProfile: _viewProfile,
               onRemoveFailed: controller.removeFailed,
-              onReport: (m) => context.push(
-                Routes.reportLocation(
-                  targetType: ReportTargetType.message,
-                  targetId: m.id,
-                  userId: m.author?.id ?? m.authorId,
-                  name: m.author?.name,
-                  username: m.author?.username,
-                  preview: m.preview,
-                ),
-              ),
-              onDelete: (m) async {
-                await runCircleAction(
-                  context,
-                  () => controller.deleteMessage(m),
-                  failedTitle: 'Couldn’t delete message',
-                  fallbackMessage: 'Please try again.',
-                );
-              },
             ),
           ),
         ],
@@ -311,13 +284,13 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
               children: [
                 Flexible(
                   child: Text(
-                    title,
+                    _title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: t.titleMedium,
                   ),
                 ),
-                if (isCommunityAdmin) const _AdminBadge(),
+                if (isAdmin) const _AdminBadge(),
               ],
             ),
             Text(
@@ -327,16 +300,16 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
           ],
         ),
         actions: [
-          if (circleId != null)
+          if (widget.circleId case final circleId?)
             IconButton(
               tooltip: 'Community conversations and events',
-              onPressed: () => context.push(Routes.communityHubLocation(circleId!)),
+              onPressed: () => context.push(Routes.communityHubLocation(circleId)),
               icon: const Icon(Icons.forum_outlined),
             ),
           const _LanguageButton(),
           IconButton(
             tooltip: 'Leave room',
-            onPressed: () => _leave(context, ref, title),
+            onPressed: _leave,
             icon: const Icon(PhosphorIconsRegular.signOut, color: ChummePalette.flame500),
           ),
           const SizedBox(width: ChummeSpace.s1),
@@ -346,65 +319,45 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
         onResume: controller.refreshMediaLinksIfStale,
         child: Column(
           children: [
-            if (liveVideoId case final videoId? when videoId.isNotEmpty)
+            if (widget.liveVideoId case final videoId? when videoId.isNotEmpty)
               LiveStreamSection(videoId: videoId),
             PinnedMessagesBanner(
-              pinned: pins,
+              pinned: room.pins,
               currentUserId: me,
-              onUnpin: isCommunityAdmin ? (m) => pin(m, false) : null,
-              onJump: (m) {
-                setState(() => _showPosts = m.isPost);
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) (m.isPost ? _postJump : _chatJump).jumpTo(m.id);
-                });
-              },
-            ),
-            Row(
-              children: [
-                for (final posts in [true, false])
-                  Expanded(
-                    child: TextButton(
-                      onPressed: () => setState(() => _showPosts = posts),
-                      style: TextButton.styleFrom(
-                        foregroundColor: _showPosts == posts ? c.brandPrimary : c.textMuted,
-                        shape: const RoundedRectangleBorder(),
-                        side: BorderSide(
-                          color: _showPosts == posts ? c.brandPrimary : c.hairlineFaint,
-                        ),
-                      ),
-                      child: Text(posts ? 'Posts' : 'Chat'),
-                    ),
-                  ),
-              ],
+              onJump: _onPinTap,
+              onUnpin: isAdmin
+                  ? (post) async {
+                      if (await confirmUnpin(context)) _setPinned(post, false);
+                    }
+                  : null,
             ),
             Expanded(child: body),
-            if (!_showPosts)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: c.hairlineFaint)),
-                ),
-                // Lift the composer above the system nav bar (3-button / gesture)
-                // when present; a no-op on devices without one.
-                child: SafeArea(
-                  top: false,
-                  child: ChatInput(
-                    isJoined: room.isJoined,
-                    isConnected: room.isConnected,
-                    joinError: room.joinError,
-                    isCommunityAdmin: isCommunityAdmin,
-                    onSend: controller.send,
-                    onSendVoice: controller.sendVoice,
-                    onSendVideo: controller.sendVideo,
-                    videoUpload: room.videoUpload,
-                    onCancelVideoUpload: controller.cancelVideoUpload,
-                    replyingTo: room.replyingTo,
-                    onCancelReply: controller.cancelReply,
-                    onSendKlipy: ref.watch(klipyRepositoryProvider).isEnabled
-                        ? (pick) => controller.sendKlipy(pick.item, query: pick.query)
-                        : null,
-                  ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: c.hairlineFaint)),
+              ),
+              // Lift the composer above the system nav bar (3-button / gesture)
+              // when present; a no-op on devices without one.
+              child: SafeArea(
+                top: false,
+                child: ChatInput(
+                  isJoined: room.isJoined,
+                  isConnected: room.isConnected,
+                  joinError: room.joinError,
+                  isCommunityAdmin: isAdmin,
+                  hintText: 'Share something with the room...',
+                  onSend: controller.send,
+                  onSendVoice: controller.sendVoice,
+                  onSendVideo: controller.sendVideo,
+                  videoUpload: room.videoUpload,
+                  onCancelVideoUpload: controller.cancelVideoUpload,
+                  onPickPhoto: isAdmin && room.postUpload == null ? _pickPhoto : null,
+                  onSendKlipy: ref.watch(klipyRepositoryProvider).isEnabled
+                      ? (pick) => controller.sendKlipy(pick.item, query: pick.query)
+                      : null,
                 ),
               ),
+            ),
           ],
         ),
       ),
@@ -412,7 +365,7 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
   }
 }
 
-/// Marks the Circle creator in the room header.
+/// Marks the Community Admin in the room header.
 class _AdminBadge extends StatelessWidget {
   const _AdminBadge();
 
@@ -555,7 +508,7 @@ class _PauseVoiceWhenHiddenState extends ConsumerState<_PauseVoiceWhenHidden> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// Live messages are showing but the history before them didn't load.
+/// Live posts are showing but the history before them didn't load.
 class _HistoryBanner extends StatelessWidget {
   const _HistoryBanner({required this.onRetry});
 
@@ -572,7 +525,7 @@ class _HistoryBanner extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'Couldn’t load earlier messages',
+                'Couldn’t load earlier posts',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textSecondary),
               ),
             ),

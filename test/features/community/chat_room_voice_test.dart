@@ -4,7 +4,6 @@ import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/core/files/file_upload_repository.dart';
 import 'package:chumme/features/community/data/community_repository.dart';
 import 'package:chumme/features/community/data/community_socket.dart';
-import 'package:chumme/features/community/data/room_message.dart';
 import 'package:chumme/features/community/providers/chat_room_controller.dart';
 import 'package:chumme/features/community/providers/voice_recording.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -103,15 +102,11 @@ void main() {
     expect(messages.single.voiceNote!.audioUrl, 'https://cdn.test/recordings/take.m4a');
   });
 
-  test('a pending reply is used, and cleared', () async {
-    final parent = RoomMessage(id: 'p1', content: 'hi', createdAt: DateTime(2026), authorId: 'u2');
-    controller().startReply(parent);
-
+  test('it goes out as a post of its own, not a comment', () async {
     await controller().sendVoice(take);
 
-    expect((socket.emitted.last.$2 as Map)['parentMessageId'], 'p1');
-    expect(state().messages.single.parentMessageId, 'p1');
-    expect(state().replyingTo, isNull);
+    expect((socket.emitted.last.$2 as Map)['parentMessageId'], isNull);
+    expect(state().messages.single.parentMessageId, isNull);
   });
 
   test('a failed upload sends nothing and says why', () async {

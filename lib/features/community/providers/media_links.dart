@@ -7,9 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// A bubble whose media wouldn't load bumps this; the open room hears it and,
 /// if its links could have gone stale, fetches them again. See
 /// `ChatRoomController.refreshMediaLinks`.
-final mediaLinkFailuresProvider = NotifierProvider<MediaLinkFailures, int>(
-  MediaLinkFailures.new,
-);
+final mediaLinkFailuresProvider = NotifierProvider<MediaLinkFailures, int>(MediaLinkFailures.new);
 
 class MediaLinkFailures extends Notifier<int> {
   @override

@@ -18,15 +18,13 @@ import 'package:chumme/features/community/providers/chat_language_provider.dart'
 import 'package:chumme/features/community/providers/voice_playback.dart';
 import 'package:chumme/features/community/providers/voice_recording.dart';
 import 'package:chumme/features/community/screens/chat_room_screen.dart';
-import 'package:chumme/features/community/widgets/chat_message_list_skeleton.dart';
-import 'package:chumme/features/community/widgets/emoji_reaction_picker.dart';
 import 'package:chumme/features/community/widgets/klipy_message_bubble.dart';
+import 'package:chumme/features/community/widgets/posts/posts_feed.dart';
 import 'package:chumme/features/community/widgets/video_message_bubble.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../support/fake_http.dart';
@@ -97,10 +95,9 @@ void main() {
     ),
   );
 
+  /// Opens the room. Everything in it is the feed: there are no tabs.
   Future<void> pumpChat(WidgetTester tester, Widget widget) async {
     await tester.pumpWidget(widget);
-    await tester.tap(find.widgetWithText(TextButton, 'Chat'));
-    await tester.pump();
   }
 
   /// Opens the room with [history] loaded and the join acked.
@@ -143,70 +140,22 @@ void main() {
   Finder sendButton() =>
       find.ancestor(of: find.byTooltip('Send message'), matching: find.byType(IconButton));
 
-  testWidgets('room opens on owner posts and tapping a post opens comments', (tester) async {
-    final post = RoomMessage(
-      id: 'p1',
-      content: 'Tour update',
-      createdAt: DateTime(2026),
-      isPost: true,
-      author: jiwoo,
-      authorId: 'u2',
-      replyCount: 1,
-    );
-    final repo = FakeRepository()
-      ..history.complete([])
-      ..posts = [post];
-    repo.onThread = (_) async => [fromJiwoo('c1', 'See you there')];
-    await tester.pumpWidget(app(repo: repo, socket: FakeRoomSocket(connected: true)));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Tour update', findRichText: true), findsOneWidget);
-    expect(find.byTooltip('Send message'), findsNothing);
-    await tester.tap(find.text('View 1 comment'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('See you there', findRichText: true), findsOneWidget);
-    expect(find.text('Comments'), findsOneWidget);
-    expect(repo.calls, contains('thread p1'));
-  });
+  /// Text on screen, plain or rich (text posts and captions are rich).
+  Finder seen(String text) => find.textContaining(text, findRichText: true);
 
-  testWidgets('member cannot pin a chat message', (tester) async {
-    await openRoom(tester, [fromJiwoo('a', 'Hello')]);
-    await tester.longPress(find.text('Hello'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pin'), findsNothing);
-  });
-
-  testWidgets('owner can publish a caption from the feed', (tester) async {
-    final repo = FakeRepository()..history.complete([]);
-    final socket = FakeRoomSocket(connected: true);
-    await tester.pumpWidget(app(repo: repo, socket: socket));
-    await tester.pumpAndSettle();
-    socket.fire('join_room_success', {
-      'room_id': 'r1',
-      'mediaLimits': {'isAdmin': true},
-    });
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Create post'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Doors open at 7');
-    await tester.tap(find.text('Share'));
-    await tester.pump();
-    expect(socket.emitted.last.$1, 'send_message_to_room');
-    expect((socket.emitted.last.$2 as Map)['isPost'], isTrue);
-  });
-
-  testWidgets('shows history, then sends once the room is joined', (tester) async {
+  testWidgets('shows history as posts, then posts once the room is joined', (tester) async {
     final repo = FakeRepository();
     final socket = FakeRoomSocket(connected: true);
 
-    await pumpChat(tester, app(repo: repo, socket: socket));
-    expect(find.byType(ChatMessageListSkeleton), findsOneWidget);
+    await tester.pumpWidget(app(repo: repo, socket: socket));
+    expect(find.byType(PostsFeedSkeleton), findsOneWidget);
     expect(find.text('Connecting...'), findsOneWidget);
 
     repo.history.complete([fromJiwoo('a', 'annyeong')]);
     await tester.pumpAndSettle();
-    expect(find.text('annyeong'), findsOneWidget);
+    expect(seen('annyeong'), findsOneWidget);
     expect(find.text('jiwoo'), findsOneWidget);
-    expect(find.text('09:05'), findsOneWidget);
+    expect(find.text('Add a comment...'), findsOneWidget);
     // Connected, but the server hasn't acked the join yet.
     expect(find.text('Joining room… messages can’t be sent yet'), findsOneWidget);
 
@@ -225,111 +174,260 @@ void main() {
 
     await tester.tap(sendButton());
     await tester.pumpAndSettle();
-    expect(find.text('hello'), findsOneWidget);
+    expect(seen('hello'), findsOneWidget, reason: 'what you type is a post');
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
-    expect(socket.emitted.last.$1, 'send_message_to_room');
+    final sent = socket.emitted.last;
+    expect(sent.$1, 'send_message_to_room');
+    expect((sent.$2! as Map)['parentMessageId'], isNull);
   });
 
   testWidgets('empty room', (tester) async {
     final repo = FakeRepository()..history.complete([]);
-    await pumpChat(tester, app(repo: repo, socket: FakeRoomSocket(), online: false, roomName: ''));
+    await tester.pumpWidget(app(repo: repo, socket: FakeRoomSocket(), online: false, roomName: ''));
     await tester.pumpAndSettle();
-    expect(find.text('No messages yet'), findsOneWidget);
-    expect(find.text('Chat'), findsNWidgets(2));
+    expect(find.text('No posts yet'), findsOneWidget);
+    expect(find.text('Room'), findsOneWidget);
     expect(find.text('No internet connection — messages can’t be sent'), findsOneWidget);
   });
 
-  testWidgets('long-press, Reply, and the next send quotes the message', (tester) async {
-    final (_, socket) = await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
+  group('a post and its comments', () {
+    testWidgets('tapping a post opens it with its comments below', (tester) async {
+      final (repo, _) = await openRoom(tester, [fromJiwoo('p1', 'Tour update', replies: 1)]);
+      repo.onThread = (_) async => [
+        RoomMessage(
+          id: 'c1',
+          content: 'See you there',
+          createdAt: DateTime(2026),
+          author: const MessageAuthor(id: 'u3', username: 'mina'),
+          authorId: 'u3',
+        ),
+      ];
 
-    await tester.longPress(find.text('annyeong'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Reply'));
-    await tester.pumpAndSettle();
-    expect(find.text('Replying to jiwoo'), findsOneWidget);
+      await tester.tap(find.text('View 1 comment'));
+      await tester.pumpAndSettle();
 
-    // Backing out of a reply.
-    await tester.tap(find.byTooltip('Cancel reply'));
-    await tester.pump();
-    expect(find.text('Replying to jiwoo'), findsNothing);
+      expect(find.text('Post'), findsOneWidget);
+      expect(repo.calls, contains('thread p1'));
+      expect(seen('See you there'), findsOneWidget);
+      expect(find.text('Add a comment for jiwoo...'), findsOneWidget);
+      // Instagram's quick emoji row.
+      expect(find.bySemanticsLabel('Add 🔥'), findsOneWidget);
+    });
 
-    await tester.longPress(find.text('annyeong'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Reply'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'hi!');
-    await tester.pump();
-    await tester.tap(sendButton());
-    await tester.pumpAndSettle();
+    testWidgets('a comment goes out under its post; Reply mentions the commenter', (tester) async {
+      final (repo, socket) = await openRoom(tester, [fromJiwoo('p1', 'Tour update', replies: 1)]);
+      repo.onThread = (_) async => [
+        RoomMessage(
+          id: 'c1',
+          content: 'See you there',
+          createdAt: DateTime(2026),
+          author: const MessageAuthor(id: 'u3', username: 'mina'),
+          authorId: 'u3',
+        ),
+      ];
+      await tester.tap(find.text('View 1 comment'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Replying to jiwoo'), findsNothing);
-    expect((socket.emitted.last.$2! as Map)['parentMessageId'], 'a');
-    // The new bubble quotes the original.
-    expect(find.text('annyeong'), findsNWidgets(2));
+      await tester.tap(find.text('Reply'));
+      await tester.pump();
+      final field = find.byType(TextField);
+      expect(tester.widget<TextField>(field).controller!.text, '@mina ');
+
+      await tester.enterText(field, '@mina same!');
+      await tester.tap(find.byTooltip('Post comment'));
+      await tester.pumpAndSettle();
+
+      final sent = socket.emitted.lastWhere((e) => e.$1 == 'send_message_to_room').$2! as Map;
+      expect(sent['parentMessageId'], 'p1');
+      expect(sent['message'], '@mina same!');
+      expect(seen('@mina same!'), findsOneWidget);
+    });
+
+    testWidgets('a live comment counts on the post without joining the feed', (tester) async {
+      final (_, socket) = await openRoom(tester, [fromJiwoo('p1', 'Tour update')]);
+      socket.fire('send_message_to_room', {
+        'id': 'c9',
+        'room_id': 'r1',
+        'content': 'first!',
+        'authorId': 'u3',
+        'parentMessageId': 'p1',
+      });
+      await tester.pump();
+      expect(find.text('View 1 comment'), findsOneWidget);
+      expect(seen('first!'), findsNothing);
+    });
   });
 
-  group('reactions', () {
-    setUp(() => SharedPreferences.setMockInitialValues({}));
-
+  group('likes', () {
     Map<Object?, Object?> lastReaction(FakeRoomSocket socket) =>
         socket.emitted.lastWhere((e) => e.$1 == 'toggle_message_reaction').$2! as Map;
 
-    testWidgets('a quick reaction shows as a chip, and tapping the chip takes it off', (
-      tester,
-    ) async {
+    testWidgets('the heart likes a post, and tapping it again takes the like off', (tester) async {
       final (_, socket) = await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
 
-      await tester.longPress(find.text('annyeong'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('React with 🔥'));
-      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Like'));
+      await tester.pump();
+      expect(lastReaction(socket), {'room_id': 'r1', 'messageId': 'a', 'emoji': '❤️'});
+      expect(find.bySemanticsLabel('Unlike, 1'), findsOneWidget);
 
-      expect(lastReaction(socket), {'room_id': 'r1', 'messageId': 'a', 'emoji': '🔥'});
-      final chip = find.bySemanticsLabel(RegExp(r'^🔥 1 person, including you'));
-      expect(chip, findsOneWidget);
-
-      await tester.tap(chip);
-      await tester.pumpAndSettle();
-      expect(chip, findsNothing);
+      await tester.tap(find.bySemanticsLabel('Unlike, 1'));
+      await tester.pump();
+      expect(find.bySemanticsLabel('Like'), findsOneWidget);
       expect(socket.emitted.where((e) => e.$1 == 'toggle_message_reaction'), hasLength(2));
     });
+  });
 
-    testWidgets('+ opens the full picker; the emoji picked becomes the reaction', (tester) async {
-      final (_, socket) = await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
-
-      await tester.longPress(find.text('annyeong'));
+  group('post options', () {
+    Future<void> openOptions(WidgetTester tester, int index) async {
+      await tester.tap(find.byTooltip('Post options').at(index));
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('More reactions'));
-      await tester.pumpAndSettle();
+    }
 
-      expect(find.byType(EmojiReactionPicker), findsOneWidget);
-      expect(find.text('Reply'), findsNothing, reason: 'the menu closes first');
-      // Opens on recents, which are empty on a fresh install.
-      expect(find.text('Emojis you react with show up here'), findsOneWidget);
+    testWidgets('someone else’s post offers Report and their profile; yours offers Delete', (
+      tester,
+    ) async {
+      await openRoom(tester, [
+        fromJiwoo('a', 'buy followers'),
+        RoomMessage(id: 'b', content: 'my own words', createdAt: DateTime(2026), authorId: 'me'),
+      ]);
 
-      await tester.tap(find.byIcon(Icons.tag_faces));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('😀').first);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(EmojiReactionPicker), findsNothing);
-      expect(lastReaction(socket)['emoji'], '😀');
-      expect(find.bySemanticsLabel(RegExp(r'^😀 1 person, including you')), findsOneWidget);
-    });
-
-    testWidgets('closing the picker reacts with nothing', (tester) async {
-      final (_, socket) = await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
-
-      await tester.longPress(find.text('annyeong'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('More reactions'));
-      await tester.pumpAndSettle();
+      // Newest first: ours, then jiwoo's.
+      await openOptions(tester, 0);
+      expect(find.text('Report'), findsNothing);
+      expect(find.text('View profile'), findsNothing);
+      expect(find.text('Delete'), findsOneWidget);
+      expect(find.text('Pin to top'), findsNothing, reason: 'members can’t pin');
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
 
-      expect(find.byType(EmojiReactionPicker), findsNothing);
-      expect(socket.emitted.where((e) => e.$1 == 'toggle_message_reaction'), isEmpty);
+      await openOptions(tester, 1);
+      expect(find.text('View profile'), findsOneWidget);
+      expect(find.text('Delete'), findsNothing);
+      await tester.tap(find.text('Report'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'opened /report?targetType=message&targetId=a&userId=u2&username=jiwoo'
+          '&preview=buy+followers',
+        ),
+        findsOneWidget,
+      );
     });
+
+    testWidgets('deleting your own post asks first, then removes it', (tester) async {
+      final (repo, _) = await openRoom(tester, [
+        RoomMessage(id: 'a', content: 'my own words', createdAt: DateTime(2026), authorId: 'me'),
+      ]);
+
+      await openOptions(tester, 0);
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete message?'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(seen('my own words'), findsOneWidget);
+      expect(repo.calls.where((c) => c.startsWith('delete message')), isEmpty);
+
+      await openOptions(tester, 0);
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.pumpAndSettle();
+
+      expect(repo.calls, contains('delete message a'));
+      expect(seen('my own words'), findsNothing);
+    });
+
+    testWidgets('a delete the server refuses is shown and leaves the post', (tester) async {
+      final (repo, _) = await openRoom(tester, [
+        RoomMessage(id: 'a', content: 'my own words', createdAt: DateTime(2026), authorId: 'me'),
+      ]);
+      repo.onDeleteMessage = (_) async => throw ApiException(
+        message: 'You can only delete your own messages',
+        kind: ApiErrorKind.server,
+      );
+
+      await openOptions(tester, 0);
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('You can only delete your own messages'), findsOneWidget);
+      expect(seen('my own words'), findsOneWidget);
+    });
+
+    testWidgets('the admin pins a post to the top for everyone, and unpins it', (tester) async {
+      final (_, socket) = await openRoom(tester, [
+        fromJiwoo('a', 'Rehearsal at 8'),
+      ], communityAdminId: 'me');
+
+      await openOptions(tester, 0);
+      await tester.tap(find.text('Pin to top'));
+      await tester.pumpAndSettle();
+      expect(socket.emitted.last.$1, 'set_message_pinned');
+      expect(find.text('Pinned message'), findsOneWidget);
+      expect(find.textContaining('Pinned ·'), findsOneWidget, reason: 'on the post’s header');
+
+      await tester.tap(find.byTooltip('Unpin message'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Unpin'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pinned message'), findsNothing);
+    });
+
+    testWidgets('pins the server sends show for members too', (tester) async {
+      final (_, socket) = await openRoom(tester, [fromJiwoo('a', 'Rehearsal at 8')]);
+      socket.fire('room_pins_updated', {
+        'room_id': 'r1',
+        'pins': [
+          {
+            'id': 'a',
+            'content': 'Rehearsal at 8',
+            'createdAt': '2026-10-14T09:05:00Z',
+            'pinnedAt': '2026-10-14T10:00:00Z',
+            'author': {'id': 'u2', 'username': 'jiwoo'},
+          },
+        ],
+      });
+      await tester.pump();
+      expect(find.text('Pinned message'), findsOneWidget);
+      expect(find.byTooltip('Unpin message'), findsNothing, reason: 'only the admin unpins');
+    });
+  });
+
+  testWidgets('tapping the poster’s name opens their profile', (tester) async {
+    await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
+    await tester.tap(find.text('jiwoo'));
+    await tester.pumpAndSettle();
+    expect(find.text('opened /user?userId=u2&username=jiwoo'), findsOneWidget);
+  });
+
+  testWidgets('Translate under someone else’s post, then hide it', (tester) async {
+    // Tall enough for all three posts at once.
+    tester.view.physicalSize = const Size(800, 4800);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final (repo, _) = await openRoom(tester, [
+      fromJiwoo('b', '😂😂'),
+      RoomMessage(id: 'c', content: 'my own words', createdAt: DateTime(2026), authorId: 'me'),
+      fromJiwoo('a', '안녕하세요 여러분'),
+    ]);
+    expect(find.text('Translate'), findsOneWidget, reason: 'not on emoji or own posts');
+
+    await tester.tap(find.text('Translate'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.last, 'translate a en');
+    expect(find.text('[en]'), findsOneWidget);
+    expect(find.text('Translated from another language'), findsOneWidget);
+
+    await tester.tap(find.text('Hide'));
+    await tester.pump();
+    expect(find.text('[en]'), findsNothing);
+    await tester.tap(find.text('Show translation'));
+    await tester.pump();
+    expect(find.text('[en]'), findsOneWidget);
   });
 
   group('GIFs and stickers', () {
@@ -406,7 +504,7 @@ void main() {
       expect(find.text('Retry'), findsOneWidget);
     });
 
-    testWidgets('a GIF from history shows as the image, and quotes say "GIF"', (tester) async {
+    testWidgets('a GIF post shows as the image, with no caption or Translate', (tester) async {
       await openRoom(tester, [
         RoomMessage.fromJson({
           'id': 'g1',
@@ -425,136 +523,42 @@ void main() {
         }),
       ]);
       expect(find.bySemanticsLabel(RegExp('GIF: wave')), findsOneWidget);
+      expect(find.byType(KlipyMessageBubble), findsOneWidget);
       expect(find.text('Translate'), findsNothing);
-
-      await tester.longPress(find.byType(KlipyMessageBubble));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Reply'));
-      await tester.pumpAndSettle();
-      expect(find.text('Replying to jiwoo'), findsOneWidget);
-      expect(find.text('GIF'), findsOneWidget);
     });
   });
 
-  testWidgets('someone else’s message offers Report; yours doesn’t', (tester) async {
-    await openRoom(tester, [
-      fromJiwoo('a', 'buy followers'),
-      RoomMessage(id: 'b', content: 'my own words', createdAt: DateTime(2026), authorId: 'me'),
-    ]);
+  group('photo posts', () {
+    testWidgets('only the admin gets the photo button', (tester) async {
+      await openRoom(tester, const []);
+      expect(find.byTooltip('Share a photo'), findsNothing);
 
-    await tester.longPress(find.text('my own words'));
-    await tester.pumpAndSettle();
-    expect(find.text('Report'), findsNothing);
-    expect(find.text('View profile'), findsNothing);
-    expect(find.text('Delete'), findsOneWidget);
-    await tester.tapAt(const Offset(10, 10));
-    await tester.pumpAndSettle();
+      await openRoom(tester, const [], communityAdminId: 'me');
+      expect(find.byTooltip('Share a photo'), findsOneWidget);
+    });
 
-    await tester.longPress(find.text('buy followers'));
-    await tester.pumpAndSettle();
-    expect(find.text('View profile'), findsOneWidget);
-    expect(find.text('Delete'), findsNothing);
-    await tester.tap(find.text('Report'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text(
-        'opened /report?targetType=message&targetId=a&userId=u2&username=jiwoo'
-        '&preview=buy+followers',
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('deleting your own message asks first, then removes it', (tester) async {
-    final (repo, _) = await openRoom(tester, [
-      RoomMessage(id: 'a', content: 'my own words', createdAt: DateTime(2026), authorId: 'me'),
-    ]);
-
-    await tester.longPress(find.text('my own words'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
-    expect(find.text('Delete message?'), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
-    await tester.pumpAndSettle();
-    expect(find.text('my own words'), findsOneWidget);
-    expect(repo.calls.where((c) => c.startsWith('delete message')), isEmpty);
-
-    await tester.longPress(find.text('my own words'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-    await tester.pumpAndSettle();
-
-    expect(repo.calls, contains('delete message a'));
-    expect(find.text('my own words'), findsNothing);
-  });
-
-  testWidgets('a delete the server refuses is shown and leaves the message', (tester) async {
-    final (repo, _) = await openRoom(tester, [
-      RoomMessage(id: 'a', content: 'my own words', createdAt: DateTime(2026), authorId: 'me'),
-    ]);
-    repo.onDeleteMessage = (_) async => throw ApiException(
-      message: 'You can only delete your own messages',
-      kind: ApiErrorKind.server,
-    );
-
-    await tester.longPress(find.text('my own words'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('You can only delete your own messages'), findsOneWidget);
-    expect(find.text('my own words'), findsOneWidget);
-  });
-
-  testWidgets('tapping the sender’s name opens their profile', (tester) async {
-    await openRoom(tester, [fromJiwoo('a', 'annyeong')]);
-    await tester.tap(find.text('jiwoo'));
-    await tester.pumpAndSettle();
-    expect(find.text('opened /user?userId=u2&username=jiwoo'), findsOneWidget);
-  });
-
-  testWidgets('owner pin stays above the feed and chat; unpin removes it', (tester) async {
-    await openRoom(tester, [fromJiwoo('a', 'Rehearsal at 8')], communityAdminId: 'me');
-
-    await tester.longPress(find.text('Rehearsal at 8'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Pin'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pinned message'), findsOneWidget);
-    expect(find.text('Pinned'), findsOneWidget, reason: 'tag under the bubble');
-
-    await tester.tap(find.byTooltip('Unpin message'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pinned message'), findsNothing);
-    expect(find.text('Pinned'), findsNothing);
-  });
-
-  testWidgets('Translate under someone else’s message, then hide it', (tester) async {
-    final (repo, _) = await openRoom(tester, [
-      fromJiwoo('a', '안녕하세요 여러분'),
-      fromJiwoo('b', '😂😂'),
-      RoomMessage(id: 'c', content: 'my own words', createdAt: DateTime(2026), authorId: 'me'),
-    ]);
-    expect(find.text('Translate'), findsOneWidget, reason: 'not on emoji or own messages');
-
-    await tester.tap(find.text('Translate'));
-    await tester.pumpAndSettle();
-    expect(repo.calls.last, 'translate a en');
-    expect(find.text('[en]'), findsOneWidget);
-    expect(find.text('Translated from another language'), findsOneWidget);
-
-    await tester.tap(find.text('Hide'));
-    await tester.pump();
-    expect(find.text('[en]'), findsNothing);
-    await tester.tap(find.text('Show translation'));
-    await tester.pump();
-    expect(find.text('[en]'), findsOneWidget);
+    testWidgets('a photo post from history shows the photo and its caption', (tester) async {
+      // Not openRoom: the photo's loading pulse never settles in a test.
+      final repo = FakeRepository()
+        ..history.complete([
+          RoomMessage.fromJson({
+            'id': 'ph1',
+            'content': 'Soundcheck done',
+            'createdAt': '2026-10-14T09:05:00Z',
+            'author': {'id': 'u2', 'username': 'jiwoo'},
+            'imageNote': {
+              'imageUrl': 'https://cdn.test/images/u2/a.jpg',
+              'width': 1080,
+              'height': 1350,
+            },
+          }),
+        ]);
+      await tester.pumpWidget(app(repo: repo, socket: FakeRoomSocket(connected: true)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.bySemanticsLabel(RegExp('Photo')), findsWidgets);
+      expect(seen('Soundcheck done'), findsOneWidget);
+    });
   });
 
   testWidgets('picking a language saves it and shows it on the header badge', (tester) async {
@@ -986,25 +990,5 @@ void main() {
       matching: find.byType(InkWell),
     );
     expect(tester.widget<InkWell>(button).onTap, isNull);
-  });
-
-  testWidgets('"N replies" opens the thread; long-press there replies', (tester) async {
-    final (repo, _) = await openRoom(tester, [fromJiwoo('a', 'who’s going?', replies: 2)]);
-    repo.onThread = (_) async => [
-      RoomMessage(id: 'r1', content: 'me!', createdAt: DateTime(2026), authorId: 'u3'),
-      RoomMessage(id: 'r2', content: 'count me in', createdAt: DateTime(2026), authorId: 'me'),
-    ];
-
-    await tester.tap(find.text('2 replies'));
-    await tester.pumpAndSettle();
-    expect(repo.calls.last, 'thread a');
-    expect(find.text('me!'), findsOneWidget);
-    expect(find.text('count me in'), findsOneWidget);
-
-    await tester.longPress(find.text('me!'));
-    await tester.pumpAndSettle();
-    expect(find.text('count me in'), findsNothing, reason: 'the sheet closed');
-    expect(find.text('Replying to message'), findsOneWidget);
-    expect(find.text('me!'), findsOneWidget, reason: 'quoted in the reply preview');
   });
 }

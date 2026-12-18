@@ -158,12 +158,7 @@ class ChatMessageBubble extends StatelessWidget {
         ),
       if (message.sendError case final reason?)
         Padding(
-          padding: const EdgeInsets.fromLTRB(
-            ChummeSpace.s3,
-            ChummeSpace.s2,
-            ChummeSpace.s2,
-            0,
-          ),
+          padding: const EdgeInsets.fromLTRB(ChummeSpace.s3, ChummeSpace.s2, ChummeSpace.s2, 0),
           child: _NotSent(
             reason: reason,
             onRemove: onRemoveFailed == null ? null : () => onRemoveFailed!(message.id),
@@ -282,9 +277,7 @@ class ChatMessageBubble extends StatelessWidget {
             ),
           )
         // A video ends flush with the card; anything else needs room below.
-        : SizedBox(
-            height: videoNote != null && message.sendError == null ? 0 : ChummeSpace.s3,
-          );
+        : SizedBox(height: videoNote != null && message.sendError == null ? 0 : ChummeSpace.s3);
 
     final card = Container(
       margin: EdgeInsets.fromLTRB(
@@ -297,9 +290,7 @@ class ChatMessageBubble extends StatelessWidget {
       decoration: BoxDecoration(
         color: c.surfaceCard,
         borderRadius: BorderRadius.circular(ChummeRadius.md),
-        border: Border.all(
-          color: isOwn ? c.brandPrimary.withValues(alpha: 0.4) : c.hairlineFaint,
-        ),
+        border: Border.all(color: isOwn ? c.brandPrimary.withValues(alpha: 0.4) : c.hairlineFaint),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

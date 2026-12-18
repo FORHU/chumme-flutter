@@ -12,11 +12,12 @@ import '../../providers/chat_room_controller.dart';
 import '../message_jump_controller.dart';
 import 'post_card.dart';
 
-/// A room's Posts feed: the Community Admin's photos, videos and
-/// announcements, newest first, each with its likes and comments.
+/// The room's feed, Instagram style: every post anyone sends, newest at the
+/// top, each with its likes and comments. Tapping one opens it with its
+/// comments.
 ///
-/// The admin gets a "Share something" row at the top that opens the post
-/// composer, and a bar there while a post uploads. Pull down to refresh.
+/// A new post scrolls into view if it's yours or you're near the top;
+/// otherwise a "New posts" pill offers to take you there.
 class PostsFeed extends StatefulWidget {
   const PostsFeed({
     super.key,
@@ -24,41 +25,29 @@ class PostsFeed extends StatefulWidget {
     required this.currentUserId,
     required this.onRefresh,
     required this.onToggleLike,
-    required this.onOpenComments,
-    this.isLoading = false,
-    this.error,
+    required this.onOpen,
     this.pinnedIds = const {},
-    this.isAdmin = false,
-    this.adminName,
-    this.adminAvatar,
     this.postUpload,
     this.jump,
-    this.onNewPost,
     this.onCancelUpload,
     this.onMore,
     this.onViewProfile,
+    this.onRemoveFailed,
   });
 
-  /// Newest first.
+  /// Oldest first, as the room keeps them; shown newest first.
   final List<RoomMessage> posts;
   final String currentUserId;
-  final bool isLoading;
-  final String? error;
   final Set<String> pinnedIds;
-
-  /// The viewer may post.
-  final bool isAdmin;
-  final String? adminName;
-  final String? adminAvatar;
   final PostUpload? postUpload;
   final MessageJumpController? jump;
   final Future<void> Function() onRefresh;
   final ValueChanged<RoomMessage> onToggleLike;
-  final ValueChanged<RoomMessage> onOpenComments;
-  final VoidCallback? onNewPost;
+  final ValueChanged<RoomMessage> onOpen;
   final VoidCallback? onCancelUpload;
   final ValueChanged<RoomMessage>? onMore;
   final ValueChanged<MessageAuthor>? onViewProfile;
+  final ValueChanged<String>? onRemoveFailed;
 
   @override
   State<PostsFeed> createState() => _PostsFeedState();
@@ -69,11 +58,13 @@ class _PostsFeedState extends State<PostsFeed> {
   final _keys = <String, GlobalKey>{};
   String? _highlightedId;
   Timer? _highlightTimer;
+  int _unseen = 0;
 
   @override
   void initState() {
     super.initState();
     widget.jump?.addListener(_onJumpRequest);
+    _scroll.addListener(_onScroll);
   }
 
   @override
@@ -82,6 +73,16 @@ class _PostsFeedState extends State<PostsFeed> {
     if (old.jump != widget.jump) {
       old.jump?.removeListener(_onJumpRequest);
       widget.jump?.addListener(_onJumpRequest);
+    }
+    final posts = widget.posts;
+    final newest = posts.lastOrNull;
+    if (newest == null || newest.id == old.posts.lastOrNull?.id) return;
+    if (posts.length <= old.posts.length) return;
+    final nearTop = !_scroll.hasClients || _scroll.offset < 200;
+    if (newest.isFrom(widget.currentUserId) || nearTop) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _toTop());
+    } else {
+      setState(() => _unseen++);
     }
   }
 
@@ -93,6 +94,18 @@ class _PostsFeedState extends State<PostsFeed> {
     super.dispose();
   }
 
+  void _onScroll() {
+    if (_unseen > 0 && _scroll.offset < 100) setState(() => _unseen = 0);
+  }
+
+  void _toTop() {
+    if (!mounted) return;
+    if (_scroll.hasClients) {
+      _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    }
+    setState(() => _unseen = 0);
+  }
+
   void _onJumpRequest() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final id = widget.jump?.take();
@@ -100,11 +113,12 @@ class _PostsFeedState extends State<PostsFeed> {
     });
   }
 
-  /// Same approach as the chat: rows far off aren't built, so jump to where
-  /// the post should be by the average row height until it is.
+  /// Rows far off aren't built, so jump to where the post should be by the
+  /// average row height until it is, then let [Scrollable.ensureVisible]
+  /// place it.
   Future<void> _scrollToPost(String id) async {
-    final posts = widget.posts;
-    final index = posts.indexWhere((p) => p.id == id);
+    final shown = widget.posts.reversed.toList();
+    final index = shown.indexWhere((p) => p.id == id);
     if (index == -1) {
       showChummeToast(context, 'That post is too far back to show here.');
       return;
@@ -112,8 +126,8 @@ class _PostsFeedState extends State<PostsFeed> {
     for (var tries = 0; tries < 5 && _keys[id]?.currentContext == null; tries++) {
       if (!_scroll.hasClients) return;
       final p = _scroll.position;
-      final average = (p.maxScrollExtent + p.viewportDimension) / (posts.length + 1);
-      _scroll.jumpTo(((index + 1) * average).clamp(0.0, p.maxScrollExtent));
+      final average = (p.maxScrollExtent + p.viewportDimension) / shown.length;
+      _scroll.jumpTo((index * average).clamp(0.0, p.maxScrollExtent));
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
     }
@@ -136,113 +150,87 @@ class _PostsFeedState extends State<PostsFeed> {
 
   @override
   Widget build(BuildContext context) {
-    final posts = widget.posts;
+    final shown = widget.posts.reversed.toList();
     final upload = widget.postUpload;
-
-    if (posts.isEmpty && upload == null) {
-      if (widget.isLoading) return const _FeedSkeleton();
-      if (widget.error != null) {
-        return ChummeStateView(
-          icon: PhosphorIconsRegular.warningCircle,
-          title: 'Couldn’t load posts',
-          subtitle: widget.error,
-          onRetry: widget.onRefresh,
-        );
-      }
-      return widget.isAdmin
-          ? ChummeStateView(
-              icon: PhosphorIconsRegular.imageSquare,
-              title: 'Share your first post',
-              subtitle: 'Photos, videos and news you post here show up for everyone in the room.',
-              actionLabel: 'Create post',
-              onRetry: widget.onNewPost,
-            )
-          : const ChummeStateView(
-              icon: PhosphorIconsRegular.imageSquare,
-              title: 'No posts yet',
-              subtitle: 'When the admin shares something, it shows up here.',
-            );
-    }
-
-    final header = <Widget>[
-      if (widget.isAdmin && widget.onNewPost != null)
-        _ComposePrompt(
-          name: widget.adminName,
-          avatar: widget.adminAvatar,
-          onTap: upload == null ? widget.onNewPost! : null,
-        ),
+    final header = [
       if (upload != null) _PostingBar(upload: upload, onCancel: widget.onCancelUpload),
     ];
 
-    return RefreshIndicator(
-      onRefresh: widget.onRefresh,
-      child: ListView.builder(
-        controller: _scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: ChummeSpace.s9),
-        itemCount: header.length + posts.length,
-        itemBuilder: (context, i) {
-          if (i < header.length) return header[i];
-          final post = posts[i - header.length];
-          return PostCard(
-            key: _keys.putIfAbsent(post.id, GlobalKey.new),
-            post: post,
-            currentUserId: widget.currentUserId,
-            isPinned: widget.pinnedIds.contains(post.id),
-            highlighted: post.id == _highlightedId,
-            onToggleLike: () => widget.onToggleLike(post),
-            onOpenComments: () => widget.onOpenComments(post),
-            onMore: widget.onMore == null ? null : () => widget.onMore!(post),
-            onPressAuthor: widget.onViewProfile,
-          );
-        },
-      ),
+    return Stack(
+      children: [
+        RefreshIndicator(
+          onRefresh: widget.onRefresh,
+          child: ListView.builder(
+            controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: ChummeSpace.s4),
+            itemCount: header.length + shown.length,
+            itemBuilder: (context, i) {
+              if (i < header.length) return header[i];
+              final post = shown[i - header.length];
+              return ChummeAppear(
+                key: ValueKey(post.id),
+                id: post.id,
+                arriving: false,
+                child: PostCard(
+                  key: _keys.putIfAbsent(post.id, GlobalKey.new),
+                  post: post,
+                  currentUserId: widget.currentUserId,
+                  isPinned: widget.pinnedIds.contains(post.id),
+                  highlighted: post.id == _highlightedId,
+                  onToggleLike: () => widget.onToggleLike(post),
+                  onOpen: () => widget.onOpen(post),
+                  onMore: widget.onMore == null || post.isLocal ? null : () => widget.onMore!(post),
+                  onPressAuthor: widget.onViewProfile,
+                  onRemoveFailed: widget.onRemoveFailed == null
+                      ? null
+                      : () => widget.onRemoveFailed!(post.id),
+                ),
+              );
+            },
+          ),
+        ),
+        if (_unseen > 0)
+          Positioned(
+            top: ChummeSpace.s3,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: _NewPostsPill(count: _unseen, onTap: _toTop),
+            ),
+          ),
+      ],
     );
   }
 }
 
-/// "Share something with the room": the admin's way in to the composer.
-class _ComposePrompt extends StatelessWidget {
-  const _ComposePrompt({required this.onTap, this.name, this.avatar});
+class _NewPostsPill extends StatelessWidget {
+  const _NewPostsPill({required this.count, required this.onTap});
 
-  final VoidCallback? onTap;
-  final String? name;
-  final String? avatar;
+  final int count;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
-    final t = Theme.of(context).textTheme;
     return Material(
-      color: c.surfaceCard,
+      color: c.brandPrimary,
+      shape: const StadiumBorder(),
+      elevation: 4,
       child: InkWell(
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4, vertical: ChummeSpace.s3),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: c.hairlineFaint)),
-          ),
+        customBorder: const StadiumBorder(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4, vertical: ChummeSpace.s2),
           child: Row(
-            spacing: ChummeSpace.s3,
+            mainAxisSize: MainAxisSize.min,
+            spacing: ChummeSpace.s1,
             children: [
-              ChummeAvatar(src: avatar, name: name, size: ChummeAvatarSize.sm),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: ChummeSpace.s4,
-                    vertical: ChummeSpace.s3,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(ChummeRadius.pill),
-                    border: Border.all(color: c.borderStrong),
-                  ),
-                  child: Text(
-                    'Share something with the room...',
-                    style: t.bodyMedium?.copyWith(color: c.textMuted),
-                  ),
-                ),
+              Icon(PhosphorIconsBold.arrowUp, size: 16, color: c.textOnBrand),
+              Text(
+                count == 1 ? '1 new post' : '$count new posts',
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.textOnBrand),
               ),
-              Icon(PhosphorIconsRegular.image, color: c.brandPrimary),
             ],
           ),
         ),
@@ -251,8 +239,8 @@ class _ComposePrompt extends StatelessWidget {
   }
 }
 
-/// A post on its way up: the photo's thumbnail, how far the upload has got,
-/// and Cancel while it's still uploading.
+/// A photo on its way up: its thumbnail, how far the upload has got, and
+/// Cancel while it's still uploading.
 class _PostingBar extends StatelessWidget {
   const _PostingBar({required this.upload, this.onCancel});
 
@@ -277,6 +265,7 @@ class _PostingBar extends StatelessWidget {
       label: label,
       child: Container(
         color: c.surfaceCard,
+        margin: const EdgeInsets.only(bottom: ChummeSpace.s2),
         padding: const EdgeInsets.fromLTRB(
           ChummeSpace.s4,
           ChummeSpace.s3,
@@ -296,10 +285,7 @@ class _PostingBar extends StatelessWidget {
                     dimension: 40,
                     child: preview != null
                         ? Image.file(preview, fit: BoxFit.cover, cacheWidth: 120)
-                        : ColoredBox(
-                            color: c.bgCanvas,
-                            child: Icon(PhosphorIconsRegular.filmStrip, color: c.textMuted),
-                          ),
+                        : ColoredBox(color: c.bgCanvas),
                   ),
                 ),
                 Expanded(child: Text(label, style: t.bodyMedium)),
@@ -323,37 +309,38 @@ class _PostingBar extends StatelessWidget {
   }
 }
 
-class _FeedSkeleton extends StatelessWidget {
-  const _FeedSkeleton();
+/// Two placeholder posts while the feed loads.
+class PostsFeedSkeleton extends StatelessWidget {
+  const PostsFeedSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      physics: const NeverScrollableScrollPhysics(),
-      children: [
-        for (var i = 0; i < 2; i++)
-          const Padding(
-            padding: EdgeInsets.only(bottom: ChummeSpace.s4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: ChummeSpace.s3,
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(ChummeSpace.s4, ChummeSpace.s3, ChummeSpace.s4, 0),
-                  child: ChummeSkeletonBar(width: 140, height: 14),
-                ),
-                AspectRatio(
-                  aspectRatio: 1,
-                  child: ChummeSkeleton(label: 'Loading post', child: ChummeSkeletonBar(radius: 0)),
-                ),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
-                  child: ChummeSkeletonBar(width: 220, height: 12),
-                ),
-              ],
+    return ChummeSkeleton(
+      label: 'Loading posts',
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        children: [
+          for (var i = 0; i < 2; i++)
+            const Padding(
+              padding: EdgeInsets.only(bottom: ChummeSpace.s4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: ChummeSpace.s3,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(ChummeSpace.s4, ChummeSpace.s3, ChummeSpace.s4, 0),
+                    child: ChummeSkeletonBar(width: 140, height: 14),
+                  ),
+                  AspectRatio(aspectRatio: 1.2, child: ChummeSkeletonBar(radius: 0)),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
+                    child: ChummeSkeletonBar(width: 220, height: 12),
+                  ),
+                ],
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

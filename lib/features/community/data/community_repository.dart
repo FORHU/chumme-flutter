@@ -12,10 +12,6 @@ import 'room_message.dart';
 
 final communityRepositoryProvider = Provider((ref) => CommunityRepository(ref.watch(dioProvider)));
 
-/// Which top-level room messages to fetch: the conversation, or the Posts
-/// feed.
-enum RoomMessageKind { chat, posts }
-
 /// Circle REST calls. RN `services/api/community.service.ts`.
 class CommunityRepository {
   CommunityRepository(this._dio);
@@ -153,14 +149,13 @@ class CommunityRepository {
   /// `GET /api/v1/room-messages/:roomId`, oldest first.
   ///
   /// Top-level messages only: the API filters on `parentMessageId: null`, so
-  /// thread replies need [parentMessageId]. [kind] narrows the top level to
-  /// the chat (no posts) or the Posts feed; an API without posts ignores it.
+  /// thread replies need [parentMessageId]. In the room's feed every
+  /// top-level message is a post and its replies are its comments.
   Future<List<RoomMessage>> roomMessages(
     String roomId, {
     int page = 0,
     int limit = 50,
     String? parentMessageId,
-    RoomMessageKind? kind,
   }) async {
     final res = await guardApi(
       () => _dio.get<Object?>(
@@ -169,7 +164,6 @@ class CommunityRepository {
           'page': page,
           'limit': limit,
           'parentMessageId': ?parentMessageId,
-          'kind': ?kind?.name,
           // Cache-buster, same as RN: a cached page hides messages sent since.
           '_t': DateTime.now().millisecondsSinceEpoch,
         },

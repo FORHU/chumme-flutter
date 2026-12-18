@@ -267,10 +267,8 @@ class RoomMessage {
     this.reactions = const [],
     this.isOptimistic = false,
     this.sendError,
-    this.isPost = false,
     this.imageNote,
     this.pinnedAt,
-    this.parentIsPost = false,
   });
 
   factory RoomMessage.fromJson(Json json) {
@@ -293,10 +291,8 @@ class RoomMessage {
       videoNote: VideoNote.fromMessageJson(json),
       attachment: KlipyItem.fromAttachment(json['attachment']),
       reactions: MessageReaction.listFromJson(json['reactions']),
-      isPost: json['isPost'] == true,
       imageNote: ImageNote.fromMessageJson(json),
       pinnedAt: DateTime.tryParse(json['pinnedAt'] as String? ?? '')?.toLocal(),
-      parentIsPost: json['parentIsPost'] == true,
     );
   }
 
@@ -321,7 +317,6 @@ class RoomMessage {
     videoNote: videoNote,
     attachment: attachment,
     isOptimistic: true,
-    parentIsPost: parent?.isPost ?? false,
   );
 
   final String id;
@@ -348,19 +343,12 @@ class RoomMessage {
   /// marked as not sent, until removed; no echo will replace it.
   final String? sendError;
 
-  /// A Community Admin's post, shown in the Posts feed rather than the chat.
-  /// Its replies are its comments.
-  final bool isPost;
-
-  /// A post's photo.
+  /// A post's photo. Every top-level message is a post in the room's feed;
+  /// its replies are its comments.
   final ImageNote? imageNote;
 
   /// When a Community Admin pinned it to the top of the room, if they did.
   final DateTime? pinnedAt;
-
-  /// A comment: a reply whose parent is a post. Set on live broadcasts, so a
-  /// comment never lands in the chat.
-  final bool parentIsPost;
 
   /// Optimistic and still waiting for its echo.
   bool get isPending => isOptimistic && sendError == null;
@@ -389,7 +377,7 @@ class RoomMessage {
       : imageNote != null
       ? 'Photo'
       : videoNote != null
-      ? (isPost ? 'Video' : 'Video message')
+      ? 'Video message'
       : voiceNote != null
       ? 'Voice message'
       : '';
@@ -425,10 +413,8 @@ class RoomMessage {
     reactions: reactions ?? this.reactions,
     isOptimistic: isOptimistic,
     sendError: sendError ?? this.sendError,
-    isPost: isPost,
     imageNote: imageNote ?? this.imageNote,
     pinnedAt: pinnedAt,
-    parentIsPost: parentIsPost,
   );
 
   static int _seq = 0;

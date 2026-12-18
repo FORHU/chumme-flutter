@@ -33,7 +33,11 @@ RoomMessage voice(String id, String sig) => RoomMessage(
   content: 'Voice Message',
   createdAt: DateTime(2026),
   authorId: 'u2',
-  voiceNote: VoiceNote(duration: 3, waveform: const [0.2, 0.8], audioUrl: 'https://s3/a/$id.m4a?sig=$sig'),
+  voiceNote: VoiceNote(
+    duration: 3,
+    waveform: const [0.2, 0.8],
+    audioUrl: 'https://s3/a/$id.m4a?sig=$sig',
+  ),
 );
 
 RoomMessage text(String id) =>
