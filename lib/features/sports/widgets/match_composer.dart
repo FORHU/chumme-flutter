@@ -40,6 +40,8 @@ class MatchComposer extends ConsumerStatefulWidget {
 
   /// Why nothing can be sent right now, if so.
   final String? offlineNotice;
+
+  /// What to talk about. Stays up through the take: that's when it's needed.
   final String? conversationPrompt;
 
   @override
@@ -105,19 +107,14 @@ class _MatchComposerState extends ConsumerState<MatchComposer> {
           mainAxisSize: MainAxisSize.min,
           spacing: ChummeSpace.s2,
           children: [
-            // The countdown changes every second: not a live region, which
-            // would read it out over the match.
-            Semantics(
-              liveRegion: showOffline || _isUploading,
-              child: _Status(
-                offlineNotice: showOffline ? widget.offlineNotice : null,
-                uploading: _isUploading,
-                recording: recording.isRecording,
-                secondsLeft: seconds,
-                maxSeconds: maxSeconds,
-                sideName: widget.sideName,
-                conversationPrompt: widget.conversationPrompt,
-              ),
+            _Status(
+              offlineNotice: showOffline ? widget.offlineNotice : null,
+              uploading: _isUploading,
+              recording: recording.isRecording,
+              secondsLeft: seconds,
+              maxSeconds: maxSeconds,
+              sideName: widget.sideName,
+              conversationPrompt: widget.conversationPrompt,
             ),
             Row(
               children: [
@@ -150,7 +147,10 @@ class _MatchComposerState extends ConsumerState<MatchComposer> {
   }
 }
 
-/// Two lines over the button: what it's doing, and what to do or what's next.
+/// The lines over the button: what it's doing, what to do and who hears it,
+/// and what to talk about. Only the wording of the first two changes with the
+/// state, never the height, so a take starting or ending doesn't shift the
+/// messages above.
 class _Status extends StatelessWidget {
   const _Status({
     required this.offlineNotice,
@@ -173,59 +173,84 @@ class _Status extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
-    final (String title, String? subtitle, Color? dot) = switch ((
+    final audience = sideName != null ? '$sideName fans hear it' : null;
+    String detailOf(String what) => [what, ?audience].join(' · ');
+    String countdown(int seconds) => detailOf('${seconds}s left · tap to send');
+    final idle = detailOf('Up to ${maxSeconds}s');
+    final (String title, String? detail, Color? dot) = switch ((
       offlineNotice,
       uploading,
       recording,
     )) {
       (final notice?, _, _) => (notice, null, ChummePalette.orange400), // a wait, not an error
-      (_, true, _) => ('Sending…', null, null),
-      (_, _, true) => ('Recording', '${secondsLeft}s left · tap to send', ChummePalette.red400),
-      _ => (
-        'Tap to record',
-        'Up to ${maxSeconds}s${sideName != null ? ' · $sideName fans hear it' : ''}',
-        null,
-      ),
+      (_, true, _) => ('Sending…', audience, null),
+      (_, _, true) => ('Recording', countdown(secondsLeft), ChummePalette.red400),
+      _ => ('Tap to record', idle, null),
     };
     return Column(
       mainAxisSize: MainAxisSize.min,
       spacing: 2,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          spacing: ChummeSpace.s2,
-          children: [
-            if (dot != null)
-              DecoratedBox(
-                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-                child: const SizedBox.square(dimension: 8),
-              ),
-            Flexible(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: ChummeType.bodySm,
-                  fontWeight: FontWeight.w700,
-                  color: c.textPrimary,
+        // The countdown changes every second, so it stays out of the live
+        // region, which would read it out over the match.
+        Semantics(
+          container: true,
+          liveRegion: offlineNotice != null || uploading,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: ChummeSpace.s2,
+            children: [
+              if (dot != null)
+                DecoratedBox(
+                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+                  child: const SizedBox.square(dimension: 8),
+                ),
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: ChummeType.bodySm,
+                    fontWeight: FontWeight.w700,
+                    color: c.textPrimary,
+                  ),
                 ),
               ),
-            ),
+            ],
+          ),
+        ),
+        // On a narrow screen or in large text one state's wording wraps where
+        // another's doesn't. All are laid out, so the tallest sets the height.
+        Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            for (final line in {idle, countdown(maxSeconds), ?detail})
+              Visibility(
+                visible: line == detail,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: Text(
+                  line,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: ChummeType.caption,
+                    color: c.textMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
           ],
         ),
-        if (subtitle != null)
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: ChummeType.caption, color: c.textMuted),
-          ),
-        if (conversationPrompt != null && offlineNotice == null && !uploading && !recording)
+        if (conversationPrompt != null)
           Text(
             conversationPrompt!,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: TextStyle(fontSize: ChummeType.caption, color: c.textSecondary),
           ),
       ],

@@ -1,6 +1,18 @@
+import 'package:chumme/core/api/external_http.dart';
+import 'package:chumme/ds/chumme_theme.dart';
 import 'package:chumme/features/community/data/link_preview.dart';
 import 'package:chumme/features/community/data/meta_embed.dart';
+import 'package:chumme/features/community/data/room_message.dart';
+import 'package:chumme/features/community/widgets/chat_message_bubble.dart';
+import 'package:chumme/features/community/widgets/link_preview/message_body.dart';
+import 'package:chumme/features/community/widgets/link_preview/tiktok_player.dart';
+import 'package:chumme/features/community/widgets/link_preview/video_card_frame.dart';
+import 'package:chumme/features/community/widgets/posts/post_card.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/fake_http.dart';
 
 void main() {
   group('splitMessageByLinks', () {
@@ -124,6 +136,109 @@ void main() {
       final html = facebookPluginHtml(reel, 326);
       expect(html, contains('width="326"'));
       expect(html, contains('height="580"')); // 326 × 16/9
+    });
+  });
+
+  group('card size', () {
+    const phone = Size(411, 890);
+    const tikTokPhoto = 'https://www.tiktok.com/@x/photo/7300000000000000000';
+    const tikTokVideo = 'https://www.tiktok.com/@x/video/7234567890123456789';
+
+    RoomMessage message(String content) => RoomMessage(
+      id: 'm',
+      content: content,
+      createdAt: DateTime(2026, 12, 19),
+      authorId: 'u2',
+      author: const MessageAuthor(id: 'u2', username: 'chanelshin4'),
+    );
+
+    Widget feedPost(String url) =>
+        PostCard(post: message(url), currentUserId: 'me', onToggleLike: () {}, onOpen: () {});
+
+    Future<void> show(WidgetTester tester, Widget child, {Size window = phone}) async {
+      tester.view
+        ..physicalSize = window
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [externalDioProvider.overrideWithValue(FakeHttp({}).dio())],
+          child: MaterialApp(
+            theme: buildChummeTheme(),
+            home: Scaffold(body: SingleChildScrollView(child: child)),
+          ),
+        ),
+      );
+      // Lets the preview lookup fail and the player take its slot.
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    /// The placeholder's media area, as laid out.
+    Size media(WidgetTester tester) => tester.getSize(
+      find.descendant(of: find.byType(VideoCardFrame), matching: find.byType(AnimatedContainer)),
+    );
+
+    testWidgets('TikTok is 9:16 and about 65% of the screen tall', (tester) async {
+      await show(tester, feedPost(tikTokPhoto));
+      expect(media(tester), const Size(325, 578)); // was 230 × 409
+    });
+
+    testWidgets('the live TikTok player is the size of its placeholder', (tester) async {
+      await show(tester, feedPost(tikTokVideo));
+      // There's no WebView in widget tests; only the box it would fill counts.
+      expect(tester.takeException(), isNotNull);
+      expect(tester.getSize(find.byType(TikTokPlayer)), const Size(325, 578));
+    });
+
+    testWidgets('other platforms keep their sizes', (tester) async {
+      for (final (url, size) in const [
+        ('https://youtube.com/shorts/dQw4w9WgXcQ', Size(230, 409)),
+        ('https://youtu.be/dQw4w9WgXcQ', Size(361, 203)),
+        ('https://www.instagram.com/reel/DesNEknzy5h/', Size(230, 409)),
+        ('https://www.facebook.com/reel/1234567890', Size(230, 409)),
+      ]) {
+        await show(tester, feedPost(url));
+        expect(media(tester), size, reason: url);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('TikTok fits the screen it is on', (tester) async {
+      for (final (window, size) in const [
+        (Size(360, 800), Size(292, 519)),
+        // Short phones: no smaller than it used to be.
+        (Size(320, 568), Size(230, 409)),
+        // Wider than tall: the height still decides.
+        (Size(890, 411), Size(150, 267)),
+      ]) {
+        await show(tester, feedPost(tikTokPhoto), window: window);
+        expect(media(tester), size, reason: '$window');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('TikTok shrinks to a narrower parent without overflowing', (tester) async {
+      // A discussion: the list's own padding around the message card.
+      await show(
+        tester,
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: ChatMessageBubble(message: message(tikTokPhoto), isOwn: false),
+        ),
+        window: const Size(360, 800),
+      );
+      expect(media(tester), const Size(278, 494));
+      await tester.pumpWidget(const SizedBox());
+
+      await show(
+        tester,
+        const SizedBox(
+          width: 180,
+          child: MessageBody(messageId: 'm', content: tikTokPhoto, isOwn: false, style: null),
+        ),
+      );
+      expect(media(tester), const Size(180, 320));
+      expect(tester.takeException(), isNull);
     });
   });
 

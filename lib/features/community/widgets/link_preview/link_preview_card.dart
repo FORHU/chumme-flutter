@@ -141,7 +141,7 @@ class _TikTokCardState extends ConsumerState<_TikTokCard> {
     final isPhoto = preview?.isPhoto ?? isTikTokPhoto(url);
     final videoId = isPhoto ? null : (preview?.videoId ?? parseTikTokId(url));
     final title = preview?.title;
-    final size = previewMediaSize(context, portrait: true);
+    final current = ref.watch(inlineVideoProvider);
 
     final holders = ref.watch(metaInlineSlotsProvider);
     final hasSlot = holders.contains(_id);
@@ -151,60 +151,68 @@ class _TikTokCardState extends ConsumerState<_TikTokCard> {
       });
     }
 
-    if (videoId != null && hasSlot) {
-      final current = ref.watch(inlineVideoProvider);
-      return Semantics(
-        label: title != null ? 'TikTok video: $title' : 'TikTok video',
-        child: GestureDetector(
-          onLongPress: target.onLongPress,
-          child: Container(
-            width: size.width,
-            height: size.height,
-            margin: EdgeInsets.only(bottom: target.hasTextBelow ? 6 : 0),
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: ChummePalette.black,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: TikTokPlayer(
-              key: ValueKey(videoId),
-              videoId: videoId,
-              autoplay: false,
-              silenced: playback.silenced,
-              // Another bubble's video started: this one pauses.
-              active: current == null || current == target.messageId,
-              onPlaying: playback.play,
-              onEnded: playback.stop,
+    // One size for the live player and the placeholder, so the card doesn't
+    // jump when one takes over from the other.
+    Widget card(Size size) {
+      if (videoId != null && hasSlot) {
+        return Semantics(
+          label: title != null ? 'TikTok video: $title' : 'TikTok video',
+          child: GestureDetector(
+            onLongPress: target.onLongPress,
+            child: Container(
+              width: size.width,
+              height: size.height,
+              margin: EdgeInsets.only(bottom: target.hasTextBelow ? 6 : 0),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: ChummePalette.black,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: TikTokPlayer(
+                key: ValueKey(videoId),
+                videoId: videoId,
+                autoplay: false,
+                silenced: playback.silenced,
+                // Another bubble's video started: this one pauses.
+                active: current == null || current == target.messageId,
+                onPlaying: playback.play,
+                onEnded: playback.stop,
+              ),
             ),
           ),
+        );
+      }
+
+      return VideoCardFrame(
+        target: target,
+        size: size,
+        title: title ?? (isPhoto ? 'TikTok photo' : 'TikTok video'),
+        source: PreviewSource(
+          icon: PhosphorIconsFill.tiktokLogo,
+          iconColor: ChummePalette.white,
+          label: preview?.author ?? 'tiktok.com',
+          appName: 'TikTok',
         ),
+        thumbnails: [?preview?.thumbnailUrl],
+        // A photo post isn't a video: no play promise, and it opens in TikTok.
+        playIcon: isPhoto ? PhosphorIconsRegular.image : PhosphorIconsFill.play,
+        // Still expanding a share link: nothing to play yet.
+        loading: lookup.isLoading && videoId == null && !isPhoto,
+        playLabel: isPhoto
+            ? 'Open TikTok photo post in TikTok'
+            : (title != null ? 'Play $title' : 'Play TikTok video'),
+        // A photo post, or a share link that never expanded, can't be embedded.
+        onPlay: videoId != null ? playback.play : () => openExternally(url),
+        onClose: playback.stop,
+        player: playback.active && videoId != null
+            ? TikTokPlayer(videoId: videoId, silenced: playback.silenced, onEnded: playback.stop)
+            : null,
       );
     }
 
-    return VideoCardFrame(
-      target: target,
-      size: size,
-      title: title ?? (isPhoto ? 'TikTok photo' : 'TikTok video'),
-      source: PreviewSource(
-        icon: PhosphorIconsFill.tiktokLogo,
-        iconColor: ChummePalette.white,
-        label: preview?.author ?? 'tiktok.com',
-        appName: 'TikTok',
-      ),
-      thumbnails: [?preview?.thumbnailUrl],
-      // A photo post isn't a video: no play promise, and it opens in TikTok.
-      playIcon: isPhoto ? PhosphorIconsRegular.image : PhosphorIconsFill.play,
-      // Still expanding a share link: nothing to play yet.
-      loading: lookup.isLoading && videoId == null && !isPhoto,
-      playLabel: isPhoto
-          ? 'Open TikTok photo post in TikTok'
-          : (title != null ? 'Play $title' : 'Play TikTok video'),
-      // A photo post, or a share link that never expanded, can't be embedded.
-      onPlay: videoId != null ? playback.play : () => openExternally(url),
-      onClose: playback.stop,
-      player: playback.active && videoId != null
-          ? TikTokPlayer(videoId: videoId, silenced: playback.silenced, onEnded: playback.stop)
-          : null,
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          card(tikTokMediaSize(context, maxWidth: constraints.maxWidth)),
     );
   }
 }

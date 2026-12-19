@@ -31,7 +31,11 @@ class PreviewTarget {
 }
 
 /// Portrait frames are capped narrower so a 9:16 video doesn't fill the screen.
+/// TikTok goes past this: see [tikTokMediaSize].
 const double _portraitMaxWidth = 230;
+
+/// How much of the screen's height a TikTok may take.
+const double _tikTokMaxHeightFactor = 0.65;
 
 /// Players need concrete sizes, so this mirrors the message card's geometry:
 /// card margin 12×2, card border 1×2, content inset 12×2. A landscape video
@@ -44,6 +48,18 @@ Size previewMediaSize(BuildContext context, {required bool portrait}) {
     return Size(width, (width * 16 / 9).roundToDouble());
   }
   return Size(bubbleWidth, (bubbleWidth * 9 / 16).roundToDouble());
+}
+
+/// TikTok's frame, bigger than the other portrait ones: 9:16 across the
+/// [maxWidth] its card really has, until it's [_tikTokMaxHeightFactor] of the
+/// screen tall. A short phone still gets at least the usual portrait width;
+/// a window wider than it's tall goes by its height alone.
+Size tikTokMediaSize(BuildContext context, {required double maxWidth}) {
+  final window = MediaQuery.sizeOf(context);
+  final byHeight = window.height * _tikTokMaxHeightFactor * 9 / 16;
+  final wanted = window.height > window.width ? math.max(byHeight, _portraitMaxWidth) : byHeight;
+  final width = math.min(wanted, maxWidth).floorToDouble();
+  return Size(width, (width * 16 / 9).roundToDouble());
 }
 
 /// The source row under the media: which platform, and how to open it there.
