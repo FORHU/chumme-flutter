@@ -61,6 +61,8 @@ final pushNotificationsProvider = Provider<PushNotifications>((ref) {
   if (!_firebaseReady) return push;
 
   unawaited(push._start());
+  // Registered from here, as the session can't read this provider back.
+  ref.onDispose(ref.read(authSessionProvider.notifier).addBeforeSignOut(push.unregister));
   ref.listen(authSessionProvider, (_, _) => unawaited(push._sync()));
   ref.listen(notificationSettingsProvider, (_, _) => unawaited(push._sync()));
   return push;
@@ -192,7 +194,7 @@ class PushNotifications {
     return settings.master && settings.isOn(channelKey(Channel.push.name));
   }
 
-  /// Takes this device off the user's push list. Called by sign-out before it
+  /// Takes this device off the user's push list. Runs at sign-out, before it
   /// clears the session, since the call needs it. Gives up after a few
   /// seconds so sign-out never hangs on it.
   Future<void> unregister() async {

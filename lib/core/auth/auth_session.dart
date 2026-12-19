@@ -1,10 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../api/api_exception.dart';
 import '../api/json.dart';
 import '../logging/logger.dart';
-import '../push/push_notifications.dart';
 import '../socket/socket_service.dart';
 import '../storage/token_storage.dart';
 import 'app_user.dart';
@@ -42,6 +43,19 @@ final currentUserProvider = Provider<AppUser?>((ref) {
 class AuthSession extends Notifier<AuthState> {
   TokenStorage get _storage => ref.read(tokenStorageProvider);
   AuthApi get _api => ref.read(authApiProvider);
+
+  final _beforeSignOut = <Future<void> Function()>{};
+
+  /// Runs [task] at the start of every [signOut], while the session still
+  /// works. Returns a callback that removes it.
+  ///
+  /// For services that listen to this provider, such as push: reading one of
+  /// those from here is a circular dependency, which Riverpod throws on in
+  /// debug builds.
+  void Function() addBeforeSignOut(Future<void> Function() task) {
+    _beforeSignOut.add(task);
+    return () => _beforeSignOut.remove(task);
+  }
 
   @override
   AuthState build() {
@@ -143,15 +157,29 @@ class AuthSession extends Notifier<AuthState> {
     }
   }
 
-  /// User-initiated logout: revoke the refresh token (best effort), then clear.
+  /// How long [signOut] waits for the server before signing out anyway.
+  static const _logoutTimeout = Duration(seconds: 5);
+
+  /// User-initiated logout: run the [addBeforeSignOut] tasks and revoke the
+  /// refresh token (both best effort), then clear. Nothing that goes wrong
+  /// with the first two may keep the user signed in.
   Future<void> signOut() async {
-    // While the session still works: the call needs it.
-    await ref.read(pushNotificationsProvider).unregister();
     try {
+      for (final task in _beforeSignOut.toList()) {
+        try {
+          await task();
+        } catch (e, st) {
+          Log.error('[auth] A before-sign-out task failed', e, st);
+        }
+      }
       final refreshToken = await _storage.readRefreshToken();
-      if (refreshToken != null) await _api.logout(refreshToken);
+      if (refreshToken != null) await _api.logout(refreshToken).timeout(_logoutTimeout);
     } on ApiException catch (e) {
       Log.warn('[auth] Backend logout failed: ${e.message}');
+    } on TimeoutException {
+      Log.warn('[auth] Backend logout timed out');
+    } catch (e, st) {
+      Log.error('[auth] Backend logout failed', e, st);
     } finally {
       await _storage.clear();
       _clearSessionSideEffects();
