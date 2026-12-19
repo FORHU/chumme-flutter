@@ -44,6 +44,11 @@ class LinkPreviewRepository {
     }
   }
 
+  /// Some sites serve an empty shell, or nothing, to unknown clients.
+  static const _browserUserAgent =
+      'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+
   /// A share card for any web page: its Open Graph tags, read from the page
   /// after redirects. A page that answers but isn't HTML (or says nothing
   /// about itself) still gets a bare card with its host; null only when the
@@ -55,12 +60,10 @@ class LinkPreviewRepository {
         url,
         options: Options(
           responseType: ResponseType.plain,
-          headers: const {
+          headers: {
             'Accept': 'text/html,application/xhtml+xml',
-            // Some sites serve an empty shell, or nothing, to unknown clients.
-            'User-Agent':
-                'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
-                '(KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
+            // Facebook answers the browser agent with a 400.
+            'User-Agent': isFacebookUrl(url) ? _ownUserAgent : _browserUserAgent,
           },
         ),
       );
@@ -173,17 +176,17 @@ class LinkPreviewRepository {
     }
   }
 
-  /// Sent when following a Facebook share link. Meta's Automated Data
+  /// Sent when reading a Facebook page or following a share link. Meta's Automated Data
   /// Collection Terms ask for an identifiable agent, and it's also the one
   /// Facebook answers with a plain redirect.
-  static const _shareResolverUserAgent = 'Chumme/1.0 (link preview)';
+  static const _ownUserAgent = 'Chumme/1.0 (link preview)';
 
   /// The reel or video a share link stands for (the plugin can't play a
   /// share URL), and whether the request went through at all.
   Future<(MetaLink?, bool)> _resolveFacebookShortLink(MetaLink link) async {
     final landed = await _followRedirect(
       link.canonicalUrl,
-      headers: const {'User-Agent': _shareResolverUserAgent},
+      headers: const {'User-Agent': _ownUserAgent},
     );
     if (landed == null) return (null, false);
     return (facebookLinkFromRedirect(landed), true);

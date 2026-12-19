@@ -7,6 +7,9 @@
 /// WebView with no real origin, so Facebook uses the plugin iframe the SDK
 /// would have inserted (facebook.com/plugins/video.php).
 ///
+/// Facebook posts, photos and pages aren't videos, so they aren't handled here:
+/// they get the web card, which reads the page's og tags (`web_preview.dart`).
+///
 /// Nothing here fetches og tags, video files or thumbnails, and nothing is
 /// kept beyond a per-session in-memory map: Instagram's oEmbed terms allow the
 /// response only for showing the embed. Tokenless since Meta's 2026-06-15

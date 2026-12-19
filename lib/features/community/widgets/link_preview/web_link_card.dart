@@ -148,7 +148,7 @@ class _Full extends StatelessWidget {
   }
 }
 
-/// A globe, the site, and the link.
+/// A globe (or Facebook's logo), the site, and the link.
 class _Slim extends StatelessWidget {
   const _Slim({required this.host, required this.url, this.loading = false});
 
@@ -160,6 +160,7 @@ class _Slim extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
+    final isFacebook = isFacebookUrl(url);
     return Padding(
       padding: const EdgeInsets.all(ChummeSpace.s3),
       child: Row(
@@ -172,7 +173,11 @@ class _Slim extends StatelessWidget {
               color: c.surfaceCard,
               borderRadius: BorderRadius.circular(ChummeRadius.sm),
             ),
-            child: Icon(PhosphorIconsRegular.globe, color: c.textMuted, size: 22),
+            child: Icon(
+              isFacebook ? PhosphorIconsFill.facebookLogo : PhosphorIconsRegular.globe,
+              color: isFacebook ? ChummePalette.facebookBlue : c.textMuted,
+              size: 22,
+            ),
           ),
           Expanded(
             child: Column(

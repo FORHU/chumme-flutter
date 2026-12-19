@@ -43,12 +43,33 @@ String hostOf(String url) {
   return host.startsWith('www.') ? host.substring(4) : host;
 }
 
+/// Whether [url] is on Facebook itself, not a lookalike host.
+bool isFacebookUrl(String url) {
+  final host = Uri.tryParse(url)?.host ?? '';
+  return const [
+    'facebook.com',
+    'fb.com',
+    'fb.me',
+    'fb.watch',
+  ].any((h) => host == h || host.endsWith('.$h'));
+}
+
+/// Facebook's login page, served in place of a post it won't show. A share
+/// link that stayed put is the same page under the link's own address, with
+/// "Log in or sign up to view" (localised) as its og:title.
+bool _isFacebookLoginWall(Uri pageUrl) =>
+    pageUrl.path.startsWith('/login') || pageUrl.path.startsWith('/share/');
+
 /// A card for [url] from [html], the page it led to at [pageUrl] (after
 /// redirects, so a share.google link reads as the article it opens).
 ///
 /// Reads only the `<head>`. A relative image is resolved against [pageUrl],
 /// and an `http:` one is asked for over https, which Android requires.
 WebPreview parseWebPreview({required String url, required Uri pageUrl, required String html}) {
+  final onFacebook = isFacebookUrl(pageUrl.toString());
+  if (onFacebook && _isFacebookLoginWall(pageUrl)) {
+    return WebPreview(url: url, host: hostOf(pageUrl.toString()));
+  }
   final headEnd = html.toLowerCase().indexOf('</head>');
   final head = headEnd < 0 ? html : html.substring(0, headEnd);
 
@@ -73,7 +94,8 @@ WebPreview parseWebPreview({required String url, required Uri pageUrl, required 
     return null;
   }
 
-  final titleTag = _titleTag.firstMatch(head)?[1];
+  // A private or deleted Facebook post has no tags, only <title>Facebook</title>.
+  final titleTag = onFacebook ? null : _titleTag.firstMatch(head)?[1];
   final title =
       first(const ['og:title', 'twitter:title']) ??
       (titleTag == null || _clean(titleTag).isEmpty ? null : _clean(titleTag));

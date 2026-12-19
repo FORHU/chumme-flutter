@@ -348,13 +348,15 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     _outbox.add(_toFeed);
   }
 
-  /// Uploads a recorded [take] and posts it as a voice note. Returns null
-  /// once it's sent, or why it wasn't.
+  /// Uploads a recorded [take] and posts it as a voice note, or, given
+  /// [commentOn], comments it on that post. A comment answering someone
+  /// carries their `@username` as its [mention]. Returns null once it's sent,
+  /// or why it wasn't.
   ///
   /// The card appears after the upload, not before, as in RN: until the file
   /// is registered there is nothing to play. Joined-ness is checked again at
   /// that point, because the connection can drop during an upload.
-  Future<String?> sendVoice(VoiceTake take) async {
+  Future<String?> sendVoice(VoiceTake take, {RoomMessage? commentOn, String mention = ''}) async {
     final String fileId;
     final String fileUrl;
     try {
@@ -382,19 +384,25 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     if (!state.isJoined) {
       return 'You went offline before the voice message could send. Please try again.';
     }
-    _addPending(
-      RoomMessage.optimistic(
-        content: _voiceContent,
-        me: ref.read(currentUserProvider),
-        voiceNote: VoiceNote(
-          duration: take.duration.toDouble(),
-          waveform: take.waveform,
-          audioUrl: fileUrl,
-        ),
+    final content = mention.isEmpty ? _voiceContent : mention;
+    final optimistic = RoomMessage.optimistic(
+      content: content,
+      me: ref.read(currentUserProvider),
+      parent: commentOn,
+      voiceNote: VoiceNote(
+        duration: take.duration.toDouble(),
+        waveform: take.waveform,
+        audioUrl: fileUrl,
       ),
     );
+    if (commentOn == null) {
+      _addPending(optimistic);
+    } else {
+      _addPendingComment(commentOn, optimistic);
+    }
     _socket.sendMessage(
-      message: _voiceContent,
+      message: content,
+      parentMessageId: commentOn?.id,
       voiceMessageId: fileId,
       duration: take.duration,
       waveform: take.waveform,
@@ -594,16 +602,18 @@ class ChatRoomController extends Notifier<ChatRoomState> {
   bool sendComment(RoomMessage post, String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty || !state.isJoined || post.isLocal) return false;
-    final optimistic = RoomMessage.optimistic(
-      content: trimmed,
-      me: ref.read(currentUserProvider),
-      parent: post,
+    _addPendingComment(
+      post,
+      RoomMessage.optimistic(content: trimmed, me: ref.read(currentUserProvider), parent: post),
     );
+    _socket.sendMessage(message: trimmed, parentMessageId: post.id);
+    return true;
+  }
+
+  void _addPendingComment(RoomMessage post, RoomMessage optimistic) {
     final thread = state.comments[post.id] ?? const CommentThread(isLoading: false);
     _setThread(post.id, thread.copyWith(items: [...thread.items, optimistic], error: thread.error));
     _outbox.add(post.id);
-    _socket.sendMessage(message: trimmed, parentMessageId: post.id);
-    return true;
   }
 
   // -------------------------------------------------------------- Reactions

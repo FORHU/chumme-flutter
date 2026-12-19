@@ -4,6 +4,7 @@ import 'package:chumme/core/auth/auth_session.dart';
 import 'package:chumme/core/files/file_upload_repository.dart';
 import 'package:chumme/features/community/data/community_repository.dart';
 import 'package:chumme/features/community/data/community_socket.dart';
+import 'package:chumme/features/community/data/room_message.dart';
 import 'package:chumme/features/community/providers/chat_room_controller.dart';
 import 'package:chumme/features/community/providers/voice_recording.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,6 +108,42 @@ void main() {
 
     expect((socket.emitted.last.$2 as Map)['parentMessageId'], isNull);
     expect(state().messages.single.parentMessageId, isNull);
+  });
+
+  group('as a comment', () {
+    final post = RoomMessage(id: 'p1', content: 'Tour update', createdAt: DateTime(2026));
+
+    test('it goes out under its post, not in the feed, and the echo settles it', () async {
+      final error = await controller().sendVoice(take, commentOn: post);
+
+      expect(error, isNull);
+      final payload = socket.emitted.last.$2! as Map;
+      expect(payload['parentMessageId'], 'p1');
+      expect(payload['voiceMessageId'], 'file-1');
+      expect(payload['message'], 'Voice Message');
+      expect(state().messages, isEmpty);
+      final pending = state().comments['p1']!.items.single;
+      expect(pending.isPending, isTrue);
+      expect(pending.voiceNote!.duration, 3);
+
+      socket.fire('send_message_to_room', {
+        'id': 'c1',
+        'room_id': 'r1',
+        'content': 'Voice Message',
+        'authorId': 'me',
+        'parentMessageId': 'p1',
+        'voiceNote': {'duration': 3, 'audioUrl': 'https://cdn.test/recordings/take.m4a'},
+      });
+      expect(state().comments['p1']!.items.map((c) => c.id), ['c1']);
+    });
+
+    test('a refusal marks the comment as not sent', () async {
+      await controller().sendVoice(take, commentOn: post);
+      socket.fire('not_allowed', {'message': 'Voice messages can be up to 7 seconds'});
+
+      final comment = state().comments['p1']!.items.single;
+      expect(comment.sendError, 'Voice messages can be up to 7 seconds');
+    });
   });
 
   test('a failed upload sends nothing and says why', () async {

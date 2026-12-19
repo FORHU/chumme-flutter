@@ -15,6 +15,7 @@ import '../providers/voice_playback.dart';
 import '../providers/voice_recording.dart';
 import 'klipy_picker_sheet.dart';
 import 'video_upload_bar.dart';
+import 'voice_note_controls.dart';
 
 /// RN `INPUT_LIMITS.chatMessage.max`.
 const chatMessageMaxLength = 2000;
@@ -123,24 +124,6 @@ class _ChatInputState extends ConsumerState<ChatInput> {
 
   void _showMessage(String text) => showChummeToast(context, text);
 
-  Future<void> _onMicPressed() async {
-    final recording = ref.read(voiceRecordingProvider.notifier);
-    if (ref.read(voiceRecordingProvider).isActive) {
-      final take = await recording.finish();
-      if (take != null) await _sendTake(take);
-      return;
-    }
-    // A clip playing over the take would be recorded into it.
-    if (ref.exists(voicePlaybackProvider)) await ref.read(voicePlaybackProvider.notifier).pause();
-    final maxDuration = widget.isCommunityAdmin
-        ? communityAdminVoiceMaxDuration
-        : communityMemberVoiceMaxDuration;
-    final started = await recording.start(onAutoStop: _sendTake, maxDuration: maxDuration);
-    if (!started && mounted && !ref.read(voiceRecordingProvider).isActive) {
-      _showMessage('Microphone access is needed to record a voice message.');
-    }
-  }
-
   Future<void> _onVideoPressed() async {
     if (!widget.isJoined || _isUploading || ref.read(voiceRecordingProvider).isActive) return;
     if (ref.exists(voicePlaybackProvider)) await ref.read(voicePlaybackProvider.notifier).pause();
@@ -235,7 +218,6 @@ class _ChatInputState extends ConsumerState<ChatInput> {
         builder: (context, value, _) {
           final hasText = value.text.trim().isNotEmpty;
           final canSend = widget.isJoined && hasText;
-          final canRecord = widget.isJoined && !_isUploading;
           final reply = widget.replyingTo;
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -243,7 +225,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
             children: [
               if (reply != null) _ReplyPreview(message: reply, onCancel: widget.onCancelReply),
               if (recording.isRecording)
-                _RecordingBar(remaining: recording.remaining ?? Duration.zero),
+                VoiceRecordingBar(remaining: recording.remaining ?? Duration.zero),
               if (widget.videoUpload case final upload?)
                 VideoUploadBar(upload: upload, onCancel: widget.onCancelVideoUpload),
               // Not while recording: one status line at a time.
@@ -347,22 +329,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                     ),
                     SizedBox.square(
                       dimension: 48,
-                      child: _isUploading
-                          ? Semantics(
-                              label: _uploadingVideo
-                                  ? 'Sending video message'
-                                  : 'Sending voice message',
-                              child: Center(
-                                child: SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: c.brandPrimary,
-                                  ),
-                                ),
-                              ),
-                            )
-                          : hasText
+                      child: hasText && !_isUploading
                           ? IconButton(
                               tooltip: 'Send message',
                               onPressed: canSend ? _send : null,
@@ -370,23 +337,17 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                               disabledColor: c.textPrimary.withValues(alpha: 0.2),
                               icon: const Icon(PhosphorIconsFill.paperPlaneRight, size: 20),
                             )
-                          : IconButton(
-                              tooltip: recording.isActive
-                                  ? 'Stop recording'
-                                  : 'Record voice message',
-                              // A take must stay stoppable even if the socket drops
-                              // mid-take, or it is stranded with no way out.
-                              onPressed: recording.isActive || canRecord ? _onMicPressed : null,
-                              color: recording.isActive
-                                  ? c.brandPrimary
-                                  : c.textPrimary.withValues(alpha: 0.5),
-                              disabledColor: c.textPrimary.withValues(alpha: 0.2),
-                              icon: Icon(
-                                recording.isActive
-                                    ? PhosphorIconsFill.stopCircle
-                                    : PhosphorIconsRegular.microphone,
-                                size: 22,
-                              ),
+                          : VoiceNoteButton(
+                              enabled: widget.isJoined,
+                              maxDuration: widget.isCommunityAdmin
+                                  ? communityAdminVoiceMaxDuration
+                                  : communityMemberVoiceMaxDuration,
+                              onTake: _sendTake,
+                              sendingLabel: !_isUploading
+                                  ? null
+                                  : _uploadingVideo
+                                  ? 'Sending video message'
+                                  : 'Sending voice message',
                             ),
                     ),
                   ],
@@ -423,40 +384,6 @@ Future<bool> confirmVideoTrim(BuildContext context, Duration length) {
         'so only its first $limit seconds will be sent.',
     confirmLabel: 'Send',
   );
-}
-
-/// The status line while a take runs.
-class _RecordingBar extends StatelessWidget {
-  const _RecordingBar({required this.remaining});
-
-  final Duration remaining;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.chumme.colors;
-    final seconds = (remaining.inMilliseconds / 1000).ceil();
-    return Semantics(
-      liveRegion: true,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: ChummeSpace.s2),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          spacing: ChummeSpace.s2,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(color: c.brandPrimary, shape: BoxShape.circle),
-              child: const SizedBox.square(dimension: 8),
-            ),
-            Text(
-              'Recording... ${seconds}s',
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: c.textPrimary.withValues(alpha: 0.6)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// "Replying to …" above the box, with a way out.

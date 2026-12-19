@@ -8,6 +8,7 @@ import 'package:chumme/features/community/widgets/posts/post_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../support/fake_http.dart';
 
@@ -94,6 +95,46 @@ void main() {
     });
   });
 
+  group('Facebook posts', () {
+    const share = 'https://www.facebook.com/share/p/1Cju5DzB3P/';
+    const landed = 'https://www.facebook.com/story.php?story_fbid=1&id=2';
+
+    test('are asked for as Chumme, and other sites as a browser', () async {
+      final http = FakeHttp({
+        'GET www.facebook.com/share/p/1Cju5DzB3P/': webPage(
+          '<head><title>Someone - A post</title><meta property="og:title" content="Someone" />'
+          '<meta property="og:description" content="A post" /></head>',
+          redirectTo: landed,
+        ),
+        'GET a.test/x': webPage(_article),
+      });
+      final repo = LinkPreviewRepository(http.dio());
+      final p = await repo.web(share);
+      expect(p!.title, 'Someone');
+      expect(p.description, 'A post');
+      expect(p.url, share);
+      expect(http.requests.last.headers['User-Agent'], 'Chumme/1.0 (link preview)');
+
+      await repo.web('https://a.test/x');
+      expect(http.requests.last.headers['User-Agent'], startsWith('Mozilla/5.0'));
+    });
+
+    test('a private post or a login page is bare', () {
+      WebPreview parse(String at, String html) =>
+          parseWebPreview(url: share, pageUrl: Uri.parse(at), html: html);
+      const wall = '<head><meta property="og:title" content="Log in or sign up to view"></head>';
+      expect(parse(landed, '<head><title>Facebook</title></head>').isBare, isTrue);
+      expect(parse(share, wall).isBare, isTrue);
+      expect(parse('https://www.facebook.com/login/?next=x', wall).isBare, isTrue);
+    });
+
+    test('isFacebookUrl is host-anchored', () {
+      expect(isFacebookUrl('https://m.facebook.com/x'), isTrue);
+      expect(isFacebookUrl('https://notfacebook.com/x'), isFalse);
+      expect(isFacebookUrl('https://facebook.com.evil.test/x'), isFalse);
+    });
+  });
+
   group('in the feed', () {
     /// Lets the page lookup (real async, through Dio) land, then rebuilds.
     Future<void> settle(WidgetTester tester) async {
@@ -165,6 +206,7 @@ void main() {
       await settle(tester);
       // Facebook wouldn't answer: the slim card names the site.
       expect(find.text('facebook.com'), findsOneWidget);
+      expect(find.byIcon(PhosphorIconsFill.facebookLogo), findsOneWidget);
       expect(
         find.textContaining('share/p/1Cju5DzB3P', findRichText: true),
         findsOneWidget,

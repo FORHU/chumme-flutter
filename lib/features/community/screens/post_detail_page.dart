@@ -7,13 +7,18 @@ import '../../../ds/chumme_theme.dart';
 import '../../../ds/toast.dart';
 import '../../../ds/tokens.dart';
 import '../../../ds/widgets/widgets.dart';
+import '../data/chat_limits.dart';
 import '../data/room_message.dart';
 import '../data/short_ago.dart';
 import '../providers/chat_room_controller.dart';
+import '../providers/voice_recording.dart';
 import '../widgets/chat_message_list_skeleton.dart';
 import '../widgets/message_actions.dart';
 import '../widgets/message_translation_view.dart';
+import '../widgets/pause_voice_when_hidden.dart';
 import '../widgets/posts/post_card.dart';
+import '../widgets/voice_message_bubble.dart';
+import '../widgets/voice_note_controls.dart';
 
 /// Emoji the row above the comment box adds with one tap.
 const _quickEmoji = ['❤️', '🙌', '🔥', '👏', '😢', '😍', '😮', '😂'];
@@ -42,7 +47,8 @@ Future<void> openPost(
 
 /// One post with its comments, Instagram style: the post at the top (its
 /// video plays here), then who said what and when, a heart to like each
-/// comment, Reply, a row of quick emoji, and a box to add your own.
+/// comment, Reply, a row of quick emoji, and a box to add your own in words
+/// or, with the mic, as a voice note.
 ///
 /// Comments are the post's replies. They load when the page opens and arrive
 /// live while it's open. Reply starts your comment with `@username`: comments
@@ -77,6 +83,19 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
   final _focus = FocusNode();
   final _scroll = ScrollController();
 
+  /// A voice comment is being uploaded and sent.
+  bool _isSendingVoice = false;
+
+  /// The `@username` Reply last put in the box.
+  String? _mention;
+
+  /// The box holds only Reply's mention. The mic stays, so the answer can be
+  /// spoken instead of typed.
+  bool get _isMentionOnly => _mention != null && _text.text.trim() == _mention;
+
+  /// Changing the text now would take the stop button away mid-take.
+  bool get _isVoiceBusy => _isSendingVoice || ref.read(voiceRecordingProvider).isActive;
+
   String get _postId => widget.post.id;
 
   @override
@@ -105,8 +124,10 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
   }
 
   void _reply(RoomMessage comment) {
+    if (_isVoiceBusy) return;
     final username = comment.author?.username ?? '';
     if (username.isEmpty) return _focus.requestFocus();
+    _mention = '@$username';
     _text.value = TextEditingValue(
       text: '@$username ',
       selection: TextSelection.collapsed(offset: username.length + 2),
@@ -122,7 +143,27 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
       return;
     }
     _text.clear();
-    // Newest comment is at the bottom: show it.
+    _scrollToNewest();
+  }
+
+  /// Comments the recorded [take] on [post], as an answer to whoever Reply
+  /// named.
+  Future<void> _sendTake(RoomMessage post, VoiceTake take) async {
+    if (!mounted) return take.discard();
+    final mention = _isMentionOnly ? _mention! : '';
+    setState(() => _isSendingVoice = true);
+    final error = await ref
+        .read(_provider.notifier)
+        .sendVoice(take, commentOn: post, mention: mention);
+    if (!mounted) return;
+    setState(() => _isSendingVoice = false);
+    if (error != null) return showChummeToast(context, error);
+    if (mention.isNotEmpty) _text.clear();
+    _scrollToNewest();
+  }
+
+  /// The newest comment is at the bottom.
+  void _scrollToNewest() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) {
         _scroll.animateTo(
@@ -171,6 +212,11 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
     final isPinned = ref.watch(_provider.select((s) => s.pins.any((p) => p.id == _postId)));
     final thread = ref.watch(_provider.select((s) => s.comments[_postId]));
     final isJoined = ref.watch(_provider.select((s) => s.isJoined));
+    final isAdmin = ref.watch(_provider.select((s) => s.isAdmin));
+    final recording = ref.watch(voiceRecordingProvider);
+    final canComment = isJoined && !post.isLocal;
+    final isVoiceBusy = recording.isActive || _isSendingVoice;
+    final canSendText = _text.text.trim().isNotEmpty && !_isMentionOnly && !isVoiceBusy;
     final likes = likesOf(post, myId);
     final caption = captionOf(post);
     final ownerName = post.author?.username.isNotEmpty == true
@@ -225,7 +271,7 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
       );
     }
 
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
         title: const Text('Post'),
         shape: Border(bottom: BorderSide(color: c.hairlineFaint)),
@@ -319,31 +365,37 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: ChummeSpace.s2),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        for (final e in _quickEmoji)
-                          Semantics(
-                            button: true,
-                            label: 'Add $e',
-                            excludeSemantics: true,
-                            child: InkResponse(
-                              onTap: isJoined ? () => _insert(e) : null,
-                              radius: 22,
-                              child: Padding(
-                                padding: const EdgeInsets.all(ChummeSpace.s1),
-                                child: Text(
-                                  e,
-                                  style: const TextStyle(fontSize: ChummeType.displayMd),
+                  if (recording.isRecording)
+                    Padding(
+                      padding: const EdgeInsets.only(top: ChummeSpace.s3),
+                      child: VoiceRecordingBar(remaining: recording.remaining ?? Duration.zero),
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: ChummeSpace.s2),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          for (final e in _quickEmoji)
+                            Semantics(
+                              button: true,
+                              label: 'Add $e',
+                              excludeSemantics: true,
+                              child: InkResponse(
+                                onTap: isJoined && !isVoiceBusy ? () => _insert(e) : null,
+                                radius: 22,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(ChummeSpace.s1),
+                                  child: Text(
+                                    e,
+                                    style: const TextStyle(fontSize: ChummeType.displayMd),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       ChummeSpace.s3,
@@ -363,7 +415,10 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
                           child: TextField(
                             controller: _text,
                             focusNode: _focus,
-                            enabled: isJoined && !post.isLocal,
+                            // A disabled box would swallow taps on the stop button
+                            // if the socket dropped mid-take.
+                            enabled: canComment || recording.isActive,
+                            readOnly: isVoiceBusy,
                             minLines: 1,
                             maxLines: 4,
                             maxLength: 1000,
@@ -388,13 +443,22 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
                                 borderRadius: BorderRadius.circular(ChummeRadius.pill),
                                 borderSide: BorderSide(color: c.borderStrong),
                               ),
-                              suffixIcon: _text.text.trim().isEmpty
-                                  ? null
-                                  : IconButton(
+                              suffixIcon: canSendText
+                                  ? IconButton(
                                       tooltip: 'Post comment',
                                       onPressed: () => _send(post),
                                       color: c.brandPrimary,
                                       icon: const Icon(PhosphorIconsFill.paperPlaneRight, size: 22),
+                                    )
+                                  : VoiceNoteButton(
+                                      enabled: canComment,
+                                      maxDuration: isAdmin
+                                          ? communityAdminVoiceMaxDuration
+                                          : communityMemberVoiceMaxDuration,
+                                      onTake: (take) => _sendTake(post, take),
+                                      sendingLabel: _isSendingVoice
+                                          ? 'Sending voice comment'
+                                          : null,
                                     ),
                             ),
                           ),
@@ -409,11 +473,26 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
         ],
       ),
     );
+
+    return PauseVoiceWhenHidden(
+      onResume: () {
+        final room = ref.read(_provider.notifier);
+        if (room.mediaLinksStale) room.loadComments(_postId);
+      },
+      child: PopScope(
+        // The room under this page shares the recorder: a take left running
+        // would be stopped, and posted, from the room's own box.
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) silenceVoice(ref);
+        },
+        child: page,
+      ),
+    );
   }
 }
 
-/// One comment: photo, name, how long ago, the words, Reply, and a heart with
-/// its count on the right.
+/// One comment: photo, name, how long ago, the words or the voice note, Reply,
+/// and a heart with its count on the right.
 class CommentRow extends StatelessWidget {
   const CommentRow({
     super.key,
@@ -450,6 +529,9 @@ class CommentRow extends StatelessWidget {
     final username = author?.username ?? '';
     final name = username.isNotEmpty ? username : (author?.displayName ?? 'User');
     final failed = comment.sendError;
+    final voice = comment.voiceNote;
+    // A voice note's stored text only names it, unless it answers someone.
+    final words = voice == null ? comment.preview : captionOf(comment);
     final muted = t.bodySmall?.copyWith(fontSize: ChummeType.bodySm, color: c.textMuted);
     final pressAuthor = onPressAuthor;
     final avatar = ChummeAvatar(
@@ -499,11 +581,22 @@ class CommentRow extends StatelessWidget {
                       ),
                       style: muted,
                     ),
-                    Text(
-                      comment.preview,
-                      style: t.bodyMedium?.copyWith(color: c.textPrimary, height: 1.35),
-                    ),
-                    if (translatable) MessageTranslationView(message: comment),
+                    if (words.isNotEmpty)
+                      Text(
+                        words,
+                        style: t.bodyMedium?.copyWith(color: c.textPrimary, height: 1.35),
+                      ),
+                    if (voice != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: ChummeSpace.s1),
+                        child: VoiceMessageBubble(
+                          messageId: comment.id,
+                          note: voice,
+                          isOwn: false,
+                          dense: true,
+                        ),
+                      ),
+                    if (translatable && voice == null) MessageTranslationView(message: comment),
                     if (failed != null)
                       Row(
                         spacing: ChummeSpace.s2,

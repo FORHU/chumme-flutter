@@ -234,6 +234,7 @@ void main() {
       expect(tester.widget<TextField>(field).controller!.text, '@mina ');
 
       await tester.enterText(field, '@mina same!');
+      await tester.pump();
       await tester.tap(find.byTooltip('Post comment'));
       await tester.pumpAndSettle();
 
@@ -255,6 +256,174 @@ void main() {
       await tester.pump();
       expect(find.text('View 1 comment'), findsOneWidget);
       expect(seen('first!'), findsNothing);
+    });
+  });
+
+  group('voice comments', () {
+    Finder mic() => find.byTooltip('Record voice message');
+    Finder stop() => find.byTooltip('Stop recording');
+    Iterable<Map<Object?, Object?>> sentBy(FakeRoomSocket socket) => socket.emitted
+        .where((e) => e.$1 == 'send_message_to_room')
+        .map((e) => e.$2! as Map<Object?, Object?>);
+
+    final fromMina = RoomMessage(
+      id: 'c1',
+      content: 'Voice Message',
+      createdAt: DateTime(2026),
+      author: const MessageAuthor(id: 'u3', username: 'mina'),
+      authorId: 'u3',
+      voiceNote: const VoiceNote(duration: 4, audioUrl: 'https://cdn/c1.m4a'),
+    );
+
+    /// Opens a post with [comments] under it.
+    Future<FakeRoomSocket> openPost(
+      WidgetTester tester, {
+      List<RoomMessage> comments = const [],
+      FakeVoicePlayer? player,
+      FakeVoiceRecorder? recorder,
+      FakeFileUploadRepository? uploads,
+      String communityAdminId = '',
+    }) async {
+      final (repo, socket) = await openRoom(
+        tester,
+        [fromJiwoo('p1', 'Tour update', replies: 1)],
+        player: player,
+        recorder: recorder,
+        uploads: uploads,
+        communityAdminId: communityAdminId,
+      );
+      repo.onThread = (_) async => comments;
+      await tester.tap(find.text('View 1 comment'));
+      await tester.pumpAndSettle();
+      return socket;
+    }
+
+    Future<void> record(WidgetTester tester) async {
+      await tester.tap(mic());
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(stop());
+      await tester.pump(voiceNoteMinDuration);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the mic records a comment and sends it under the post', (tester) async {
+      final uploads = FakeFileUploadRepository();
+      final socket = await openPost(tester, uploads: uploads);
+
+      await tester.tap(mic());
+      await tester.pump();
+      expect(find.text('Recording... 7s'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Add 🔥'),
+        findsNothing,
+        reason: 'an emoji would swap the stop button for send',
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(stop());
+      await tester.pump(voiceNoteMinDuration);
+      await tester.pumpAndSettle();
+
+      expect(uploads.uploads.single.category, 'recordings');
+      final sent = sentBy(socket).single;
+      expect(sent['parentMessageId'], 'p1');
+      expect(sent['voiceMessageId'], 'file-1');
+      expect(sent['duration'], 2);
+      expect(find.byIcon(PhosphorIconsFill.play), findsOneWidget, reason: 'the comment plays');
+      expect(seen('Voice Message'), findsNothing);
+      expect(mic(), findsOneWidget);
+    });
+
+    testWidgets('someone’s voice comment plays, with no placeholder text or Translate', (
+      tester,
+    ) async {
+      final player = FakeVoicePlayer();
+      await openPost(tester, comments: [fromMina], player: player);
+
+      expect(seen('Voice Message'), findsNothing);
+      expect(find.text('Translate'), findsNothing);
+      await tester.tap(find.byIcon(PhosphorIconsFill.play));
+      await tester.pump();
+      expect(player.log, ['pause', 'load https://cdn/c1.m4a', 'play']);
+
+      // Leaving the post stops it.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(player.log.last, 'pause');
+    });
+
+    testWidgets('Reply can be answered by voice, and says who it answers', (tester) async {
+      final socket = await openPost(tester, comments: [fromMina]);
+      await tester.tap(find.text('Reply'));
+      await tester.pump();
+      expect(find.byTooltip('Post comment'), findsNothing, reason: 'only the mention so far');
+
+      await record(tester);
+
+      final sent = sentBy(socket).single;
+      expect(sent['message'], '@mina');
+      expect(sent['voiceMessageId'], 'file-1');
+      expect(seen('@mina'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    });
+
+    testWidgets('typing swaps the mic for send', (tester) async {
+      await openPost(tester);
+      await tester.enterText(find.byType(TextField), 'hi');
+      await tester.pump();
+      expect(mic(), findsNothing);
+      expect(find.byTooltip('Post comment'), findsOneWidget);
+    });
+
+    testWidgets('the admin gets 30 seconds', (tester) async {
+      await openPost(tester, communityAdminId: 'me');
+      await tester.tap(mic());
+      await tester.pump();
+      expect(find.text('Recording... 30s'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('leaving the post mid-take abandons it, posting nothing', (tester) async {
+      final recorder = FakeVoiceRecorder();
+      final socket = await openPost(tester, recorder: recorder);
+      await tester.tap(mic());
+      await tester.pump();
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(recorder.log, ['start', 'cancel']);
+      expect(stop(), findsNothing, reason: 'the room’s own box must not pick the take up');
+
+      await tester.pump(communityMemberVoiceMaxDuration * 2);
+      expect(sentBy(socket), isEmpty);
+    });
+
+    testWidgets('a take can still be stopped after the socket drops', (tester) async {
+      final socket = await openPost(tester);
+      await tester.tap(mic());
+      await tester.pump(const Duration(seconds: 1));
+      socket.serverDisconnect();
+      await tester.pump();
+
+      await tester.tap(stop());
+      await tester.pump(voiceNoteMinDuration);
+      await tester.pumpAndSettle();
+      expect(stop(), findsNothing);
+      expect(sentBy(socket), isEmpty);
+      expect(find.textContaining('You went offline before'), findsOneWidget);
+    });
+
+    testWidgets('a failed upload is reported and leaves no comment', (tester) async {
+      final uploads = FakeFileUploadRepository()
+        ..answer = () async => throw ApiException(message: 'Too big', kind: ApiErrorKind.server);
+      final socket = await openPost(tester, uploads: uploads);
+
+      await record(tester);
+
+      expect(find.text('Could not send voice message: Too big'), findsOneWidget);
+      expect(sentBy(socket), isEmpty);
+      expect(find.byIcon(PhosphorIconsFill.play), findsNothing);
     });
   });
 
