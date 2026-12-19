@@ -94,7 +94,9 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
   /// Its player wouldn't load for autoplay; don't keep trying on every frame.
   bool _autoplayGaveUp = false;
 
-  late final VideoAutoplay _autoplay = ref.read(videoAutoplayProvider.notifier);
+  /// Read in [initState], not on first use: that can be [dispose], where `ref`
+  /// throws, and a throw there breaks every other card removed that frame.
+  late final VideoAutoplay _autoplay;
 
   void _onVisibility(double fraction) {
     if (fraction < autoplayVisibleFraction) _heldByUser = false;
@@ -169,6 +171,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
   @override
   void initState() {
     super.initState();
+    _autoplay = ref.read(videoAutoplayProvider.notifier);
     // With no poster, load up front (without playing) to learn the video's
     // shape and show its first frame. A failure here stays quiet; tapping
     // retries. With one, wait for the tap: a player per bubble is heavy, and

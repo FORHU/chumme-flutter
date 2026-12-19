@@ -104,9 +104,17 @@ class _TikTokCard extends ConsumerStatefulWidget {
 }
 
 class _TikTokCardState extends ConsumerState<_TikTokCard> {
-  late final MetaInlineSlots _slots = ref.read(metaInlineSlotsProvider.notifier);
+  /// Read in [initState], not on first use: that can be [dispose], where `ref`
+  /// throws, and a throw there breaks every other card removed that frame.
+  late final MetaInlineSlots _slots;
 
   String get _id => widget.target.messageId;
+
+  @override
+  void initState() {
+    super.initState();
+    _slots = ref.read(metaInlineSlotsProvider.notifier);
+  }
 
   @override
   void dispose() {

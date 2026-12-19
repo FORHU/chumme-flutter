@@ -35,7 +35,9 @@ class MetaPreviewCard extends ConsumerStatefulWidget {
 }
 
 class _MetaPreviewCardState extends ConsumerState<MetaPreviewCard> {
-  late final MetaInlineSlots _slots = ref.read(metaInlineSlotsProvider.notifier);
+  /// Read in [initState], not on first use: that can be [dispose], where `ref`
+  /// throws, and a throw there breaks every other card removed that frame.
+  late final MetaInlineSlots _slots;
 
   bool _failed = false;
   bool _rendered = false;
@@ -43,6 +45,12 @@ class _MetaPreviewCardState extends ConsumerState<MetaPreviewCard> {
   Timer? _renderTimer;
 
   String get _id => widget.target.messageId;
+
+  @override
+  void initState() {
+    super.initState();
+    _slots = ref.read(metaInlineSlotsProvider.notifier);
+  }
 
   @override
   void dispose() {
