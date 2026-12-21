@@ -401,16 +401,17 @@ class _PostBodyState extends State<PostBody> with SingleTickerProviderStateMixin
         ),
       );
     }
-    return _tappable(_TextPost(post: post));
+    return _tappable(_TextPost(post: post, maxMediaHeight: widget.maxMediaHeight));
   }
 }
 
 /// Words with nothing else: short ones large on the brand colour, the way a
 /// text post reads in a feed; long ones as plain readable text.
 class _TextPost extends StatelessWidget {
-  const _TextPost({required this.post});
+  const _TextPost({required this.post, this.maxMediaHeight});
 
   final RoomMessage post;
+  final double? maxMediaHeight;
 
   static const _shortLength = 140;
 
@@ -430,9 +431,10 @@ class _TextPost extends StatelessWidget {
         isOwn: false,
         style: t.bodyLarge?.copyWith(color: c.textPrimary, height: 1.4),
         textPadding: const EdgeInsets.symmetric(horizontal: ChummeSpace.s4),
+        maxMediaHeight: maxMediaHeight,
       );
-      // The player gets the post's whole width, so a TikTok can run edge to
-      // edge like an uploaded video.
+      // The player gets the post's whole width, so a video can run edge to
+      // edge like an uploaded one.
       if (findPreviewableLink(text) != null) return body;
       final webLink = findWebLink(text);
       return Column(

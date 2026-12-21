@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_http.dart';
+import '../../support/fake_webview.dart';
 
 void main() {
   group('splitMessageByLinks', () {
@@ -131,15 +132,17 @@ void main() {
       expect(facebookLinkFromRedirect('https://www.facebook.com/'), isNull);
     });
 
-    test('the Facebook plugin is sized by orientation', () {
+    test('the Facebook player fills the width it is given', () {
       final reel = parseMetaLink('https://www.facebook.com/reel/1234567890')!;
-      final html = facebookPluginHtml(reel, 326);
-      expect(html, contains('width="326"'));
-      expect(html, contains('height="580"')); // 326 × 16/9
+      final html = facebookVideoHtml(reel);
+      expect(html, contains('data-href="https://www.facebook.com/reel/1234567890"'));
+      expect(html, contains('data-width="auto"'));
     });
   });
 
   group('card size', () {
+    setUp(FakeWebViewPlatform.install);
+
     const phone = Size(411, 890);
     const tikTokPhoto = 'https://www.tiktok.com/@x/photo/7300000000000000000';
     const tikTokVideo = 'https://www.tiktok.com/@x/video/7234567890123456789';
@@ -185,9 +188,15 @@ void main() {
 
     testWidgets('the live TikTok player is the size of its placeholder', (tester) async {
       await show(tester, feedPost(tikTokVideo));
-      // There's no WebView in widget tests; only the box it would fill counts.
-      expect(tester.takeException(), isNotNull);
       expect(tester.getSize(find.byType(TikTokPlayer)), const Size(411, 731));
+    });
+
+    testWidgets("on the post's own page a tall video leaves room for comments", (tester) async {
+      await show(
+        tester,
+        PostBody(post: message(tikTokPhoto), currentUserId: 'me', maxMediaHeight: 445),
+      );
+      expect(media(tester), const Size(250, 444));
     });
 
     testWidgets('words under an edge-to-edge TikTok keep their inset', (tester) async {
@@ -196,17 +205,22 @@ void main() {
       expect(tester.getTopLeft(find.textContaining('so good', findRichText: true)).dx, 16);
     });
 
-    testWidgets('other platforms keep their sizes', (tester) async {
+    testWidgets('YouTube and Facebook run edge to edge too; Instagram keeps its frame', (
+      tester,
+    ) async {
       for (final (url, size) in const [
-        ('https://youtube.com/shorts/dQw4w9WgXcQ', Size(230, 409)),
-        ('https://youtu.be/dQw4w9WgXcQ', Size(361, 203)),
+        ('https://youtube.com/shorts/dQw4w9WgXcQ', Size(411, 731)),
+        ('https://youtu.be/dQw4w9WgXcQ', Size(411, 231)),
+        ('https://www.facebook.com/reel/1234567890', Size(411, 731)),
+        ('https://www.facebook.com/watch/?v=1234567890', Size(411, 231)),
         ('https://www.instagram.com/reel/DesNEknzy5h/', Size(230, 409)),
-        ('https://www.facebook.com/reel/1234567890', Size(230, 409)),
       ]) {
         await show(tester, feedPost(url));
         expect(media(tester), size, reason: url);
         await tester.pumpWidget(const SizedBox());
       }
+      // How long the YouTube player waits for a page that never answers here.
+      await tester.pump(const Duration(seconds: 31));
     });
 
     testWidgets('TikTok fits the screen it is on', (tester) async {

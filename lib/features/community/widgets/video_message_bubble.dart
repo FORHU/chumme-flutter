@@ -9,6 +9,7 @@ import '../../../ds/tokens.dart';
 import '../data/room_message.dart';
 import '../providers/inline_video.dart';
 import '../providers/media_links.dart';
+import 'feed_media_size.dart';
 import 'video_controls.dart';
 import 'video_fullscreen_page.dart';
 import 'viewport_visibility.dart';
@@ -46,10 +47,6 @@ class VideoMessageBubble extends ConsumerStatefulWidget {
 class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with AutoHideControls {
   static const _maxWidth = 260.0;
   static const _maxHeight = 360.0;
-
-  /// In [VideoMessageBubble.fullWidth], how much of the screen's height a
-  /// tall video may take.
-  static const _fullWidthMaxHeightFactor = 0.62;
 
   /// Shape of each video already loaded, by file (its link without the
   /// signature, which changes), so a bubble scrolled back into view starts at
@@ -100,7 +97,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
 
   void _onVisibility(double fraction) {
     if (fraction < autoplayVisibleFraction) _heldByUser = false;
-    _autoplay.report(widget.messageId, fraction);
+    _autoplay.report(widget.messageId, fraction, source: this);
   }
 
   /// Whether this bubble should be autoplaying right now.
@@ -113,6 +110,8 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
         !_autoplayGaveUp &&
         !_failed &&
         !_inFullscreen &&
+        // Off in a hidden tab, and under a page opened over this one.
+        TickerMode.valuesOf(context).enabled &&
         // Reduce-motion users get still videos.
         !MediaQuery.disableAnimationsOf(context) &&
         (widget.note.videoUrl ?? '').isNotEmpty;
@@ -213,7 +212,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
     final id = widget.messageId;
     Future.microtask(() {
       try {
-        autoplay.report(id, 0);
+        autoplay.report(id, 0, source: this);
       } catch (_) {
         // The room went away with this bubble.
       }
@@ -490,7 +489,7 @@ class _VideoMessageBubbleState extends ConsumerState<VideoMessageBubble> with Au
         child: LayoutBuilder(
           builder: (context, box) {
             final width = box.maxWidth;
-            final maxHeight = MediaQuery.sizeOf(context).height * _fullWidthMaxHeightFactor;
+            final maxHeight = MediaQuery.sizeOf(context).height * feedMediaMaxHeightFactor;
             final height = (width / _aspectRatio).clamp(0.0, maxHeight);
             return SizedBox(
               width: width,

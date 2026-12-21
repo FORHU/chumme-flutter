@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,8 @@ import '../../../../ds/tokens.dart';
 import '../../data/meta_embed.dart';
 import '../../providers/inline_video.dart';
 import '../../providers/link_previews.dart';
+import '../feed_media_size.dart';
+import '../inline_autoplay.dart';
 import 'embed_web_view.dart';
 import 'meta_embed_player.dart';
 import 'video_card_frame.dart';
@@ -17,8 +20,12 @@ const double _initialEmbedHeight = 420;
 
 /// Facebook's endpoint accepts anything, so a render that never happens is how
 /// a bad link fails.
-const _renderTimeout = Duration(seconds: 10);
+const _renderTimeout = Duration(seconds: 20);
 
+/// Facebook videos run edge to edge and autoplay while they're the video most in
+/// view. Instagram's embed offers no way to start or pause it, so it waits for a
+/// tap.
+///
 /// Instagram / Facebook. Meta's oEmbed has no thumbnail, so the preview is
 /// Meta's own live embed, a few at a time (see [maxLiveMetaPreviews]), played
 /// in place. Without one (over the cap, failed, or paused under a voice note)
@@ -123,42 +130,75 @@ class _MetaPreviewCardState extends ConsumerState<MetaPreviewCard> {
     final isInstagram = link.platform == MetaPlatform.instagram;
     final platformName = isInstagram ? 'Instagram' : 'Facebook';
     final logo = isInstagram ? PhosphorIconsFill.instagramLogo : PhosphorIconsFill.facebookLogo;
-    final placeholder = previewMediaSize(context, portrait: link.isReel);
-    final scale = metaScale(placeholder.width);
+    final playback = ref.watch(inlineVideoProvider) == _id;
+    final inline = ref.read(inlineVideoProvider.notifier);
 
-    return VideoCardFrame(
-      target: widget.target,
-      size: html != null && _rendered
-          ? Size(placeholder.width, (_contentHeight * scale).roundToDouble())
-          : placeholder,
-      title: link.label,
-      source: PreviewSource(
-        icon: logo,
-        iconColor: isInstagram ? ChummePalette.instagramPink : ChummePalette.facebookBlue,
-        label: isInstagram ? 'instagram.com' : 'facebook.com',
-        appName: platformName,
-      ),
-      playIcon: link.isVideo ? PhosphorIconsFill.play : PhosphorIconsRegular.image,
-      playLabel: 'Open ${link.label} in $platformName',
-      onPlay: () => openExternally(widget.target.url),
-      player: html == null
-          ? null
-          : _ScaledEmbed(
-              scale: scale,
-              contentHeight: _contentHeight,
-              rendered: _rendered,
-              logo: logo,
-              child: MetaEmbedView(
-                platform: link.platform,
-                html: html,
-                onRendered: () {
-                  _renderTimer?.cancel();
-                  setState(() => _rendered = true);
-                },
-                onHeight: (h) => setState(() => _contentHeight = h),
-                onFailed: _fail,
+    Widget card(Size placeholder, {bool autoplaying = false, VoidCallback? hold}) {
+      // Instagram's embed has a least width, so it's laid out there and scaled
+      // down; Facebook's player takes the card's own.
+      final naturalWidth = isInstagram
+          ? metaNaturalWidth
+          : math.max(placeholder.width, facebookMinWidth);
+      final scale = math.min(1.0, placeholder.width / naturalWidth);
+      return VideoCardFrame(
+        target: widget.target,
+        size: html != null && _rendered
+            ? Size(placeholder.width, (_contentHeight * scale).roundToDouble())
+            : placeholder,
+        title: link.label,
+        source: PreviewSource(
+          icon: logo,
+          iconColor: isInstagram ? ChummePalette.instagramPink : ChummePalette.facebookBlue,
+          label: isInstagram ? 'instagram.com' : 'facebook.com',
+          appName: platformName,
+        ),
+        playIcon: link.isVideo ? PhosphorIconsFill.play : PhosphorIconsRegular.image,
+        playLabel: 'Open ${link.label} in $platformName',
+        onPlay: () => openExternally(widget.target.url),
+        player: html == null
+            ? null
+            : _ScaledEmbed(
+                scale: scale,
+                naturalWidth: naturalWidth,
+                contentHeight: _contentHeight,
+                rendered: _rendered,
+                logo: logo,
+                child: MetaEmbedView(
+                  platform: link.platform,
+                  html: html,
+                  onRendered: () {
+                    _renderTimer?.cancel();
+                    setState(() => _rendered = true);
+                  },
+                  onHeight: (h) => setState(() => _contentHeight = h),
+                  onFailed: _fail,
+                  active: playback || autoplaying,
+                  onPlaying: () => inline.play(_id),
+                  onEnded: () {
+                    hold?.call();
+                    inline.stop(_id);
+                  },
+                ),
               ),
-            ),
+      );
+    }
+
+    if (isInstagram) return card(previewMediaSize(context, portrait: link.isReel));
+    return InlineAutoplay(
+      messageId: _id,
+      enabled: !_failed,
+      builder: (context, {required autoplaying, required hold}) => LayoutBuilder(
+        builder: (context, constraints) => card(
+          feedMediaSize(
+            context,
+            maxWidth: constraints.maxWidth,
+            aspectRatio: link.isReel ? 9 / 16 : 16 / 9,
+            maxHeight: widget.target.maxMediaHeight,
+          ),
+          autoplaying: autoplaying,
+          hold: hold,
+        ),
+      ),
     );
   }
 }
@@ -168,6 +208,7 @@ class _MetaPreviewCardState extends ConsumerState<MetaPreviewCard> {
 class _ScaledEmbed extends StatelessWidget {
   const _ScaledEmbed({
     required this.scale,
+    required this.naturalWidth,
     required this.contentHeight,
     required this.rendered,
     required this.logo,
@@ -175,6 +216,7 @@ class _ScaledEmbed extends StatelessWidget {
   });
 
   final double scale;
+  final double naturalWidth;
   final double contentHeight;
   final bool rendered;
   final IconData logo;
@@ -194,7 +236,7 @@ class _ScaledEmbed extends StatelessWidget {
           child: Transform.scale(
             scale: scale,
             alignment: Alignment.topLeft,
-            child: SizedBox(width: metaNaturalWidth, height: contentHeight, child: child),
+            child: SizedBox(width: naturalWidth, height: contentHeight, child: child),
           ),
         ),
         if (!rendered)

@@ -7,6 +7,8 @@ import '../../data/link_preview.dart';
 import '../../data/meta_embed.dart';
 import '../../providers/inline_video.dart';
 import '../../providers/link_previews.dart';
+import '../feed_media_size.dart';
+import '../inline_autoplay.dart';
 import 'embed_web_view.dart';
 import 'meta_preview_card.dart';
 import 'tiktok_player.dart';
@@ -49,6 +51,8 @@ class LinkPreviewCard extends StatelessWidget {
   );
 }
 
+/// Autoplays while it's the video most in view: the thumbnail gives way to
+/// YouTube's player, and comes back once it's scrolled away.
 class _YouTubeCard extends ConsumerWidget {
   const _YouTubeCard({required this.target, required this.link});
 
@@ -59,38 +63,57 @@ class _YouTubeCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final preview = ref.watch(youTubePreviewProvider(link.videoId)).value;
     final playback = _playback(ref, target.messageId);
-    final size = previewMediaSize(context, portrait: link.isShort);
     final thumbs = youtubeThumbnailUrls(link.videoId);
     final title = preview?.title;
 
-    return VideoCardFrame(
-      target: target,
-      size: size,
-      title: title ?? (link.isShort ? 'YouTube Short' : 'YouTube video'),
-      source: PreviewSource(
-        icon: PhosphorIconsFill.youtubeLogo,
-        iconColor: ChummePalette.pureRed,
-        label: preview?.author ?? 'youtube.com',
-        appName: 'YouTube',
-      ),
-      thumbnails: [thumbs.preferred, thumbs.fallback],
-      playLabel: title != null ? 'Play $title' : 'Play YouTube video',
-      onPlay: playback.play,
-      onClose: playback.stop,
-      player: playback.active
-          ? YouTubeInlinePlayer(
-              videoId: link.videoId,
-              aspectRatio: size.aspectRatio,
-              silenced: playback.silenced,
-              onEnded: playback.stop,
-            )
-          : null,
+    return InlineAutoplay(
+      messageId: target.messageId,
+      builder: (context, {required autoplaying, required hold}) {
+        void close() {
+          hold();
+          playback.stop();
+        }
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final size = feedMediaSize(
+              context,
+              maxWidth: constraints.maxWidth,
+              aspectRatio: link.isShort ? 9 / 16 : 16 / 9,
+              maxHeight: target.maxMediaHeight,
+            );
+            return VideoCardFrame(
+              target: target,
+              size: size,
+              title: title ?? (link.isShort ? 'YouTube Short' : 'YouTube video'),
+              source: PreviewSource(
+                icon: PhosphorIconsFill.youtubeLogo,
+                iconColor: ChummePalette.pureRed,
+                label: preview?.author ?? 'youtube.com',
+                appName: 'YouTube',
+              ),
+              thumbnails: [thumbs.preferred, thumbs.fallback],
+              playLabel: title != null ? 'Play $title' : 'Play YouTube video',
+              onPlay: playback.play,
+              onClose: close,
+              player: playback.active || autoplaying
+                  ? YouTubeInlinePlayer(
+                      videoId: link.videoId,
+                      aspectRatio: size.aspectRatio,
+                      silenced: playback.silenced,
+                      onEnded: close,
+                    )
+                  : null,
+            );
+          },
+        );
+      },
     );
   }
 }
 
-/// A TikTok video is shown as TikTok's own player resting on its first frame,
-/// played in place: TikTok's oEmbed has no thumbnail any more, so a card of
+/// A TikTok video is shown as TikTok's own player, resting on its first frame
+/// until it's the video most in view, and played in place: TikTok's oEmbed has no thumbnail any more, so a card of
 /// our own would be a black box. The player is a WebView, so it takes one of
 /// the [maxLiveMetaPreviews] live-embed slots; without one (or for a photo
 /// post, or a share link still expanding) the card is the placeholder frame.
@@ -141,7 +164,6 @@ class _TikTokCardState extends ConsumerState<_TikTokCard> {
     final isPhoto = preview?.isPhoto ?? isTikTokPhoto(url);
     final videoId = isPhoto ? null : (preview?.videoId ?? parseTikTokId(url));
     final title = preview?.title;
-    final current = ref.watch(inlineVideoProvider);
 
     final holders = ref.watch(metaInlineSlotsProvider);
     final hasSlot = holders.contains(_id);
@@ -153,7 +175,12 @@ class _TikTokCardState extends ConsumerState<_TikTokCard> {
 
     // One size for the live player and the placeholder, so the card doesn't
     // jump when one takes over from the other.
-    Widget card(Size size) {
+    Widget card(Size size, {required bool autoplaying, required VoidCallback hold}) {
+      void ended() {
+        hold();
+        playback.stop();
+      }
+
       if (videoId != null && hasSlot) {
         return Semantics(
           label: title != null ? 'TikTok video: $title' : 'TikTok video',
@@ -173,10 +200,9 @@ class _TikTokCardState extends ConsumerState<_TikTokCard> {
                 videoId: videoId,
                 autoplay: false,
                 silenced: playback.silenced,
-                // Another bubble's video started: this one pauses.
-                active: current == null || current == target.messageId,
+                active: playback.active || autoplaying,
                 onPlaying: playback.play,
-                onEnded: playback.stop,
+                onEnded: ended,
               ),
             ),
           ),
@@ -203,16 +229,28 @@ class _TikTokCardState extends ConsumerState<_TikTokCard> {
             : (title != null ? 'Play $title' : 'Play TikTok video'),
         // A photo post, or a share link that never expanded, can't be embedded.
         onPlay: videoId != null ? playback.play : () => openExternally(url),
-        onClose: playback.stop,
-        player: playback.active && videoId != null
-            ? TikTokPlayer(videoId: videoId, silenced: playback.silenced, onEnded: playback.stop)
+        onClose: ended,
+        player: (playback.active || autoplaying) && videoId != null
+            ? TikTokPlayer(videoId: videoId, silenced: playback.silenced, onEnded: ended)
             : null,
       );
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) =>
-          card(tikTokMediaSize(context, maxWidth: constraints.maxWidth)),
+    return InlineAutoplay(
+      messageId: _id,
+      enabled: videoId != null,
+      builder: (context, {required autoplaying, required hold}) => LayoutBuilder(
+        builder: (context, constraints) => card(
+          feedMediaSize(
+            context,
+            maxWidth: constraints.maxWidth,
+            aspectRatio: 9 / 16,
+            maxHeight: target.maxMediaHeight,
+          ),
+          autoplaying: autoplaying,
+          hold: hold,
+        ),
+      ),
     );
   }
 }

@@ -15,6 +15,7 @@ class PreviewTarget {
     required this.isOwn,
     required this.hasTextBelow,
     this.onLongPress,
+    this.maxMediaHeight,
   });
 
   final String url;
@@ -28,15 +29,17 @@ class PreviewTarget {
 
   /// The bubble's long press, so holding the card still opens message options.
   final VoidCallback? onLongPress;
+
+  /// Caps a tall video, as on a post's own page.
+  final double? maxMediaHeight;
 }
 
 /// Portrait frames are capped narrower so a 9:16 video doesn't fill the screen.
-/// TikTok goes past this: see [tikTokMediaSize].
 const double _portraitMaxWidth = 230;
 
-/// How much of the screen's height a TikTok may take.
-const double _tikTokMaxHeightFactor = 0.85;
-
+/// The frame for an Instagram embed, which brings its own header and footer and
+/// so can't run edge to edge like the videos do (see `feedMediaSize`).
+///
 /// Players need concrete sizes, so this mirrors the message card's geometry:
 /// card margin 12×2, card border 1×2, content inset 12×2. A landscape video
 /// fills the card's whole content width. Keep in sync with `ChatMessageBubble`.
@@ -50,21 +53,12 @@ Size previewMediaSize(BuildContext context, {required bool portrait}) {
   return Size(bubbleWidth, (bubbleWidth * 9 / 16).roundToDouble());
 }
 
-/// TikTok's frame, bigger than the other portrait ones: 9:16 across the
-/// [maxWidth] its card really has, until it's [_tikTokMaxHeightFactor] of the
-/// screen tall. A short phone still gets at least the usual portrait width;
-/// a window wider than it's tall goes by its height alone.
-Size tikTokMediaSize(BuildContext context, {required double maxWidth}) {
-  final window = MediaQuery.sizeOf(context);
-  final byHeight = window.height * _tikTokMaxHeightFactor * 9 / 16;
-  final wanted = window.height > window.width ? math.max(byHeight, _portraitMaxWidth) : byHeight;
-  final width = math.min(wanted, maxWidth).floorToDouble();
-  return Size(width, (width * 16 / 9).roundToDouble());
-}
-
 /// Rounded, except for a card that runs edge to edge across the screen.
 BorderRadius previewRadius(BuildContext context, Size size) =>
-    size.width < MediaQuery.sizeOf(context).width ? BorderRadius.circular(12) : BorderRadius.zero;
+    // Sizes are whole; a phone's width often isn't (411.43).
+    size.width < MediaQuery.sizeOf(context).width.floorToDouble()
+    ? BorderRadius.circular(12)
+    : BorderRadius.zero;
 
 /// The source row under the media: which platform, and how to open it there.
 class PreviewSource {
@@ -145,12 +139,13 @@ class _VideoCardFrameState extends State<VideoCardFrame> {
   Widget build(BuildContext context) {
     final target = widget.target;
     final player = widget.player;
+    final radius = previewRadius(context, widget.size);
     return Container(
       width: widget.size.width,
       margin: EdgeInsets.only(bottom: target.hasTextBelow ? 6 : 0),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        borderRadius: previewRadius(context, widget.size),
+        borderRadius: radius,
         // The own bubble is brand pink, so the card needs its own darker ground.
         color: target.isOwn
             ? ChummePalette.black.withValues(alpha: 0.3)
@@ -166,7 +161,13 @@ class _VideoCardFrameState extends State<VideoCardFrame> {
             color: ChummePalette.black,
             child: player != null ? _live(player) : _idle(),
           ),
-          _SourceRow(target: target, title: widget.title, source: widget.source),
+          _SourceRow(
+            target: target,
+            title: widget.title,
+            source: widget.source,
+            // Edge to edge, the words line up with the rest of the post.
+            inset: radius == BorderRadius.zero ? ChummeSpace.s4 : 10,
+          ),
         ],
       ),
     );
@@ -278,11 +279,17 @@ class PreviewSpinner extends StatelessWidget {
 
 /// Title and source; the whole block opens the post in its app.
 class _SourceRow extends StatelessWidget {
-  const _SourceRow({required this.target, required this.title, required this.source});
+  const _SourceRow({
+    required this.target,
+    required this.title,
+    required this.source,
+    required this.inset,
+  });
 
   final PreviewTarget target;
   final String title;
   final PreviewSource source;
+  final double inset;
 
   @override
   Widget build(BuildContext context) {
@@ -295,7 +302,7 @@ class _SourceRow extends StatelessWidget {
         onTap: () => openExternally(target.url),
         onLongPress: target.onLongPress,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: EdgeInsets.symmetric(horizontal: inset, vertical: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 4,

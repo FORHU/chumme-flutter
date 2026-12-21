@@ -70,7 +70,7 @@ void main() {
     expect((await _repo(ok).metaEmbed(link, 326)).html, contains('instagram-media'));
   });
 
-  test('a Facebook share link is resolved before building the plugin', () async {
+  test('a Facebook share link is resolved before building the player', () async {
     final link = parseMetaLink('https://www.facebook.com/share/r/AbCdE12345/')!;
     final http = FakeHttp({
       'HEAD www.facebook.com/share/r/AbCdE12345/': reply(
@@ -79,10 +79,7 @@ void main() {
       ),
     });
     final result = await _repo(http).metaEmbed(link, 326);
-    expect(
-      result.html,
-      contains(Uri.encodeQueryComponent('https://www.facebook.com/reel/1234567890')),
-    );
+    expect(result.html, contains('data-href="https://www.facebook.com/reel/1234567890"'));
     expect(http.requests.single.headers['User-Agent'], 'Chumme/1.0 (link preview)');
   });
 }

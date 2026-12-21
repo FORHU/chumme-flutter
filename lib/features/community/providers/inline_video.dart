@@ -22,28 +22,32 @@ class InlineVideo extends Notifier<String?> {
 /// How much of a video must be on screen before it autoplays.
 const autoplayVisibleFraction = 0.6;
 
-/// The one uploaded video that autoplays (with sound): the most visible of those
-/// at least [autoplayVisibleFraction] on screen. Null when none is.
+/// The one video, uploaded or linked, that autoplays (with sound): the most
+/// visible of those at least [autoplayVisibleFraction] on screen. Null when none
+/// is.
 final videoAutoplayProvider = NotifierProvider.autoDispose<VideoAutoplay, String?>(
   VideoAutoplay.new,
 );
 
 class VideoAutoplay extends Notifier<String?> {
-  final _visible = <String, double>{};
+  /// By message and the widget showing it: a post's own page opens over the
+  /// feed that still holds the same post.
+  final _visible = <(String, Object?), double>{};
 
   @override
   String? build() => null;
 
-  /// [messageId]'s video is now [fraction] (0..1) on screen.
-  void report(String messageId, double fraction) {
+  /// [messageId]'s video, as shown by [source], is now [fraction] (0..1) on
+  /// screen.
+  void report(String messageId, double fraction, {Object? source}) {
     if (fraction >= autoplayVisibleFraction) {
-      _visible[messageId] = fraction;
+      _visible[(messageId, source)] = fraction;
     } else {
-      _visible.remove(messageId);
+      _visible.remove((messageId, source));
     }
     String? best;
     var bestFraction = 0.0;
-    for (final MapEntry(key: id, value: f) in _visible.entries) {
+    for (final MapEntry(key: (id, _), value: f) in _visible.entries) {
       // Ties keep the current one, so two fully visible clips don't swap.
       if (f > bestFraction || (f == bestFraction && id == state)) {
         best = id;

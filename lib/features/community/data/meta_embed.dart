@@ -3,9 +3,10 @@
 ///
 /// Instagram goes through Meta's oEmbed endpoint, which returns only embed
 /// markup: no title, thumbnail or author (removed 2025-11-03). Facebook skips
-/// oEmbed: its answer needs the Facebook JS SDK, which stays hidden in a
-/// WebView with no real origin, so Facebook uses the plugin iframe the SDK
-/// would have inserted (facebook.com/plugins/video.php).
+/// oEmbed, whose answer is only the markup Meta's JS SDK reads
+/// ([facebookVideoHtml]). The SDK rather than its bare plugin iframe
+/// (facebook.com/plugins/video.php), because only the SDK can start and pause
+/// the video: the iframe's `autoplay` is ignored on phones (checked 2026-12-21).
 ///
 /// Facebook posts, photos and pages aren't videos, so they aren't handled here:
 /// they get the web card, which reads the page's og tags (`web_preview.dart`).
@@ -16,7 +17,7 @@
 /// change (1,000 requests per endpoint per hour); the Graph host is fixed.
 library;
 
-import 'dart:math' as math;
+import 'dart:convert' show HtmlEscape, HtmlEscapeMode;
 
 enum MetaPlatform { instagram, facebook }
 
@@ -32,7 +33,8 @@ class MetaLink {
 
   final MetaPlatform platform;
 
-  /// Reels play portrait; everything else is a wide video.
+  /// Reels play portrait; everything else is taken for a wide video until its
+  /// player says otherwise.
   final bool isReel;
 
   /// An Instagram /p/ post may be a photo, so it gets no "play" affordance.
@@ -159,22 +161,12 @@ MetaLink? parseMetaLink(String url) {
 /// Instagram accepts 320-658 for maxwidth.
 int clampEmbedWidth(double maxWidth) => maxWidth.clamp(320, 658).round();
 
-/// Facebook's video plugin iframe. Reels 9:16, everything else 16:9.
-String facebookPluginHtml(MetaLink link, double maxWidth) {
-  final width = clampEmbedWidth(maxWidth);
-  final height = (link.isReel ? width * 16 / 9 : width * 9 / 16).round();
-  final src = Uri.https('www.facebook.com', '/plugins/video.php', {
-    'href': link.canonicalUrl,
-    'show_text': 'false',
-    'width': '$width',
-    'height': '$height',
-    't': '0',
-  });
-  return '<iframe src="$src" width="$width" height="$height" '
-      'style="border:none;overflow:hidden;display:block" scrolling="no" frameborder="0" '
-      'allowfullscreen="true" '
-      'allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"></iframe>';
-}
+/// The markup Meta's JavaScript SDK turns into its video player, which fills
+/// the page's width at the video's own shape.
+String facebookVideoHtml(MetaLink link) =>
+    '<div id="fb-root"></div>'
+    '<div class="fb-video" data-href="${const HtmlEscape(HtmlEscapeMode.attribute).convert(link.canonicalUrl)}" '
+    'data-width="auto" data-show-text="false" data-allowfullscreen="true"></div>';
 
 /// The video a Facebook redirect landed on: the URL itself, or, from a login
 /// page, its `next` parameter.
@@ -191,8 +183,9 @@ MetaLink? facebookLinkFromRedirect(String finalUrl) {
   }
 }
 
-/// Width Meta's embed is asked for and laid out at. Instagram's embed won't go
+/// Width Instagram's embed is asked for and laid out at. Instagram's embed won't go
 /// below 326px, wider than a chat bubble, so the card scales it down.
 const double metaNaturalWidth = 326;
 
-double metaScale(double width) => math.min(1, width / metaNaturalWidth);
+/// The narrowest Facebook's video player goes.
+const double facebookMinWidth = 220;

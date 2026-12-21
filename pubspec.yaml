@@ -92,6 +92,8 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
   fake_async: ^1.3.3
+  # The WebView stand-in in test/support.
+  webview_flutter_platform_interface: ^2.15.1
 
 # Regenerate with: dart run flutter_launcher_icons
 flutter_launcher_icons:

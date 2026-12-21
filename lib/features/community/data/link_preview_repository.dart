@@ -139,7 +139,7 @@ class LinkPreviewRepository {
         if (resolved == null) return (html: null, failure: MetaEmbedFailure.unavailable);
         target = resolved;
       }
-      return (html: facebookPluginHtml(target, maxWidth), failure: null);
+      return (html: facebookVideoHtml(target), failure: null);
     }
 
     try {

@@ -20,6 +20,7 @@ class MessageBody extends StatefulWidget {
     required this.style,
     this.onLongPress,
     this.textPadding = EdgeInsets.zero,
+    this.maxMediaHeight,
   });
 
   final String messageId;
@@ -32,6 +33,9 @@ class MessageBody extends StatefulWidget {
 
   /// Around the words only, so a preview card may run wider than they do.
   final EdgeInsets textPadding;
+
+  /// Caps a tall video in the preview card.
+  final double? maxMediaHeight;
 
   @override
   State<MessageBody> createState() => _MessageBodyState();
@@ -102,6 +106,7 @@ class _MessageBodyState extends State<MessageBody> {
               isOwn: widget.isOwn,
               hasTextBelow: showText,
               onLongPress: widget.onLongPress,
+              maxMediaHeight: widget.maxMediaHeight,
             ),
           ),
         ),
