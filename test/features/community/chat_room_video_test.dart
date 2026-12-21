@@ -379,6 +379,27 @@ void main() {
     });
   });
 
+  test("a photo goes out with its size, so the feed doesn't cut it square", () async {
+    socket.fire('join_room_success', {
+      'room_id': 'r1',
+      'mediaLimits': {'isAdmin': true},
+    });
+
+    final error = await controller().sendPhoto(
+      PickedImage(
+        file: File('/tmp/photo.jpg'),
+        contentType: 'image/jpeg',
+        width: 1536,
+        height: 2048,
+      ),
+    );
+
+    expect(error, isNull);
+    final payload = socket.emitted.last.$2! as Map;
+    expect(payload['imageWidth'], 1536);
+    expect(payload['imageHeight'], 2048);
+  });
+
   test('going offline during the upload keeps the message from being posted', () async {
     uploads.answer = () async {
       socket.serverDisconnect();

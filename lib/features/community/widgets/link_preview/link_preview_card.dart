@@ -166,7 +166,7 @@ class _TikTokCardState extends ConsumerState<_TikTokCard> {
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: ChummePalette.black,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: previewRadius(context, size),
               ),
               child: TikTokPlayer(
                 key: ValueKey(videoId),

@@ -178,16 +178,22 @@ void main() {
       find.descendant(of: find.byType(VideoCardFrame), matching: find.byType(AnimatedContainer)),
     );
 
-    testWidgets('TikTok is 9:16 and about 65% of the screen tall', (tester) async {
+    testWidgets('TikTok is 9:16 and runs edge to edge in the feed', (tester) async {
       await show(tester, feedPost(tikTokPhoto));
-      expect(media(tester), const Size(325, 578)); // was 230 × 409
+      expect(media(tester), const Size(411, 731));
     });
 
     testWidgets('the live TikTok player is the size of its placeholder', (tester) async {
       await show(tester, feedPost(tikTokVideo));
       // There's no WebView in widget tests; only the box it would fill counts.
       expect(tester.takeException(), isNotNull);
-      expect(tester.getSize(find.byType(TikTokPlayer)), const Size(325, 578));
+      expect(tester.getSize(find.byType(TikTokPlayer)), const Size(411, 731));
+    });
+
+    testWidgets('words under an edge-to-edge TikTok keep their inset', (tester) async {
+      await show(tester, feedPost('so good $tikTokPhoto'));
+      expect(media(tester), const Size(411, 731));
+      expect(tester.getTopLeft(find.textContaining('so good', findRichText: true)).dx, 16);
     });
 
     testWidgets('other platforms keep their sizes', (tester) async {
@@ -205,11 +211,11 @@ void main() {
 
     testWidgets('TikTok fits the screen it is on', (tester) async {
       for (final (window, size) in const [
-        (Size(360, 800), Size(292, 519)),
+        (Size(360, 800), Size(360, 640)),
         // Short phones: no smaller than it used to be.
-        (Size(320, 568), Size(230, 409)),
+        (Size(320, 568), Size(271, 482)),
         // Wider than tall: the height still decides.
-        (Size(890, 411), Size(150, 267)),
+        (Size(890, 411), Size(196, 348)),
       ]) {
         await show(tester, feedPost(tikTokPhoto), window: window);
         expect(media(tester), size, reason: '$window');

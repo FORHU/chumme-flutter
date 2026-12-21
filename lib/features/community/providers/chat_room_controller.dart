@@ -550,7 +550,13 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     // Sending: the bar stays, without progress, until the echo.
     state = state.copyWith(postUpload: PostUpload(preview: image.file));
     _outbox.add(_toPhoto);
-    _socket.sendMessage(message: caption.trim(), imageMessageId: imageId);
+    _socket.sendMessage(
+      message: caption.trim(),
+      imageMessageId: imageId,
+      // The feed frames the photo by these; without them it's cut square.
+      imageWidth: image.width,
+      imageHeight: image.height,
+    );
     return null;
   }
 

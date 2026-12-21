@@ -35,7 +35,7 @@ class PreviewTarget {
 const double _portraitMaxWidth = 230;
 
 /// How much of the screen's height a TikTok may take.
-const double _tikTokMaxHeightFactor = 0.65;
+const double _tikTokMaxHeightFactor = 0.85;
 
 /// Players need concrete sizes, so this mirrors the message card's geometry:
 /// card margin 12×2, card border 1×2, content inset 12×2. A landscape video
@@ -61,6 +61,10 @@ Size tikTokMediaSize(BuildContext context, {required double maxWidth}) {
   final width = math.min(wanted, maxWidth).floorToDouble();
   return Size(width, (width * 16 / 9).roundToDouble());
 }
+
+/// Rounded, except for a card that runs edge to edge across the screen.
+BorderRadius previewRadius(BuildContext context, Size size) =>
+    size.width < MediaQuery.sizeOf(context).width ? BorderRadius.circular(12) : BorderRadius.zero;
 
 /// The source row under the media: which platform, and how to open it there.
 class PreviewSource {
@@ -146,7 +150,7 @@ class _VideoCardFrameState extends State<VideoCardFrame> {
       margin: EdgeInsets.only(bottom: target.hasTextBelow ? 6 : 0),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: previewRadius(context, widget.size),
         // The own bubble is brand pink, so the card needs its own darker ground.
         color: target.isOwn
             ? ChummePalette.black.withValues(alpha: 0.3)

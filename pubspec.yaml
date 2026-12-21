@@ -48,6 +48,8 @@ dependencies:
   clock: ^1.1.3
   video_player: ^2.14.1
   file_picker: ^13.1.0
+  # Encodes picked photos as JPEG; dart:ui only writes PNG.
+  image: ^4.12.0
   audio_metadata_reader: ^1.8.0
   share_plus: ^13.3.1
   app_links: ^7.2.2

@@ -19,6 +19,7 @@ class MessageBody extends StatefulWidget {
     required this.isOwn,
     required this.style,
     this.onLongPress,
+    this.textPadding = EdgeInsets.zero,
   });
 
   final String messageId;
@@ -28,6 +29,9 @@ class MessageBody extends StatefulWidget {
 
   /// The bubble's long press, forwarded to the card's own tap targets.
   final VoidCallback? onLongPress;
+
+  /// Around the words only, so a preview card may run wider than they do.
+  final EdgeInsets textPadding;
 
   @override
   State<MessageBody> createState() => _MessageBodyState();
@@ -77,9 +81,12 @@ class _MessageBodyState extends State<MessageBody> {
 
     final Widget? text = !showText
         ? null
-        : !hasLinks
-        ? Text(widget.content, style: widget.style)
-        : Text.rich(TextSpan(style: widget.style, children: _spans()));
+        : Padding(
+            padding: widget.textPadding,
+            child: !hasLinks
+                ? Text(widget.content, style: widget.style)
+                : Text.rich(TextSpan(style: widget.style, children: _spans())),
+          );
 
     if (previewUrl == null) return text!;
     return Column(
