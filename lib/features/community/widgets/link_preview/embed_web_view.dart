@@ -24,19 +24,22 @@ Future<void> openExternally(String url) async {
 /// `window.ReactNativeWebView`.
 const bridgeName = 'ChummeBridge';
 
-/// A WebView for a platform's embed, loaded from a small wrapper page.
+/// A WebView for a platform's embed, either directly or in a wrapper page.
 ///
 /// The wrapper and the platform's own subframes load in place; anything that
 /// tries to replace the page (a "Watch on TikTok" or "View on Instagram"
 /// link) opens in the app or browser instead of navigating the bubble.
 /// Messages the page posts to [bridgeName] arrive as decoded JSON maps.
 WebViewController embedWebViewController({
-  required String html,
+  String? html,
   String? baseUrl,
+  Uri? embedUrl,
+  VoidCallback? onPageReady,
   required Color background,
   required void Function(Map<String, dynamic> message) onMessage,
   VoidCallback? onFailed,
 }) {
+  assert((html == null) != (embedUrl == null));
   final params = WebViewPlatform.instance is WebKitWebViewPlatform
       ? WebKitWebViewControllerCreationParams(
           allowsInlineMediaPlayback: true,
@@ -49,7 +52,8 @@ WebViewController embedWebViewController({
     platform.setMediaPlaybackRequiresUserGesture(false);
   }
 
-  return controller
+  var loadingEmbed = embedUrl != null;
+  controller
     ..setJavaScriptMode(JavaScriptMode.unrestricted)
     ..setBackgroundColor(background)
     ..addJavaScriptChannel(
@@ -65,21 +69,40 @@ WebViewController embedWebViewController({
     )
     ..setNavigationDelegate(
       NavigationDelegate(
+        onPageFinished: onPageReady == null
+            ? null
+            : (url) {
+                if (url != embedUrl.toString()) return;
+                loadingEmbed = false;
+                onPageReady();
+              },
         onNavigationRequest: (request) {
           final url = request.url;
           if (!request.isMainFrame ||
               url == 'about:blank' ||
+              url == embedUrl?.toString() ||
               url.startsWith('data:') ||
               (baseUrl != null && url == baseUrl)) {
             return NavigationDecision.navigate;
           }
-          openExternally(url);
+          // A redirect (e.g. a login page) while loading a preview shouldn't
+          // switch apps just because the viewer scrolled past the post.
+          if (loadingEmbed) {
+            onFailed?.call();
+          } else {
+            openExternally(url);
+          }
           return NavigationDecision.prevent;
         },
         onWebResourceError: (error) {
           if (error.isForMainFrame ?? false) onFailed?.call();
         },
       ),
-    )
-    ..loadHtmlString(html, baseUrl: baseUrl);
+    );
+  if (embedUrl != null) {
+    controller.loadRequest(embedUrl);
+  } else {
+    controller.loadHtmlString(html!, baseUrl: baseUrl);
+  }
+  return controller;
 }

@@ -208,7 +208,7 @@ void main() {
 
     Future<void> facebook(WidgetTester tester, {bool active = false}) => tester.pumpWidget(
       MetaEmbedView(
-        platform: MetaPlatform.facebook,
+        link: parseMetaLink('https://www.facebook.com/reel/1234567890')!,
         html: facebookVideoHtml(parseMetaLink('https://www.facebook.com/reel/1234567890')!),
         active: active,
         onRendered: () {},
@@ -237,6 +237,41 @@ void main() {
       expect(events, ['playing'], reason: 'this time the viewer pressed play');
       page().post({'type': 'ended'});
       expect(events, ['playing', 'ended']);
+    });
+
+    testWidgets('a Reel loading in the background waits, and a manual pause sticks', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MetaEmbedView(
+          link: parseMetaLink('https://www.instagram.com/reel/DesNEknzy5h/')!,
+          active: true,
+          onRendered: () {},
+          onHeight: (_) {},
+          onFailed: () => fail('Reel failed'),
+        ),
+      );
+      void hide() {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      }
+
+      void show() {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      }
+
+      hide();
+      page().post({'type': 'rendered'});
+      expect(page().scripts, isEmpty);
+      show();
+      expect(page().scripts.single, contains("instagramCommand('play')"));
+      page()
+        ..post({'type': 'playing'})
+        ..post({'type': 'paused'});
+      hide();
+      show();
+      expect(page().scripts.last, contains("instagramCommand('pause')"));
     });
 
     testWidgets('leaving the app pauses; coming back resumes', (tester) async {

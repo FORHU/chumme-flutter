@@ -205,15 +205,15 @@ void main() {
       expect(tester.getTopLeft(find.textContaining('so good', findRichText: true)).dx, 16);
     });
 
-    testWidgets('YouTube and Facebook run edge to edge too; Instagram keeps its frame', (
-      tester,
-    ) async {
+    testWidgets('YouTube, Facebook and Instagram videos run edge to edge', (tester) async {
       for (final (url, size) in const [
         ('https://youtube.com/shorts/dQw4w9WgXcQ', Size(411, 731)),
         ('https://youtu.be/dQw4w9WgXcQ', Size(411, 231)),
         ('https://www.facebook.com/reel/1234567890', Size(411, 731)),
         ('https://www.facebook.com/watch/?v=1234567890', Size(411, 231)),
-        ('https://www.instagram.com/reel/DesNEknzy5h/', Size(230, 409)),
+        ('https://www.instagram.com/reel/DesNEknzy5h/', Size(411, 731)),
+        ('https://www.instagram.com/tv/DesNEknzy5h/', Size(411, 231)),
+        ('https://www.instagram.com/p/DesNEknzy5h/', Size(361, 203)),
       ]) {
         await show(tester, feedPost(url));
         expect(media(tester), size, reason: url);
@@ -221,6 +221,39 @@ void main() {
       }
       // How long the YouTube player waits for a page that never answers here.
       await tester.pump(const Duration(seconds: 31));
+    });
+
+    const reel = 'https://www.instagram.com/reel/DesNEknzy5h/';
+
+    testWidgets('a live Reel fills the feed, autoplays, then pauses on scroll', (tester) async {
+      final web = FakeWebViewPlatform.install();
+      await show(tester, Column(children: [feedPost(reel), const SizedBox(height: 1000)]));
+      final page = web.controllers.single;
+      expect(page.url.toString(), '${reel}embed/');
+      page.finishPage();
+      expect(page.scripts.single, contains('video.play()'));
+      page
+        ..post({'type': 'height', 'value': 722})
+        ..post({'type': 'rendered'});
+      await tester.pumpAndSettle();
+      expect(media(tester), const Size(411, 722));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(page.scripts.last, contains("instagramCommand('play')"));
+      page.post({'type': 'playing'});
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -650));
+      await tester.pumpAndSettle();
+      expect(page.scripts.last, contains("instagramCommand('pause')"));
+    });
+
+    testWidgets('a rendered Reel still leaves space for comments', (tester) async {
+      final web = FakeWebViewPlatform.install();
+      await show(tester, PostBody(post: message(reel), currentUserId: 'me', maxMediaHeight: 445));
+      web.controllers.single
+        ..post({'type': 'height', 'value': 616})
+        ..post({'type': 'rendered'});
+      await tester.pumpAndSettle();
+      expect(media(tester).height, 445);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('TikTok fits the screen it is on', (tester) async {

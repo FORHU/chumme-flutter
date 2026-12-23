@@ -39,6 +39,8 @@ class FakeWebViewController extends PlatformWebViewController {
 
   String? html;
   String? baseUrl;
+  Uri? url;
+  _FakeNavigationDelegate? _navigation;
   final scripts = <String>[];
   final _channels = <String, JavaScriptChannelParams>{};
 
@@ -48,6 +50,13 @@ class FakeWebViewController extends PlatformWebViewController {
       channel.onMessageReceived(JavaScriptMessage(message: jsonEncode(message)));
     }
   }
+
+  @override
+  Future<void> loadRequest(LoadRequestParams params) async {
+    url = params.uri;
+  }
+
+  void finishPage() => _navigation?.onPageFinished?.call(url.toString());
 
   @override
   Future<void> loadHtmlString(String html, {String? baseUrl}) async {
@@ -75,7 +84,9 @@ class FakeWebViewController extends PlatformWebViewController {
   Future<void> setBackgroundColor(Color color) async {}
 
   @override
-  Future<void> setPlatformNavigationDelegate(PlatformNavigationDelegate handler) async {}
+  Future<void> setPlatformNavigationDelegate(PlatformNavigationDelegate handler) async {
+    _navigation = handler as _FakeNavigationDelegate;
+  }
 
   @override
   Future<void> setUserAgent(String? userAgent) async {}
@@ -86,6 +97,11 @@ class FakeWebViewController extends PlatformWebViewController {
 
 class _FakeNavigationDelegate extends PlatformNavigationDelegate {
   _FakeNavigationDelegate(super.params) : super.implementation();
+
+  PageEventCallback? onPageFinished;
+
+  @override
+  Future<void> setOnPageFinished(PageEventCallback callback) async => onPageFinished = callback;
 
   @override
   Future<void> setOnNavigationRequest(NavigationRequestCallback onNavigationRequest) async {}

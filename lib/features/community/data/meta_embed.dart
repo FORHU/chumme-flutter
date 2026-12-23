@@ -1,7 +1,8 @@
 /// Instagram and Facebook links in chat bubbles. Port of RN
 /// `modules/community/utils/metaEmbed.ts`.
 ///
-/// Instagram goes through Meta's oEmbed endpoint, which returns only embed
+/// Instagram videos use the embed page directly so the WebView can control its
+/// video element. Other Instagram posts use oEmbed, which returns only embed
 /// markup: no title, thumbnail or author (removed 2025-11-03). Facebook skips
 /// oEmbed, whose answer is only the markup Meta's JS SDK reads
 /// ([facebookVideoHtml]). The SDK rather than its bare plugin iframe
@@ -42,6 +43,11 @@ class MetaLink {
 
   /// Tracking-free URL handed to oEmbed and to "open in app".
   final String canonicalUrl;
+
+  /// Only known videos get playback controls. A /p/ link may be a photo.
+  Uri? get instagramVideoEmbed => platform == MetaPlatform.instagram && isVideo
+      ? Uri.parse(canonicalUrl).resolve('embed/')
+      : null;
 
   /// Source label under the card, e.g. "Instagram Reel".
   final String label;

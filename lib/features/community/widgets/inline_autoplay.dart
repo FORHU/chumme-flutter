@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/inline_video.dart';
 import 'viewport_visibility.dart';
 
-/// Autoplay for a linked video (YouTube, TikTok, Facebook), by the same rule as
+/// Autoplay for a linked video, by the same rule as
 /// uploaded ones: the one video most in view plays, and stops once it's
 /// scrolled away (see [videoAutoplayProvider]).
 ///

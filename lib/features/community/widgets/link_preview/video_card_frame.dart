@@ -34,22 +34,14 @@ class PreviewTarget {
   final double? maxMediaHeight;
 }
 
-/// Portrait frames are capped narrower so a 9:16 video doesn't fill the screen.
-const double _portraitMaxWidth = 230;
-
-/// The frame for an Instagram embed, which brings its own header and footer and
-/// so can't run edge to edge like the videos do (see `feedMediaSize`).
+/// The frame for an Instagram post whose media type is unknown.
 ///
 /// Players need concrete sizes, so this mirrors the message card's geometry:
 /// card margin 12×2, card border 1×2, content inset 12×2. A landscape video
 /// fills the card's whole content width. Keep in sync with `ChatMessageBubble`.
-Size previewMediaSize(BuildContext context, {required bool portrait}) {
+Size previewMediaSize(BuildContext context) {
   final windowWidth = MediaQuery.sizeOf(context).width;
   final bubbleWidth = math.max(180.0, (windowWidth - 50).floorToDouble());
-  if (portrait) {
-    final width = math.min(bubbleWidth, _portraitMaxWidth);
-    return Size(width, (width * 16 / 9).roundToDouble());
-  }
   return Size(bubbleWidth, (bubbleWidth * 9 / 16).roundToDouble());
 }
 

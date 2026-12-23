@@ -8,46 +8,36 @@ import '../../data/meta_embed.dart';
 import '../inline_autoplay.dart';
 import 'embed_web_view.dart';
 
-/// Meta's own embed in a WebView: Instagram's embed.js, or the video player of
-/// Facebook's JavaScript SDK. Port of RN `MetaEmbedPlayer.tsx`.
-///
-/// Shown exactly as Meta delivers it; the wrapper only loads Meta's script,
-/// reports render state and height, and for Facebook relays play and pause
-/// through the SDK's player API. "Rendered" means the post is showing:
-/// Instagram inserts its iframe while still on a white "View on Instagram"
-/// shell and says it's done with a MOUNTED message; Facebook's SDK announces a
-/// ready player, and never does for a video it can't embed. Heights before that
-/// belong to the fallback markup and are dropped.
+/// Meta's own embed in a WebView. Instagram video pages expose a video element
+/// directly. Other posts use embed.js, and Facebook videos use Meta's JS SDK.
 class MetaEmbedView extends StatefulWidget {
-  const MetaEmbedView({
+  MetaEmbedView({
     super.key,
-    required this.platform,
-    required this.html,
+    required this.link,
+    this.html,
     required this.onRendered,
     required this.onHeight,
     required this.onFailed,
     this.active = false,
     this.onPlaying,
     this.onEnded,
-  });
+  }) : assert(html != null || link.instagramVideoEmbed != null);
 
-  final MetaPlatform platform;
+  final MetaLink link;
 
   /// Meta's embed markup (Instagram's oEmbed is requested with omitscript),
   /// injected unmodified.
-  final String html;
+  final String? html;
   final VoidCallback onRendered;
 
   /// Content height in CSS px, so the card can size the frame.
   final ValueChanged<double> onHeight;
   final VoidCallback onFailed;
 
-  /// Facebook only: whether this is the video that should be playing. Starts
-  /// it, and pauses it once another takes over or it's scrolled away.
-  /// Instagram's embed can't be controlled.
+  /// Whether this video should play. Pauses once another takes over.
   final bool active;
 
-  /// The viewer started it with Facebook's own play button.
+  /// The viewer used the embed's own play button.
   final VoidCallback? onPlaying;
   final VoidCallback? onEnded;
 
@@ -60,9 +50,12 @@ class MetaEmbedView extends StatefulWidget {
 const _ownOrigin = 'https://mychumme.com/';
 
 class _MetaEmbedViewState extends State<MetaEmbedView> with PausesInBackground {
+  late final _videoUrl = widget.link.instagramVideoEmbed;
   late final WebViewController _controller = embedWebViewController(
-    html: _wrapperHtml(widget.platform, widget.html),
-    baseUrl: widget.platform == MetaPlatform.facebook ? _ownOrigin : null,
+    html: _videoUrl == null ? _wrapperHtml(widget.link.platform, widget.html!) : null,
+    baseUrl: widget.link.platform == MetaPlatform.facebook ? _ownOrigin : null,
+    embedUrl: _videoUrl,
+    onPageReady: _videoUrl == null ? null : _connectInstagram,
     background: ChummePalette.transparent,
     onMessage: _onMessage,
     onFailed: () {
@@ -72,10 +65,20 @@ class _MetaEmbedViewState extends State<MetaEmbedView> with PausesInBackground {
 
   bool _ready = false;
   bool _playing = false;
-  bool _pausedForBackground = false;
+  bool _background = false;
+  bool _resumeOnForeground = false;
 
   /// Told to play by [_start] rather than by the viewer.
   bool _startedByUs = false;
+
+  Future<void> _connectInstagram() async {
+    if (!mounted) return;
+    try {
+      await _controller.runJavaScript(_instagramPlayer);
+    } catch (_) {
+      if (mounted) widget.onFailed();
+    }
+  }
 
   void _onMessage(Map<String, dynamic> data) {
     if (!mounted) return;
@@ -89,11 +92,11 @@ class _MetaEmbedViewState extends State<MetaEmbedView> with PausesInBackground {
         widget.onHeight(value.toDouble());
       case 'playing':
         _playing = true;
-        if (!_startedByUs) {
-          widget.onPlaying?.call();
-        } else if (!widget.active) {
+        if (_background || (_startedByUs && !widget.active)) {
           // Scrolled away while it was still loading.
           _command('pause');
+        } else if (!_startedByUs) {
+          widget.onPlaying?.call();
         }
       case 'paused':
         _playing = false;
@@ -106,26 +109,33 @@ class _MetaEmbedViewState extends State<MetaEmbedView> with PausesInBackground {
   }
 
   void _command(String name) {
-    if (!_ready || widget.platform != MetaPlatform.facebook) return;
-    _controller.runJavaScript("window.fbCommand('$name');");
+    if (!_ready || !widget.link.isVideo) return;
+    final command = _videoUrl == null ? 'fbCommand' : 'instagramCommand';
+    _controller.runJavaScript("window.$command('$name');");
   }
 
   void _start() {
     if (!_ready || _playing) return;
+    if (_background) {
+      _resumeOnForeground = true;
+      return;
+    }
     _startedByUs = true;
     _command('play');
   }
 
   @override
   void onBackground() {
-    _pausedForBackground = _playing;
+    _background = true;
+    _resumeOnForeground = _playing || _startedByUs;
     _command('pause');
   }
 
   @override
   void onForeground() {
-    if (_pausedForBackground && widget.active) _start();
-    _pausedForBackground = false;
+    _background = false;
+    if (_resumeOnForeground && widget.active) _start();
+    _resumeOnForeground = false;
   }
 
   @override
@@ -149,6 +159,59 @@ class _MetaEmbedViewState extends State<MetaEmbedView> with PausesInBackground {
   @override
   Widget build(BuildContext context) => WebViewWidget(controller: _controller);
 }
+
+// Use the public embed page as the main document. A wrapper cannot play or
+// pause the video inside Instagram's cross-origin iframe. Leave Instagram's
+// controls and attribution intact, including when the browser declines play().
+const _instagramPlayer =
+    '''
+(function () {
+  if (window.instagramCommand) return;
+  var viewport = document.querySelector('meta[name="viewport"]');
+  if (!viewport) {
+    viewport = document.createElement('meta');
+    viewport.name = 'viewport';
+    document.head.appendChild(viewport);
+  }
+  viewport.content = 'width=device-width,initial-scale=1';
+  function post(type, value) {
+    window.$bridgeName.postMessage(JSON.stringify({type: type, value: value}));
+  }
+  var embed = document.querySelector('.Embed') || document.body;
+  var lastHeight = 0;
+  function report() {
+    var height = Math.ceil(embed.getBoundingClientRect().height);
+    if (height && height !== lastHeight) {
+      lastHeight = height;
+      post('height', height);
+    }
+  }
+  if (window.ResizeObserver) new ResizeObserver(report).observe(embed);
+  report();
+  function connect() {
+    var video = embed.querySelector('video');
+    if (!video) return false;
+    video.playsInline = true;
+    video.addEventListener('playing', function () { post('playing'); });
+    video.addEventListener('pause', function () { post('paused'); });
+    video.addEventListener('ended', function () { post('ended'); });
+    window.instagramCommand = function (name) {
+      if (name === 'pause') video.pause();
+      else video.play().catch(function () { post('paused'); });
+    };
+    report();
+    post('rendered');
+    return true;
+  }
+  // The player may be mounted after the document's load event.
+  if (!connect()) {
+    var observer = new MutationObserver(function () {
+      if (connect()) observer.disconnect();
+    });
+    observer.observe(embed, {childList: true, subtree: true});
+  }
+})();
+''';
 
 String _wrapperHtml(MetaPlatform platform, String html) {
   final instagram = platform == MetaPlatform.instagram;

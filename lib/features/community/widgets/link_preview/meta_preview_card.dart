@@ -22,9 +22,7 @@ const double _initialEmbedHeight = 420;
 /// a bad link fails.
 const _renderTimeout = Duration(seconds: 20);
 
-/// Facebook videos run edge to edge and autoplay while they're the video most in
-/// view. Instagram's embed offers no way to start or pause it, so it waits for a
-/// tap.
+/// Facebook and Instagram videos share the feed's sizing and autoplay rules.
 ///
 /// Instagram / Facebook. Meta's oEmbed has no thumbnail, so the preview is
 /// Meta's own live embed, a few at a time (see [maxLiveMetaPreviews]), played
@@ -87,16 +85,19 @@ class _MetaPreviewCardState extends ConsumerState<MetaPreviewCard> {
     if (!mounted) return;
     if (wantsSlot && !hasSlot && slotFree) _slots.acquire(_id);
     if (!wantsSlot && hasSlot) _slots.release(_id);
+    if (!wantsSlot) {
+      _renderTimer?.cancel();
+      _renderTimer = null;
+    }
     if (!wantsSlot && _rendered) {
       // A voice note unmounts the embed (its audio can't be paused from
       // outside); it starts unrendered when it comes back.
-      _renderTimer?.cancel();
       setState(() => _rendered = false);
     }
   }
 
   void _onEmbedReady() {
-    if (_renderTimer != null || _rendered) return;
+    if (!mounted || _renderTimer != null || _rendered) return;
     _renderTimer = Timer(_renderTimeout, () {
       if (!_rendered) _fail();
     });
@@ -118,14 +119,17 @@ class _MetaPreviewCardState extends ConsumerState<MetaPreviewCard> {
     );
 
     String? html;
-    if (wantsSlot && hasSlot) {
+    final live = wantsSlot && hasSlot;
+    final instagramVideo = link.instagramVideoEmbed != null;
+    if (live && !instagramVideo) {
       final embed = ref.watch(metaEmbedProvider(link)).value;
       if (embed?.failure != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => _fail());
       }
       html = embed?.html;
-      if (html != null) WidgetsBinding.instance.addPostFrameCallback((_) => _onEmbedReady());
     }
+    final showPlayer = live && (instagramVideo || html != null);
+    if (showPlayer) WidgetsBinding.instance.addPostFrameCallback((_) => _onEmbedReady());
 
     final isInstagram = link.platform == MetaPlatform.instagram;
     final platformName = isInstagram ? 'Instagram' : 'Facebook';
@@ -134,16 +138,21 @@ class _MetaPreviewCardState extends ConsumerState<MetaPreviewCard> {
     final inline = ref.read(inlineVideoProvider.notifier);
 
     Widget card(Size placeholder, {bool autoplaying = false, VoidCallback? hold}) {
-      // Instagram's embed has a least width, so it's laid out there and scaled
-      // down; Facebook's player takes the card's own.
-      final naturalWidth = isInstagram
+      final naturalWidth = !link.isVideo
           ? metaNaturalWidth
-          : math.max(placeholder.width, facebookMinWidth);
-      final scale = math.min(1.0, placeholder.width / naturalWidth);
+          : math.max(placeholder.width, isInstagram ? metaNaturalWidth : facebookMinWidth);
+      var scale = math.min(1.0, placeholder.width / naturalWidth);
+      if (instagramVideo && _rendered && widget.target.maxMediaHeight != null) {
+        // Leave space for comments even with Instagram's own header and footer.
+        scale = math.min(scale, widget.target.maxMediaHeight! / _contentHeight);
+      }
       return VideoCardFrame(
         target: widget.target,
-        size: html != null && _rendered
-            ? Size(placeholder.width, (_contentHeight * scale).roundToDouble())
+        size: showPlayer && _rendered
+            ? Size(
+                instagramVideo ? naturalWidth * scale : placeholder.width,
+                (_contentHeight * scale).roundToDouble(),
+              )
             : placeholder,
         title: link.label,
         source: PreviewSource(
@@ -155,7 +164,7 @@ class _MetaPreviewCardState extends ConsumerState<MetaPreviewCard> {
         playIcon: link.isVideo ? PhosphorIconsFill.play : PhosphorIconsRegular.image,
         playLabel: 'Open ${link.label} in $platformName',
         onPlay: () => openExternally(widget.target.url),
-        player: html == null
+        player: !showPlayer
             ? null
             : _ScaledEmbed(
                 scale: scale,
@@ -164,7 +173,7 @@ class _MetaPreviewCardState extends ConsumerState<MetaPreviewCard> {
                 rendered: _rendered,
                 logo: logo,
                 child: MetaEmbedView(
-                  platform: link.platform,
+                  link: link,
                   html: html,
                   onRendered: () {
                     _renderTimer?.cancel();
@@ -183,10 +192,10 @@ class _MetaPreviewCardState extends ConsumerState<MetaPreviewCard> {
       );
     }
 
-    if (isInstagram) return card(previewMediaSize(context, portrait: link.isReel));
+    if (!link.isVideo) return card(previewMediaSize(context));
     return InlineAutoplay(
       messageId: _id,
-      enabled: !_failed,
+      enabled: showPlayer,
       builder: (context, {required autoplaying, required hold}) => LayoutBuilder(
         builder: (context, constraints) => card(
           feedMediaSize(
