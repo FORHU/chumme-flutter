@@ -269,6 +269,7 @@ class RoomMessage {
     this.sendError,
     this.imageNote,
     this.pinnedAt,
+    this.isAssistant = false,
   });
 
   factory RoomMessage.fromJson(Json json) {
@@ -293,6 +294,10 @@ class RoomMessage {
       reactions: MessageReaction.listFromJson(json['reactions']),
       imageNote: ImageNote.fromMessageJson(json),
       pinnedAt: DateTime.tryParse(json['pinnedAt'] as String? ?? '')?.toLocal(),
+      // `isAssistant` from servers with Chumme's own account; `isChumme` /
+      // `isSystem` from older ones, which saved its answers under the asker.
+      isAssistant:
+          json['isAssistant'] == true || json['isChumme'] == true || json['isSystem'] == true,
     );
   }
 
@@ -349,6 +354,10 @@ class RoomMessage {
 
   /// When a Community Admin pinned it to the top of the room, if they did.
   final DateTime? pinnedAt;
+
+  /// Written by Chumme, the room's AI assistant, in answer to an `@chumme`.
+  /// Shown with Chumme's mark and an AI badge, never as a member's comment.
+  final bool isAssistant;
 
   /// Optimistic and still waiting for its echo.
   bool get isPending => isOptimistic && sendError == null;
@@ -415,6 +424,7 @@ class RoomMessage {
     sendError: sendError ?? this.sendError,
     imageNote: imageNote ?? this.imageNote,
     pinnedAt: pinnedAt,
+    isAssistant: isAssistant,
   );
 
   static int _seq = 0;

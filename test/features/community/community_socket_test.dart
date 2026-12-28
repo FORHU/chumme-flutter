@@ -36,6 +36,7 @@ void main() {
     'on send_message_to_room',
     'on message_reaction_updated',
     'on room_pins_updated',
+    'on chumme_status',
     'on circle_presence_update',
     'on connect',
     'on disconnect',

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:chumme/features/community/data/chumme_assistant.dart';
 import 'package:chumme/features/community/data/circle_drafts.dart';
 import 'package:chumme/features/community/data/community_repository.dart';
 import 'package:chumme/features/community/data/message_translation.dart';
@@ -90,6 +91,18 @@ class FakeRepository extends CommunityRepository {
   Future<void> deleteMessage(String messageId) async {
     calls.add('delete message $messageId');
     await onDeleteMessage(messageId);
+  }
+
+  /// Answers [updateAssistant]; throw from it to refuse.
+  Future<ChummeRoomSettings> Function({bool? enabled, String? note}) onUpdateAssistant = ({
+    bool? enabled,
+    String? note,
+  }) async => ChummeRoomSettings(enabled: enabled ?? true, canEdit: true, note: note);
+
+  @override
+  Future<ChummeRoomSettings> updateAssistant(String roomId, {bool? enabled, String? note}) {
+    calls.add('assistant $roomId enabled=$enabled note=$note');
+    return onUpdateAssistant(enabled: enabled, note: note);
   }
 
   /// Answers the create/delete/leave calls; throw from it to refuse.

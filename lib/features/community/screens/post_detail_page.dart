@@ -13,6 +13,7 @@ import '../data/short_ago.dart';
 import '../providers/chat_room_controller.dart';
 import '../providers/voice_recording.dart';
 import '../widgets/chat_message_list_skeleton.dart';
+import '../widgets/chumme_assistant_widgets.dart';
 import '../widgets/message_actions.dart';
 import '../widgets/message_translation_view.dart';
 import '../widgets/pause_voice_when_hidden.dart';
@@ -125,13 +126,29 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
 
   void _reply(RoomMessage comment) {
     if (_isVoiceBusy) return;
-    final username = comment.author?.username ?? '';
+    final username = comment.isAssistant
+        ? ref.read(_provider).assistant.username
+        : comment.author?.username ?? '';
     if (username.isEmpty) return _focus.requestFocus();
     _mention = '@$username';
     _text.value = TextEditingValue(
       text: '@$username ',
       selection: TextSelection.collapsed(offset: username.length + 2),
     );
+    _focus.requestFocus();
+  }
+
+  /// Starts a comment that asks Chumme.
+  void _askChumme() {
+    if (_isVoiceBusy) return;
+    final mention = '${ref.read(_provider).assistant.mention} ';
+    if (!_text.text.contains(mention.trim())) {
+      _mention = null;
+      _text.value = TextEditingValue(
+        text: mention + _text.text,
+        selection: TextSelection.collapsed(offset: mention.length + _text.text.length),
+      );
+    }
     _focus.requestFocus();
   }
 
@@ -213,6 +230,11 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
     final thread = ref.watch(_provider.select((s) => s.comments[_postId]));
     final isJoined = ref.watch(_provider.select((s) => s.isJoined));
     final isAdmin = ref.watch(_provider.select((s) => s.isAdmin));
+    final chummeOn = ref.watch(_provider.select((s) => s.assistant.enabled));
+    final chummeThinking = ref.watch(_provider.select((s) => s.chummeThinking.contains(_postId)));
+    ref.listen(_provider.select((s) => s.chummeNotice), (_, notice) {
+      if (notice != null) showChummeToast(context, notice.message);
+    });
     final recording = ref.watch(voiceRecordingProvider);
     final canComment = isJoined && !post.isLocal;
     final isVoiceBusy = recording.isActive || _isSendingVoice;
@@ -351,6 +373,7 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
                   ),
                 ),
                 comments,
+                if (chummeThinking) const SliverToBoxAdapter(child: ChummeThinkingRow()),
                 const SliverToBoxAdapter(child: SizedBox(height: ChummeSpace.s3)),
               ],
             ),
@@ -431,6 +454,13 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
                               hintText: isJoined
                                   ? 'Add a comment for $ownerName...'
                                   : 'Connecting...',
+                              prefixIcon: chummeOn && canComment && !isVoiceBusy
+                                  ? IconButton(
+                                      tooltip: 'Ask Chumme',
+                                      onPressed: _askChumme,
+                                      icon: const ChummeMark(size: 18),
+                                    )
+                                  : null,
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: ChummeSpace.s4,
                                 vertical: ChummeSpace.s3,
@@ -525,20 +555,28 @@ class CommentRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.chumme.colors;
     final t = Theme.of(context).textTheme;
+    final isChumme = comment.isAssistant;
     final author = comment.author;
     final username = author?.username ?? '';
-    final name = username.isNotEmpty ? username : (author?.displayName ?? 'User');
+    final name = isChumme
+        ? 'Chumme'
+        : username.isNotEmpty
+        ? username
+        : (author?.displayName ?? 'User');
     final failed = comment.sendError;
     final voice = comment.voiceNote;
     // A voice note's stored text only names it, unless it answers someone.
     final words = voice == null ? comment.preview : captionOf(comment);
     final muted = t.bodySmall?.copyWith(fontSize: ChummeType.bodySm, color: c.textMuted);
-    final pressAuthor = onPressAuthor;
-    final avatar = ChummeAvatar(
-      src: author?.avatarUrl,
-      name: author?.displayName ?? name,
-      size: ChummeAvatarSize.sm,
-    );
+    // Chumme has no profile to open.
+    final pressAuthor = isChumme ? null : onPressAuthor;
+    final Widget avatar = isChumme
+        ? const ChummeAssistantAvatar()
+        : ChummeAvatar(
+            src: author?.avatarUrl,
+            name: author?.displayName ?? name,
+            size: ChummeAvatarSize.sm,
+          );
 
     return InkWell(
       onLongPress: onLongPress,
@@ -571,12 +609,20 @@ class CommentRow extends StatelessWidget {
                             text: name,
                             style: TextStyle(fontWeight: FontWeight.w600, color: c.textPrimary),
                           ),
+                          if (isChumme)
+                            const WidgetSpan(
+                              alignment: PlaceholderAlignment.middle,
+                              child: Padding(
+                                padding: EdgeInsets.only(left: ChummeSpace.s1),
+                                child: ChummeAiBadge(),
+                              ),
+                            ),
                           TextSpan(
                             text: comment.isPending
                                 ? '  Sending...'
                                 : '  ${shortAgo(comment.createdAt)}',
                           ),
-                          if (isByPostAuthor) const TextSpan(text: ' · Author'),
+                          if (isByPostAuthor && !isChumme) const TextSpan(text: ' · Author'),
                         ],
                       ),
                       style: muted,

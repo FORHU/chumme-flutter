@@ -14,6 +14,7 @@ import '../../../core/files/device_files.dart';
 import '../../../core/files/file_upload_repository.dart';
 import '../../../core/logging/logger.dart';
 import '../data/chat_limits.dart';
+import '../data/chumme_assistant.dart';
 import '../data/community_repository.dart';
 import '../data/community_socket.dart';
 import '../data/klipy_repository.dart';
@@ -97,6 +98,9 @@ class ChatRoomState {
     this.comments = const {},
     this.postUpload,
     this.postFailure,
+    this.assistant = ChummeRoomSettings.fallback,
+    this.chummeThinking = const {},
+    this.chummeNotice,
   });
 
   /// The room's posts, oldest first: every top-level message anyone sends.
@@ -135,6 +139,18 @@ class ChatRoomState {
   /// The last photo post the server refused, for the screen to say why.
   final PostFailure? postFailure;
 
+  /// Chumme in this room: whether it answers, and whether this user may
+  /// turn it off.
+  final ChummeRoomSettings assistant;
+
+  /// Posts Chumme is writing a comment on right now, by post id. Everyone in
+  /// the room sees "Chumme is thinking…" under them.
+  final Set<String> chummeThinking;
+
+  /// The last time Chumme wouldn't answer this user, for the screen to say
+  /// why. A new object each time.
+  final ChummeNotice? chummeNotice;
+
   static const _keep = Object();
 
   ChatRoomState copyWith({
@@ -151,6 +167,9 @@ class ChatRoomState {
     Map<String, CommentThread>? comments,
     Object? postUpload = _keep,
     PostFailure? postFailure,
+    ChummeRoomSettings? assistant,
+    Set<String>? chummeThinking,
+    ChummeNotice? chummeNotice,
   }) => ChatRoomState(
     messages: messages ?? this.messages,
     isLoadingHistory: isLoadingHistory ?? this.isLoadingHistory,
@@ -165,7 +184,18 @@ class ChatRoomState {
     comments: comments ?? this.comments,
     postUpload: identical(postUpload, _keep) ? this.postUpload : postUpload as PostUpload?,
     postFailure: postFailure ?? this.postFailure,
+    assistant: assistant ?? this.assistant,
+    chummeThinking: chummeThinking ?? this.chummeThinking,
+    chummeNotice: chummeNotice ?? this.chummeNotice,
   );
+}
+
+/// Chumme won't answer this user's last `@chumme`. A new object each time, so
+/// the screen hears the same reason twice.
+class ChummeNotice {
+  ChummeNotice(this.message);
+
+  final String message;
 }
 
 /// One open Circle room, Instagram style: every message anyone sends is a
@@ -195,6 +225,9 @@ class ChatRoomController extends Notifier<ChatRoomState> {
     ref.onDispose(() {
       _videoCancel?.cancel();
       _postCancel?.cancel();
+      for (final t in _thinkingTimers.values) {
+        t.cancel();
+      }
     });
     final socket = CommunityRoomSocket(
       roomId: args.roomId,
@@ -205,6 +238,7 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       onReactions: _onReactions,
       onSendError: _onSendError,
       onPins: _onPins,
+      onChummeStatus: _onChummeStatus,
     );
     _socket = socket;
     ref.onDispose(socket.detach);
@@ -823,9 +857,14 @@ class ChatRoomController extends Notifier<ChatRoomState> {
   /// device is shown.
   void _onIncoming(RoomMessage incoming) {
     final me = ref.read(currentUserProvider)?.id;
-    final own = me != null && incoming.isFrom(me);
+    // Older servers saved Chumme's answers under the asker's account; one is
+    // never the echo of something we sent.
+    final own = me != null && incoming.isFrom(me) && !incoming.isAssistant;
     final postId = incoming.parentMessageId;
-    if (postId != null) return _onIncomingComment(incoming, postId, own);
+    if (postId != null) {
+      if (incoming.isAssistant) _stopThinking(postId);
+      return _onIncomingComment(incoming, postId, own);
+    }
 
     final messages = state.messages;
     if (messages.any((m) => m.id == incoming.id)) return;
@@ -968,6 +1007,49 @@ class ChatRoomController extends Notifier<ChatRoomState> {
       isJoined: _socket.joined,
       joinError: _socket.joinError,
       isAdmin: _socket.isAdmin,
+      assistant: _socket.assistant,
     );
+  }
+
+  // ----------------------------------------------------------------- Chumme
+
+  /// "Chumme is thinking…" goes after this even if no `done` comes (a dropped
+  /// connection, an older server).
+  static const chummeThinkingTimeout = Duration(seconds: 60);
+  final _thinkingTimers = <String, Timer>{};
+
+  void _onChummeStatus(ChummeStatus status) {
+    final postId = status.postId;
+    if (status.state == ChummeState.thinking) {
+      _thinkingTimers[postId]?.cancel();
+      _thinkingTimers[postId] = Timer(chummeThinkingTimeout, () => _stopThinking(postId));
+      state = state.copyWith(chummeThinking: {...state.chummeThinking, postId});
+      return;
+    }
+    _stopThinking(postId);
+    final notice = status.notice;
+    // `failed` goes to the whole room; only the person who asked is told.
+    final asked = _find(status.questionMessageId);
+    final me = ref.read(currentUserProvider)?.id;
+    final mine =
+        status.state != ChummeState.failed || (me != null && asked != null && asked.isFrom(me));
+    if (notice != null && mine) state = state.copyWith(chummeNotice: ChummeNotice(notice));
+  }
+
+  void _stopThinking(String postId) {
+    _thinkingTimers.remove(postId)?.cancel();
+    if (!ref.mounted || !state.chummeThinking.contains(postId)) return;
+    state = state.copyWith(chummeThinking: {...state.chummeThinking}..remove(postId));
+  }
+
+  /// Turns Chumme on or off in this room, and/or sets its note ("" clears
+  /// it). Community Admin only; the server checks. Throws [ApiException].
+  Future<void> updateAssistant({bool? enabled, String? note}) async {
+    final settings = await ref
+        .read(communityRepositoryProvider)
+        .updateAssistant(args.roomId, enabled: enabled, note: note);
+    if (!ref.mounted) return;
+    _socket.assistant = settings;
+    state = state.copyWith(assistant: settings);
   }
 }

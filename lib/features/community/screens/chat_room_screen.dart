@@ -19,6 +19,7 @@ import '../providers/chat_language_provider.dart';
 import '../providers/chat_room_controller.dart';
 import '../providers/circle_actions.dart';
 import '../widgets/chat_input.dart';
+import '../widgets/chumme_assistant_widgets.dart';
 import '../widgets/language_picker_dialog.dart';
 import '../widgets/live_stream_section.dart';
 import '../widgets/message_actions.dart';
@@ -229,6 +230,12 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
     ref.listen(provider.select((s) => s.postFailure), (_, failure) {
       if (failure != null) showChummeToast(context, failure.reason, title: 'Photo not posted');
     });
+    // An open post says it itself.
+    ref.listen(provider.select((s) => s.chummeNotice), (_, notice) {
+      if (notice != null && ModalRoute.of(context)?.isCurrent == true) {
+        showChummeToast(context, notice.message);
+      }
+    });
 
     final Widget body;
     if (room.messages.isEmpty && room.isLoadingHistory) {
@@ -303,6 +310,16 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
               tooltip: 'Community conversations and events',
               onPressed: () => context.push(Routes.communityHubLocation(circleId)),
               icon: const Icon(Icons.forum_outlined),
+            ),
+          if (room.assistant.canEdit)
+            IconButton(
+              tooltip: 'Chumme in this room',
+              onPressed: () => showChummeSettingsSheet(
+                context,
+                settings: room.assistant,
+                onSave: controller.updateAssistant,
+              ),
+              icon: const ChummeMark(size: 20),
             ),
           const _LanguageButton(),
           IconButton(

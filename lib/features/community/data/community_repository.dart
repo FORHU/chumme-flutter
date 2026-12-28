@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/json.dart';
+import 'chumme_assistant.dart';
 import 'circle_access.dart';
 import 'circle_drafts.dart';
 import 'message_translation.dart';
@@ -184,6 +185,18 @@ class CommunityRepository {
   Future<List<RoomMessage>> pinnedMessages(String roomId) async {
     final res = await guardApi(() => _dio.get<Object?>('/api/v1/room-messages/$roomId/pins'));
     return unwrapList(res.data).map(RoomMessage.fromJson).toList();
+  }
+
+  /// `PATCH /api/v1/room-messages/:roomId/assistant`: turns Chumme on or off
+  /// in a room and sets its note (null or "" clears it). Community Admin only.
+  Future<ChummeRoomSettings> updateAssistant(String roomId, {bool? enabled, String? note}) async {
+    final res = await guardApi(
+      () => _dio.patch<Object?>(
+        '/api/v1/room-messages/$roomId/assistant',
+        data: {'enabled': ?enabled, 'note': ?note},
+      ),
+    );
+    return ChummeRoomSettings.fromJson(unwrapData(res.data)) ?? ChummeRoomSettings.fallback;
   }
 
   /// `DELETE /api/v1/room-messages/:id`: removes one message. The server lets

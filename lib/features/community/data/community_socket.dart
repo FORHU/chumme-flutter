@@ -4,6 +4,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../../../core/api/json.dart';
 import '../../../core/logging/logger.dart';
 import '../../../core/socket/socket_service.dart';
+import 'chumme_assistant.dart';
 import 'room_message.dart';
 
 typedef SocketHandler = void Function(dynamic data);
@@ -83,6 +84,10 @@ abstract final class CommunityEvents {
   /// `@chumme` reply, which isn't about anything this device sent.
   static const error = 'error';
   static const circlePresenceUpdate = 'circle_presence_update';
+
+  /// `{room_id, questionMessageId, postId, state}`: how Chumme's answer to an
+  /// `@chumme` is going. See [ChummeState].
+  static const chummeStatus = 'chumme_status';
   static const connect = 'connect';
   static const disconnect = 'disconnect';
 
@@ -116,10 +121,18 @@ class CommunityRoomSocket {
     this.onReactions,
     this.onSendError,
     this.onPins,
+    this.onChummeStatus,
   });
 
   /// The room's pins changed: the full list, newest pin first.
   final void Function(List<RoomMessage> pins)? onPins;
+
+  /// Chumme started, finished or gave up on answering an `@chumme`.
+  final void Function(ChummeStatus status)? onChummeStatus;
+
+  /// Chumme in this room, from `join_room_success`. [ChummeRoomSettings.fallback]
+  /// until then, and from servers that don't send it.
+  ChummeRoomSettings assistant = ChummeRoomSettings.fallback;
 
   /// The server counts this user as the room's Community Admin (it owns the
   /// room or its Circle): they may post, upload video and pin. From
@@ -173,6 +186,7 @@ class CommunityRoomSocket {
     CommunityEvents.sendMessageToRoom: _onRoomMessage,
     CommunityEvents.messageReactionUpdated: _onReactionUpdated,
     CommunityEvents.roomPinsUpdated: _onPinsUpdated,
+    CommunityEvents.chummeStatus: _onChummeStatus,
     CommunityEvents.circlePresenceUpdate: _onPresence,
     CommunityEvents.connect: _onConnect,
     CommunityEvents.disconnect: _onDisconnect,
@@ -334,10 +348,22 @@ class CommunityRoomSocket {
     Log.info('[CommunitySocket] Joined room: ${json?['room_id']}');
     final limits = json?['mediaLimits'];
     final wasAdmin = isAdmin;
+    final wasEnabled = assistant.enabled;
     final alreadyJoined = joined && joinError == null;
     isAdmin = limits is Map && limits['isAdmin'] == true;
+    assistant = ChummeRoomSettings.fromJson(json?['assistant']) ?? ChummeRoomSettings.fallback;
     _setStatus(joined: true, joinError: null);
-    if (alreadyJoined && wasAdmin != isAdmin) onStatusChanged();
+    if (alreadyJoined && (wasAdmin != isAdmin || wasEnabled != assistant.enabled)) {
+      onStatusChanged();
+    }
+  }
+
+  void _onChummeStatus(dynamic data) {
+    if (!_active) return;
+    final json = _json(data);
+    if (json == null || json['room_id']?.toString() != roomId) return;
+    final status = ChummeStatus.fromJson(json);
+    if (status != null) onChummeStatus?.call(status);
   }
 
   void _onPinsUpdated(dynamic data) {
